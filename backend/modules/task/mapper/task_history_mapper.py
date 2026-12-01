@@ -1,7 +1,8 @@
-"""合并状态事件与合同获取事实；按完整时间和原记录顺序编号，再倒序展示。"""
+"""人工操作视图按完整时间与原事件顺序编号，再倒序展示。"""
 
 from datetime import datetime
 
+from ..policy.task_history_policy import operations
 from ..vo.task_history_vo import TaskHistoryRecord
 from .task_mapper import events
 
@@ -22,7 +23,9 @@ def ordered(records):
     ]
 
 
-def records(event_rows, documents, actor_names):
+def records(event_rows, actor_names, *, notifications=(), scopes=(), record_numbers=None):
+    rows = operations(event_rows, notifications, scopes)
+    record_numbers = record_numbers or {}
     history = [
         TaskHistoryRecord(
             id=f"event:{row['id']}",
@@ -31,23 +34,20 @@ def records(event_rows, documents, actor_names):
             label=event.label,
             actor=event.actor,
             actorName=actor_names.get(event.actor, event.actor),
-            reason=event.reason,
+            reason=(
+                "、".join(
+                    dict.fromkeys(
+                        record_numbers[task_id]
+                        for task_id in row["history_task_ids"]
+                        if record_numbers.get(task_id)
+                    )
+                )
+                + "："
+                if record_numbers
+                else ""
+            )
+            + event.reason,
         )
-        for row, event in zip(event_rows, events(event_rows), strict=True)
+        for row, event in zip(rows, events(rows), strict=True)
     ]
-    history.extend(
-        TaskHistoryRecord(
-            id=f"document:{doc.taskId}:{doc.orderId}",
-            kind="document",
-            at=doc.downloadedAt,
-            label=f"获取子采购合同：{doc.orderNumber}",
-            environment=doc.environment,
-            nsId=doc.nsId,
-            archivedAt=doc.archivedAt,
-            archivePath=doc.archivePath,
-            sha256=doc.sha256,
-        )
-        for doc in documents
-        if doc.downloadedAt
-    )
     return ordered(history)

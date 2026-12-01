@@ -11,7 +11,7 @@ from backend.core.errors import ApiError
 from ..dao import document_dao, notification_dao, supplier_task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
 from ..mapper.task_detail_mapper import sections
-from ..mapper.task_history_mapper import ordered as ordered_history
+from ..mapper.task_history_mapper import records as history_records
 from ..policy.notification_policy import EDITABLE_STATUSES, default_message
 from ..policy.supplier_task_policy import apply_status, capability, steps_and_node, summary
 from ..vo.capability import Capability
@@ -124,14 +124,12 @@ class SupplierTaskService:
             ],
             key=lambda event: event.at,
         )
-        base.history = ordered_history(
-            [
-                record.model_copy(update={"reason": f"{detail.task.recordNumber}：{record.reason}"})
-                if record.kind == "event"
-                else record
-                for detail in details
-                for record in detail.history
-            ]
+        base.history = history_records(
+            [event for value in data["tasks"].values() for event in value["events"]],
+            data["tasks"][rows[0]["id"]]["actor_names"],
+            notifications=[notice for value in data["tasks"].values() for notice in value["notifications"]],
+            scopes=[scope for values in data["scopes"].values() for scope in values],
+            record_numbers={int(detail.task.id): detail.task.recordNumber for detail in details},
         )
         base.sourceMessage = next(
             (detail.sourceMessage for detail in details if not detail.compare.allowed),

@@ -244,7 +244,12 @@ class TaskService:
             downloadEnvironment=self.contracts.environment if self.contracts else "",
             notification=notification,
             events=task_mapper.events(data["events"]),
-            history=task_history_mapper.records(data["events"], documents, data["actor_names"]),
+            history=task_history_mapper.records(
+                data["events"],
+                data["actor_names"],
+                notifications=data["notifications"],
+                scopes=data["scopes"],
+            ),
         )
         return task_detail_mapper.sections(detail)
 

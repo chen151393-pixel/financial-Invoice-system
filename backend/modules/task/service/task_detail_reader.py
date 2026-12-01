@@ -65,6 +65,7 @@ def read_details(connection, rows):
                 "deliveries": deliveries.get(row["id"], []),
                 "delivery_blocked": row["id"] in blocked,
                 "events": events.get(row["id"], []),
+                "scopes": scopes.get(row["id"], []),
                 "actor_names": people,
                 "binding": bindings.get(row["supplier_id"]),
             }

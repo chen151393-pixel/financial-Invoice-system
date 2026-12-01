@@ -40,6 +40,7 @@ def test_history_uses_microseconds_before_event_id_and_does_not_mutate_source():
     def event(identity, at, actor=ACTOR):
         return {
             "id": identity,
+            "task_id": 1,
             "occurred_at": datetime.fromisoformat(at),
             "actor": actor,
             "event_type": "status_changed",
@@ -55,10 +56,10 @@ def test_history_uses_microseconds_before_event_id_and_does_not_mutate_source():
         event(22, "2026-11-26T06:14:31.123456", "user:fs:missing"),
     ]
     original = deepcopy(source)
-    result = task_history_mapper.records(source, [], {ACTOR: NAME, "system": "系统"})
-    assert [record.id for record in result] == ["event:22", "event:21", "event:20", "event:9007199254740994"]
-    assert [record.sequence for record in result] == [4, 3, 2, 1]
-    assert [record.actorName for record in result] == ["user:fs:missing", "系统", NAME, NAME]
+    result = task_history_mapper.records(source, {ACTOR: NAME, "system": "系统"})
+    assert [record.id for record in result] == ["event:22", "event:20", "event:9007199254740994"]
+    assert [record.sequence for record in result] == [3, 2, 1]
+    assert [record.actorName for record in result] == ["user:fs:missing", NAME, NAME]
     assert source == original
 
 
@@ -101,7 +102,8 @@ def test_first_operation_is_step_one_and_recovery_success_follows_its_audit(engi
     history = detail.history
     assert [item.id for item in history[:2]] == [f"event:{completed}", f"event:{recovered}"]
     assert [item.label for item in history[:2]] == ["子采购合同已全部保存到共享盘", "子采购合同补存成功"]
-    assert history[2].kind == "document"
+    assert all(item.kind == "event" for item in history)
+    assert detail.documents and all(doc.downloadedAt for doc in detail.documents)
     assert history[-1].sequence == 1 and history[-1].label == "财务审核通过，生成开票任务"
     assert [item.sequence for item in history] == list(range(len(history), 0, -1))
     assert all(item.actor == ACTOR and item.actorName == NAME for item in history if item.kind == "event")
@@ -137,4 +139,5 @@ def test_supplier_history_numbers_all_members_and_resolves_names_once(
     assert len(calls) == 1 and calls[0] == ["11gc6fb6"]
     assert len({item.id for item in detail.history}) == len(detail.history)
     assert [item.sequence for item in detail.history] == list(range(len(detail.history), 0, -1))
-    assert len([item for item in detail.history if item.kind == "document"]) == 2
+    assert all(item.kind == "event" for item in detail.history)
+    assert len(detail.documents) == 2
