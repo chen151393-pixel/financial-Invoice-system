@@ -369,8 +369,8 @@ test("明细按后端显式树展示，数量和金额保留原十进制字符�
   const tableRows = [...html.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)];
   assert.equal(tableRows.length, 3, "一行公共表头、一行报关、一行采购");
   assert.equal((html.match(/<colgroup>/g) || []).length, 1);
-  // 原“采购单价”列之外，独立展示后端的采购下单数量。
-  for (const row of tableRows) assert.equal((row[1].match(/<(?:td|th)\b/g) || []).length, 13);
+  // 采购下单数量、未税单价、毛利率与申报幅度独立展示。
+  for (const row of tableRows) assert.equal((row[1].match(/<(?:td|th)\b/g) || []).length, 14);
   assert.match(tableRows[2][0], /data-tone="accent"/);
   // 不单设"来源"列，子采购行在首列缩进挂在报关行下
   assert.doesNotMatch(tableRows[0][1], />来源</);
@@ -755,12 +755,13 @@ test("单价异常由后端判定，舍入为零仍突出显示", () => {
   assert.match(customs(item), /-0.01%/);
 });
 
-test("报关行最后一列显示后端计算的申报幅度；负数与无法计算都用文字说明", () => {
+test("报关行分别显示后端申报幅度和毛利率；负数与无法计算都用文字说明", () => {
   const item = group();
   item.customsLines = [
     {
       ...item.customsLines[0],
-      margin: "-12.68%",
+      margin: "-11.25%",
+      grossMargin: "-12.68%",
       marginStatus: "negative",
       marginNote: "报关单价低于不含税采购单价",
       declaredUnitPriceCny: "10.65",
@@ -783,13 +784,30 @@ test("报关行最后一列显示后端计算的申报幅度；负数与无法�
   assert.match(html, /申报幅度/);
   assert.match(
     html,
-    /fr-margin--negative[\s\S]*-12.68%[\s\S]*data-tone="danger"[\s\S]*报关单价低于不含税采购单价/,
+    /fr-margin--negative[\s\S]*-11.25%[\s\S]*data-tone="danger"[\s\S]*报关单价低于不含税采购单价/,
   );
+  assert.match(html, /毛利率/);
+  assert.match(html, /aria-label="毛利率"[^>]*>-12.68%<\/strong>/);
   assert.doesNotMatch(html, /报关单价 1.5|不含税采购单价 1.690141|未税金额合计 ÷/);
   assert.match(html, /fr-margin--unavailable[\s\S]*—[\s\S]*采购单价缺失，无法计算申报幅度/);
 });
 
-test("采购未税 USD 单价独立展示；单位或数量不一致仅阻止幅度", () => {
+test("零采购价仅阻止申报幅度，毛利率仍显示后端结果", () => {
+  const item = group();
+  Object.assign(item.customsLines[0], {
+    margin: "",
+    grossMargin: "100.00%",
+    marginStatus: "unavailable",
+    marginNote: "未含税采购单价为 0，无法计算申报幅度；毛利率仍可计算",
+    purchaseUnitPriceUsd: "0",
+  });
+  const html = customs(item);
+  assert.match(html, /aria-label="毛利率"[^>]*>100.00%<\/strong>/);
+  assert.match(html, /fr-margin--unavailable[\s\S]*—[\s\S]*未含税采购单价为 0/);
+  assert.doesNotMatch(html, /Infinity|NaN|单价异常/);
+});
+
+test("采购未税 USD 单价独立展示；单位或数量不一致阻止两项比例", () => {
   const item = group();
   item.customsLines = [
     {
@@ -820,7 +838,7 @@ test("采购未税 USD 单价独立展示；单位或数量不一致仅阻止幅
   // 采购下单数量独立成列，金额、采购数量、采购价与幅度连续展示。
   assert.match(
     html,
-    /<th[^>]*>金额<\/th><th[^>]*>采购数量<\/th><th[^>]*>未含税采购单价<\/th><th[^>]*>申报幅度<\/th>/,
+    /<th[^>]*>金额<\/th><th[^>]*>采购数量<\/th><th[^>]*>未含税采购单价<\/th><th[^>]*>毛利率<\/th><th[^>]*>申报幅度<\/th>/,
   );
   assert.match(html, /aria-label="未含税采购单价，美元"[^>]*>0.94<\/span>/);
   assert.match(html, /aria-label="关联采购下单数量合计">15000<\/span>/);

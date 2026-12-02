@@ -53,7 +53,8 @@ def test_cd000962_uses_two_original_purchase_quantities_and_line_net_amounts():
     assert margin["original"] == price["cny"]
     assert margin["declared"] == D("7.102")
     assert margin["status"] == "ok"
-    assert margin["margin"] == D("11.28")
+    assert margin["margin"] == D("12.71")
+    assert margin["gross_margin"] == D("11.28")
     assert declared_margin({**CUSTOMS, "unit_price": None}, rows, ORDERS, SALES) == margin
 
 
@@ -88,20 +89,23 @@ def test_zero_amount_line_keeps_its_purchase_quantity_in_the_denominator():
     assert price["cny"] == D("247.79") / D("3000")
     assert price["usd"].quantize(D("0.000001")) == D("0.012328")
     margin = declared_margin(customs, rows, ORDERS, SALES)
-    assert margin["status"] == "ok" and margin["margin"] == D("11.37")
+    assert margin["status"] == "ok" and margin["margin"] == D("12.83")
+    assert margin["gross_margin"] == D("11.37")
     assert margin["original"] == price["cny"]
     assert rows == before
 
 
 @pytest.mark.parametrize("currency", ["CNY", "USD"])
-def test_all_zero_amounts_produce_zero_purchase_price_and_full_margin(currency):
+def test_all_zero_amounts_produce_full_gross_margin_but_undefined_declaration_margin(currency):
     rows = [row(quantity="10000", gross="0"), row(2, 2, "5000", "0", "0")]
     orders = {key: {**order, "currency": currency} for key, order in ORDERS.items()}
     price = purchase_price(CUSTOMS, rows, orders, SALES)
     assert price["quantity"] == D("15000")
     assert price["cny"] == price["usd"] == D("0")
     margin = declared_margin(CUSTOMS, rows, orders, SALES)
-    assert margin["status"] == "ok" and margin["margin"] == D("100.00")
+    assert margin["status"] == "unavailable" and margin["margin"] is None
+    assert margin["gross_margin"] == D("100.00")
+    assert "采购单价为 0" in margin["note"]
 
 
 def test_parent_purchase_unit_mismatch_blocks_only_margin():
@@ -179,15 +183,15 @@ def test_ambiguous_line_binding_does_not_choose_last_or_repeat_whole_amount():
 
 
 @pytest.mark.parametrize(
-    "amounts,quantities,taxes,expected_usd,expected_cny,expected_margin",
+    "amounts,quantities,taxes,expected_usd,expected_cny,expected_margin,expected_gross",
     [
-        (("68400", "38400"), ("9000", "6000"), ("13%", "13%"), "0.940431", "6.300885", "11.28%"),
-        (("280", "0"), ("2000", "1000"), ("13%", "0%"), "0.012328", "0.082597", "98.84%"),
-        (("0", "0"), ("2000", "1000"), ("13%", "0%"), "0", "0", "100.00%"),
+        (("68400", "38400"), ("9000", "6000"), ("13%", "13%"), "0.940431", "6.300885", "12.71%", "11.28%"),
+        (("280", "0"), ("2000", "1000"), ("13%", "0%"), "0.012328", "0.082597", "8498.41%", "98.84%"),
+        (("0", "0"), ("2000", "1000"), ("13%", "0%"), "0", "0", "", "100.00%"),
     ],
 )
 def test_saved_purchase_rows_feed_usd_fields_without_changing_invoice_basis(
-    ns, engine, amounts, quantities, taxes, expected_usd, expected_cny, expected_margin
+    ns, engine, amounts, quantities, taxes, expected_usd, expected_cny, expected_margin, expected_gross
 ):
     order = purchase(amounts=amounts)
     for (_, source), quantity, tax in zip(order[2], quantities, taxes, strict=True):
@@ -220,8 +224,10 @@ def test_saved_purchase_rows_feed_usd_fields_without_changing_invoice_basis(
     assert shown.purchaseCount == 2 and D(shown.purchaseOrderQuantity) == total_quantity
     assert shown.originalPrice == shown.purchaseUnitPriceUsd == expected_usd
     assert shown.originalUnitPriceCny == expected_cny
-    assert shown.declaredUnitPriceUsd == "1.06" and shown.marginStatus == "ok"
+    assert shown.declaredUnitPriceUsd == "1.06"
+    assert shown.marginStatus == ("ok" if expected_margin else "unavailable")
     assert shown.margin == expected_margin
+    assert shown.grossMargin == expected_gross
     assert [(line["quantity"], line["amount"]) for line in frozen] == [
         (D(quantity), D(amount)) for quantity, amount in zip(quantities, amounts, strict=True)
     ]

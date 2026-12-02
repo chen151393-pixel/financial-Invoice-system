@@ -21,7 +21,19 @@ MISMATCH = ("unit_mismatch", "quantity_mismatch")
 
 
 def unavailable(note, status="unavailable"):
-    return {"status": status, "margin": None, "declared": None, "original": None, "note": note}
+    return {
+        "status": status,
+        "margin": None,
+        "gross_margin": None,
+        "declared": None,
+        "original": None,
+        "note": note,
+    }
+
+
+def percentage(difference, denominator):
+    value = (difference / denominator * 100).quantize(CENT, rounding=ROUND_HALF_UP)
+    return value.copy_abs() if value == 0 else value
 
 
 def declared_margin(
@@ -74,9 +86,8 @@ def declared_margin(
     if declared is None:
         return blocked(f"{reason}，无法计算")
     original = purchase["cny"]
-    margin = ((declared - original) / declared * 100).quantize(CENT, rounding=ROUND_HALF_UP)
-    if margin == 0:
-        margin = margin.copy_abs()
+    gross_margin = percentage(declared - original, declared)
+    margin = percentage(declared - original, original) if original > 0 else None
     # 按未舍入的人民币单价差额判断，避免把刚超出阈值的差额舍入后放行。
     difference = original - declared
     abnormal = difference > tolerance
@@ -86,9 +97,12 @@ def declared_margin(
         if "." in difference_text:
             difference_text = difference_text.rstrip("0").rstrip(".")
         note = f"精度范围内一致（人民币单价差额 {difference_text} 元，容差 {tolerance:.2f} 元）"
+    if margin is None:
+        note = "未含税采购单价为 0，无法计算申报幅度；毛利率仍可计算"
     return {
-        "status": "negative" if abnormal else "ok",
+        "status": "unavailable" if margin is None else "negative" if abnormal else "ok",
         "margin": margin,
+        "gross_margin": gross_margin,
         "declared": declared,
         "original": original,
         "note": note,

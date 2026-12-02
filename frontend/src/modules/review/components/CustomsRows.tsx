@@ -34,7 +34,7 @@ export function CustomsRows({
     {
       key: "parent",
       header: "母采购单号",
-      width: "14%",
+      width: "13%",
       render: (row) =>
         row.kind === "customs" ? (
           <span
@@ -59,7 +59,7 @@ export function CustomsRows({
     {
       key: "child",
       header: "子采购单号",
-      width: "14%",
+      width: "13%",
       render: (row) =>
         row.kind === "purchase" ? (
           <span className="fr-order-no">
@@ -83,7 +83,7 @@ export function CustomsRows({
     {
       key: "supplier",
       header: "供应商",
-      width: "10%",
+      width: "9%",
       render: (row) => (row.kind === "purchase" ? row.line.supplier || "未提供" : "—"),
     },
     { key: "name", header: "开票品名", width: "6%", render: ({ line }) => line.name || "未提供" },
@@ -91,7 +91,7 @@ export function CustomsRows({
     {
       key: "quantity",
       header: "数量",
-      width: "7%",
+      width: "6%",
       align: "right",
       render: (row) => (
         <span
@@ -140,7 +140,7 @@ export function CustomsRows({
     {
       key: "amount",
       header: "金额",
-      width: "9%",
+      width: "8%",
       align: "right",
       render: (row) => (
         <span
@@ -167,7 +167,7 @@ export function CustomsRows({
     {
       key: "original",
       header: "未含税采购单价",
-      width: "7%",
+      width: "6%",
       align: "right",
       // 金额、下单数量、汇率及结果均来自后端；报关单位变化不改变采购单价分母。
       render: (row) =>
@@ -176,6 +176,27 @@ export function CustomsRows({
             {formatUnitPrice(row.line.purchaseUnitPriceUsd)}
             {!row.line.purchaseUnitPriceUsd && <small>{row.line.purchasePriceNote || "等待后台计算"}</small>}
           </span>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "grossMargin",
+      header: "毛利率",
+      width: "6%",
+      align: "right",
+      render: (row) =>
+        row.kind === "customs" ? (
+          <strong
+            aria-label="毛利率"
+            title={
+              row.line.grossMargin
+                ? "（申报单价 − 未含税采购单价）÷ 申报单价 × 100%"
+                : row.line.marginNote || "无法计算毛利率"
+            }
+          >
+            {row.line.grossMargin || "—"}
+          </strong>
         ) : (
           "—"
         ),

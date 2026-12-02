@@ -99,6 +99,7 @@ def margin_fields(margin):
     purchase = margin["purchase"]
     return {
         "margin": f"{margin['margin']}%" if margin["margin"] is not None else "",
+        "grossMargin": f"{margin['gross_margin']}%" if margin["gross_margin"] is not None else "",
         "marginStatus": margin["status"],
         "marginNote": margin["note"],
         # 仅展示最多六位小数；幅度与异常已按未舍入单价判定。

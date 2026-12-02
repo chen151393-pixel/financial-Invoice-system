@@ -10,9 +10,10 @@ from .approval_progress_vo import ApprovalProgress
 
 
 class UnitPriceMargin(StrictModel):
-    """按单价计算的幅度；人民币单价保留换算精度，前端不重算。"""
+    """申报幅度以采购未税价为分母，毛利率以申报价为分母；前端不重算。"""
 
     margin: str = ""
+    grossMargin: str = ""
     # unit_mismatch / quantity_mismatch：母采购明细单位或关联报关数量核对不通过，不计算幅度。
     marginStatus: Literal["ok", "negative", "unavailable", "unit_mismatch", "quantity_mismatch"] = (
         "unavailable"

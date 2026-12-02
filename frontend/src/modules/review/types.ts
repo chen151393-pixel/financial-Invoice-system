@@ -17,7 +17,9 @@ export type ReviewFilter =
 export interface UnitPriceMargin {
   // 后端按关联采购未税金额 / 采购下单数量计算，折 USD 展示；人民币差额判断容差。
   margin?: string;
-  // unit_mismatch / quantity_mismatch：报关行原始口径与报关口径单位或数量不一致，后端不计算幅度
+  // 毛利率以申报单价为分母，申报幅度以采购未税单价为分母。
+  grossMargin?: string;
+  // unit_mismatch / quantity_mismatch：母采购单位或关联报关数量核对不通过，后端不计算比例。
   marginStatus?: "ok" | "negative" | "unavailable" | "unit_mismatch" | "quantity_mismatch";
   marginNote?: string;
   declaredUnitPriceCny?: string;

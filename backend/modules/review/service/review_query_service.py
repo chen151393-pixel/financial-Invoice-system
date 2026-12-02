@@ -74,6 +74,7 @@ class ReviewQueryService:
                 group.review.reason = reason
                 for line in group.customsLines:
                     line.margin, line.marginStatus, line.marginNote = "", "unavailable", reason
+                    line.grossMargin = ""
                     line.declaredUnitPriceCny, line.originalUnitPriceCny = "", ""
                     line.originalPrice = line.purchaseUnitPriceUsd = line.declaredUnitPriceUsd = ""
                     line.purchasePriceNote = reason

@@ -100,7 +100,8 @@ def test_purchase_cny_cost_is_not_multiplied_by_sales_rate_again():
     result = declared_margin(customs_row, children, orders, sales)
     assert result["original"] == Decimal("4.12") and result["declared"] == Decimal("4")
     assert result["purchase"]["usd"] == Decimal("2.06")
-    assert result["margin"] == Decimal("-3.00") and result["status"] == "negative"
+    assert result["margin"] == Decimal("-2.91") and result["status"] == "negative"
+    assert result["gross_margin"] == Decimal("-3.00")
 
 
 @pytest.mark.parametrize("tolerance,alert", [("0.10", False), ("0.05", True), ("0", True)])
@@ -147,5 +148,6 @@ def test_configured_tolerance_reaches_api_counts_and_filters(context, ns, engine
         assert data["counts"]["autoApprovable"] == int(not alert)
         assert query("margin_alert")["total"] == int(alert)
         assert query("auto")["total"] == int(not alert)
-        assert item["customsLines"][0]["margin"] == "-0.94%"
+        assert item["customsLines"][0]["margin"] == "-0.93%"
+        assert item["customsLines"][0]["grossMargin"] == "-0.94%"
     assert rows(engine, "SELECT id FROM review_records") == []  # 预判不产生审核写入

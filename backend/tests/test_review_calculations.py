@@ -146,7 +146,10 @@ def test_dirty_results_cannot_advertise_auto_review(review, ns, engine):
     group = dirty.groups[0]
     assert group.calculationStatus == "pending"
     assert not group.autoReview.eligible and not group.review.allowed
-    assert all(line.marginStatus == "unavailable" and not line.margin for line in group.customsLines)
+    assert all(
+        line.marginStatus == "unavailable" and not line.margin and not line.grossMargin
+        for line in group.customsLines
+    )
     assert review.browse(query(status="auto")).total == 0
     CalculationWorker(calculations).run_once()
     refreshed = review.browse(query(status="margin_alert"))
@@ -245,11 +248,39 @@ def test_v6_purchase_snapshot_is_hidden_then_rebuilt_with_customs_prices(review,
     assert fresh.contentSha256 == payload["contentSha256"]
     line = fresh.customsLines[0]
     assert (
-        line.margin == "16.49%"
+        line.margin == "19.74%"
+        and line.grossMargin == "16.49%"
         and line.originalUnitPriceCny == "8.894"
         and line.declaredUnitPriceCny == "10.65"
     )
     assert "combinedPurchaseUnitPrice" not in line.model_dump()
+    assert rows(engine, "SELECT id FROM review_records") == []
+
+
+def test_v19_snapshot_rebuilds_both_ratios_without_resync_or_reapproval(review, ns, engine):
+    seed(ns, engine)
+    calculations = CalculationService(review)
+    calculations.rebuild()
+    snapshot = rows(engine, "SELECT id,payload FROM review_declaration_snapshots")[0]
+    payload = json.loads(snapshot["payload"])
+    for line in payload["customsLines"]:
+        line.pop("grossMargin")
+        line["margin"] = "16.49%"
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE review_declaration_snapshots SET payload=:p WHERE id=:i"),
+            {"p": json.dumps(payload), "i": snapshot["id"]},
+        )
+        connection.execute(text("UPDATE review_calculation_jobs SET calculation_key='review-v19:cny=0.10'"))
+    stale = review.browse(query()).groups[0]
+    assert stale.calculationStatus == "pending"
+    assert all(not line.margin and not line.grossMargin for line in stale.customsLines)
+    calculations.initialize()
+    CalculationWorker(calculations).run_once()
+    fresh = review.browse(query()).groups[0]
+    assert fresh.calculationStatus == "ready" and fresh.contentSha256 == payload["contentSha256"]
+    assert fresh.customsLines[0].margin == "19.74%"
+    assert fresh.customsLines[0].grossMargin == "16.49%"
     assert rows(engine, "SELECT id FROM review_records") == []
 
 
@@ -281,7 +312,9 @@ def test_v18_zero_amount_snapshot_rebuilds_with_zero_purchase_price(review, ns, 
     assert fresh.calculationStatus == "ready" and fresh.contentSha256 == payload["contentSha256"]
     for line in fresh.customsLines:
         assert line.purchaseUnitPriceUsd == line.originalPrice == line.originalUnitPriceCny == "0"
-        assert line.marginStatus == "ok" and line.margin == "100.00%"
+        assert line.marginStatus == "unavailable" and line.margin == ""
+        assert line.grossMargin == "100.00%"
+    assert not fresh.autoReview.eligible
     assert rows(engine, "SELECT id FROM review_records") == []
     assert rows(engine, "SELECT amount FROM source_purchase_order_lines") == [
         {"amount": 0},

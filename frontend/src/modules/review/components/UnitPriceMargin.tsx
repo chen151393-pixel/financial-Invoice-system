@@ -5,7 +5,7 @@ const MISMATCH = { unit_mismatch: "单位不一致", quantity_mismatch: "数量�
 
 export function UnitPriceMargin({ line }: { line: Margin }) {
   if (line.marginStatus === "unit_mismatch" || line.marginStatus === "quantity_mismatch") {
-    // 报关行原始口径与报关口径不一致：后端不计算幅度，按需人工核对展示
+    // 母采购单位或关联报关数量核对不通过时，展示后端原因。
     return (
       <div className="fr-margin fr-margin--negative" title={line.marginNote} aria-label={line.marginNote}>
         <strong>—</strong>
@@ -23,7 +23,7 @@ export function UnitPriceMargin({ line }: { line: Margin }) {
   }
   return (
     <div className={`fr-margin fr-margin--${line.marginStatus ?? "unavailable"}`}>
-      <strong>{line.margin || "—"}</strong>
+      <strong title="（申报单价 − 未含税采购单价）÷ 未含税采购单价 × 100%">{line.margin || "—"}</strong>
       {line.marginStatus === "ok" && line.marginNote && <small>{line.marginNote}</small>}
       {line.marginStatus === "negative" && (
         <>

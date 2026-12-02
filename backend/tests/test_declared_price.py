@@ -81,11 +81,12 @@ def test_margin_uses_purchase_amount_and_original_order_quantity(currency):
     result = declared_margin(customs_row, [line], orders, sales)
     assert (result["status"], result["margin"], result["original"], result["declared"]) == (
         "ok",
-        Decimal("6.10"),
+        Decimal("6.50"),
         Decimal("10"),
         Decimal("10.65"),
     )
     assert result["note"] == ""
+    assert result["gross_margin"] == Decimal("6.10")
     assert customs_row == before
     # 采购金额决定比较价；报关行原采购单价不再参与。
     assert (
@@ -170,8 +171,9 @@ def test_review_page_shows_margin_per_customs_line(ns, engine, service):
     lines = group(service, "CD870").customsLines
     assert [(line.margin, line.marginStatus) for line in lines] == [
         ("0.29%", "ok"),
-        ("83.38%", "ok"),
+        ("501.69%", "ok"),
     ]
+    assert [line.grossMargin for line in lines] == ["0.29%", "83.38%"]
     assert lines[0].declaredUnitPriceCny == "10.65" and lines[0].originalUnitPriceCny == "10.619"
     assert lines[0].marginNote == ""
     assert lines[0].purchaseLines[0].salesOrderExchangeRate == "7.1"
