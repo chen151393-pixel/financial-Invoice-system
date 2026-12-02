@@ -41,6 +41,30 @@ def test_multipart_and_single_target_payload():
     assert len(calls) == 2
 
 
+def test_excel_contract_upload_uses_excel_mime_without_sending_a_message():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        assert request.url.path.endswith("/upload")
+        assert b'filename="contract.xls"' in request.content
+        assert b"application/vnd.ms-excel" in request.content and b"<html>" in request.content
+        return httpx.Response(200, json={"errcode": 0, "media_id": "excel-media"})
+
+    assert client(handler).upload("test-corp", "contract.xls", b"<html>contract</html>") == "excel-media"
+    assert len(calls) == 1
+
+
+def test_native_xlsx_contract_upload_uses_native_excel_mime():
+    def handler(request):
+        assert request.url.path.endswith("/upload")
+        assert b'filename="contract.xlsx"' in request.content
+        assert b"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" in request.content
+        return httpx.Response(200, json={"errcode": 0, "media_id": "xlsx-media"})
+
+    assert client(handler).upload("test-corp", "contract.xlsx", b"PK-test") == "xlsx-media"
+
+
 @pytest.mark.parametrize("kind", ["timeout", "auth", "invalid", "http"])
 def test_create_never_retries_or_leaks_token(kind):
     calls = []

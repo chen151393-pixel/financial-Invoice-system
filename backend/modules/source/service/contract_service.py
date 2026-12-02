@@ -1,7 +1,10 @@
-"""NS 原件的公开只读服务：子采购合同、报关资料（报关单、销售合同、发票）。"""
+"""子采购合同使用用户 XLSX 底板；报关资料仍读取原 NS 接口。"""
 
 from backend.integrations.netsuite import declaration_documents
-from backend.integrations.netsuite.subpo_contract import read_contract
+from backend.integrations.netsuite.subpo_contract import read_contract, read_stamp_image, read_stamp_url
+
+from ..mapper.contract_excel_mapper import render
+from ..policy.contract_excel_policy import stamp_url, view
 
 
 class SubpoContractSource:
@@ -11,16 +14,28 @@ class SubpoContractSource:
 
     def unavailable_reason(self):
         settings = self.ns.settings
-        if not settings.subpo_contract_script or not settings.subpo_contract_deploy:
-            return "子采购合同下载接口尚未配置"
         if settings.missing():
             return "子采购合同下载连接配置不完整"
-        if not {"restlets", "rest_webservices"}.issubset(settings.scope):
-            return "合同下载连接需要 restlets 与 rest_webservices 授权"
+        if "rest_webservices" not in settings.scope:
+            return "本地合同生成需要 NS rest_webservices 只读授权"
         return ""
 
     def download(self, number, supplier, declaration):
-        return read_contract(self.ns, number, supplier, declaration)
+        data = read_contract(self.ns, number, supplier, declaration)
+        fields = view(data)
+        stamp = None
+        # 底板内的绎色章可直接离线使用；其他抬头必须嵌入其各自印章，不能套用绎色章。
+        if fields["company"] != "上海绎色数码科技有限公司":
+            url, file_id = read_stamp_url(self.ns, fields["stampFilename"])
+            stamp = read_stamp_image(self.ns, stamp_url(self.environment, url, file_id))
+        return {
+            "ns_id": data["ns_id"],
+            "environment": self.environment,
+            "filename": f"subpo-contract-{data['ns_id']}.xlsx",
+            "extension": ".xlsx",
+            "format": "xlsx",
+            "content": render(fields, stamp),
+        }
 
     def declaration_unavailable_reason(self):
         if self.ns.settings.missing():

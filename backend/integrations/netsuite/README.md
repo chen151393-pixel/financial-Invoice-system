@@ -10,9 +10,15 @@
 
 ## 原件只读下载
 
-- `restlet_file.py`：子采购合同与报关资料共用的 RESTlet 读取步骤（GET 显式声明 JSON Content-Type、限长读取 JSON、兼容二次 JSON 字符串、解码并校验 PDF）。
-- `subpo_contract.py`：子采购合同，按子采购单号在下载环境重新定位并核对供应商、报关单后取 PDF。
+- `restlet_file.py`：报关资料的 RESTlet 读取步骤（GET 显式声明 JSON Content-Type、限长读取 JSON、兼容二次 JSON 字符串、解码并校验 PDF）。
+- `subpo_contract.py`：子采购合同只读取数，按编号重新定位并核对供应商、报关单和母采购身份，通过 Record REST 读取单头及母采购，通过固定 SuiteQL 读取完整明细、报关单位与印章文件元数据；不再请求合同 PDF RESTlet。
 - `declaration_documents.py`（2026-10-23）：报关资料，按 CD 编号在下载环境重新定位报关单，并核对真实报关单号一致后才请求文件。
+
+### 子采购合同本地 Excel（2026-12-02）
+
+由 source 的 `contract_service.py` 编排，金额及分组规则在 source policy，用户 XLSX 底板在 source/templates。只需现有 `rest_webservices` 与上述记录、SuiteQL 表和印章文件的只读权限；主连接的 `NETSUITE_RECORD_TYPES` 须包含 `customrecord_swc_subpo,purchaseOrder`（专用连接自动限定为这两类）。可继续使用 `NETSUITE_SUBPO_CONNECTION_FILE`。旧 `NETSUITE_SUBPO_CONTRACT_SCRIPT/DEPLOY` 仅兼容配置，不参与 XLSX 生成。报关资料仍使用原 RESTlet，不受此次切换影响。
+
+没有新增或修改 NS 脚本。身份不符、明细分页不完整、权限不足、单位不明确或印章文件不唯一时明确失败，不回退 PDF。绎色印章直接使用用户底板内嵌图片；其他抬头按公司文件名查得当前账套的 PNG 并校验后内嵌，生成文件可离线显示印章。详见 [source 模块](../../modules/source/README.md#子采购合同本地-excel2026-12-02)。
 
 ### 报关资料 RESTlet 约定（需 NS 侧部署）
 

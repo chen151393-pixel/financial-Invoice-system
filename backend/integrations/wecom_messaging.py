@@ -1,5 +1,7 @@
 """企微客户群群发适配。创建请求只执行一次；传输异常绝不自动重试。"""
 
+from pathlib import Path
+
 import httpx
 
 from backend.core.errors import ApiError
@@ -26,11 +28,16 @@ class WeComMessaging:
 
     def upload(self, corp_id, filename, content):
         token = self.groups.token_for(corp_id)
+        content_type = {
+            ".pdf": "application/pdf",
+            ".xls": "application/vnd.ms-excel",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }.get(Path(filename).suffix.lower(), "application/octet-stream")
         try:
             response = self.groups.client.post(
                 BASE_URL + "media/upload",
                 params={"access_token": token, "type": "file"},
-                files={"media": (filename, content, "application/pdf")},
+                files={"media": (filename, content, content_type)},
             )
             if not response.is_success or len(response.content) > 1024 * 1024:
                 raise ApiError(502, "企微合同上传失败，未创建群发")

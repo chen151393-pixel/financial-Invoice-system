@@ -27,7 +27,7 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 | `/settlement/overview` | [收汇总览](backend/modules/settlement/README.md#收汇总览2026-11-19)：应收、客户实收、未收金额及香港中转 / 直接收汇拆分，按币种和收货人查询 | 累计已登记数据；香港汇回不重复计入客户实收，手续费单列，不代表订单收齐或结汇状态 |
 | `/pl-reconciliation` | 通过 NS 共用脚本实时查询采购报关依据 | 只读对照，页面查询不自动入库或审核 |
 | `/review`（原 `/finance-reconciliation`） | NS 同步后后台计算并保存申报幅度，列表直接查询快照并在数据库分页；整单人工审核冻结开票口径 | 来源变化后需重新审核；后台更新中显示提示，部署补算见 [review 说明](backend/modules/review/README.md#后台计算与数据库分页2026-10-27) |
-| `/tasks`（原 `/invoice-followup`、`/tasks/board`） | 统一节点式开票跟进、合并任务面板且流程默认展开；海关与财务审核均通过后自动按供应商×采购公司×币种生成任务、审核后自动下载合同并归档到共享盘、供应商群配置、通知版本和人工发送登记 | 收票进度由发票比对通过的分配自动汇总，完成后任务自动结束；已接入企微群发提交与回执，仍需群主确认；默认关闭，启用前须完成定向验收 |
+| `/tasks`（原 `/invoice-followup`、`/tasks/board`） | 统一节点式开票跟进、合并任务面板且流程默认展开；海关与财务审核均通过后自动按供应商×采购公司×币种生成任务、审核后只读 NS、本地生成 Excel 合同并归档到共享盘、供应商群配置、通知版本和人工发送登记 | 收票进度由发票比对通过的分配自动汇总，完成后任务自动结束；已接入企微群发提交与回执，仍需群主确认；默认关闭，启用前须完成定向验收 |
 | `/suppliers`、`/suppliers/external-groups` | 供应商档案、七列外部群 Excel 导入预览、确认绑定及后续人工关联 | 群资料来自文件或企微查询；导入文件不代表实时核验，不发送通知 |
 | `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，附件尚未接入 |
 | `/matching`、`/matching/:invoiceId` | 比对建议审核队列、逐项比对、人工通过 / 驳回 / 取消、人工分配、版本复核与原子替换；通过后自动更新任务收票进度 | 子采购币种待核实时不能通过；不写 NS |
@@ -90,3 +90,5 @@ WEB_PORT=5173
 ```
 
 合同自动归档需先执行 `npm.cmd run db:upgrade` 升级至 `0021_task_contract_jobs`，再重启后端。新审核生成的任务自动进入持久队列；失败原因在开票资料中展示，可点击“保存到共享盘”重试。升级前已有任务不批量补下载，可在原任务页手动保存。Windows 直接运行必须将 `.env` 的 `NETSUITE_SUBPO_ARCHIVE_ROOT` 设置为实际可写的绝对目录或 UNC 路径；`/mnt/invoice-contracts` 仅适用于已挂载共享盘的 Linux 环境。
+
+2026-12-02 起，[子采购合同](backend/modules/source/README.md#子采购合同本地-excel2026-12-02)通过现有 NS 只读接口取数，在本地生成 XLSX 并沿用归档和附件流程；无需修改 NS。历史已归档 PDF 保留。本次切换无数据库迁移，后端重启后生效。

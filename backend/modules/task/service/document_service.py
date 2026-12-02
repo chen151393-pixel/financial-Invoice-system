@@ -1,4 +1,4 @@
-"""子采购合同：从 NS 下载并保存到共享盘，数据库只记录路径与校验值。
+"""子采购合同：source 读取 NS 后本地生成 XLSX 并保存到共享盘，只记录路径与校验值。
 
 顺序固定（后端规则第 7 节）：事务外下载 → 短事务登记首次获取记录 → 事务外写共享盘 → 短事务标记已归档；
 全部子采购单的合同都已归档时，任务进入"待通知供应商"。共享盘按 NS 报关单创建月份建文件夹。
@@ -62,7 +62,11 @@ class DocumentService:
             return self.tasks.detail(task_id)
         try:
             path, filename = self.archive.save(
-                declaration, order_no, supplier_filename_name(supplier), contract["content"]
+                declaration,
+                order_no,
+                supplier_filename_name(supplier),
+                contract["content"],
+                contract.get("extension", ".pdf"),
             )
         except ApiError as error:
             self._fail(record["id"], error.message)

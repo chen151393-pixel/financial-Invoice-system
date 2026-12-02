@@ -1,5 +1,18 @@
 # source 模块：NS 来源数据
 
+## 子采购合同本地 Excel（2026-12-02）
+
+`service/contract_service.py::SubpoContractSource.download(number, supplier, declaration)` 通过现有 NS Record REST 和 SuiteQL 只读取数，在本地填充用户提供的原生 XLSX 合同底板；不调用合同 PDF，不新增或修改 NS 脚本。
+
+- `templates/subpo_contract.xlsx` 来自用户采购合同样例，保留字号、列宽、样品及发货要求、付款与其他条款、需方联系方式、内嵌绎色印章、A4 纵向、80% 缩放及页边距。已清除样例供应商、编号、商品、数量、金额及日期；来源和底板 SHA-256 记录在 `subpo_contract_origin.json`。旧 HTML 两份模板已移除，避免维护两套导出。
+- `integrations/netsuite/subpo_contract.py` 校验子采购、供应商、报关、母采购及明细归属，完整分页取数。型号来自报关行 `custrecord_swc_huge`，按品名与商品内部 ID 关联；缺失或有歧义时留空，不拿其他商品型号补填。包装方式暂无核实来源，保持空白。
+- `policy/contract_excel_policy.py` 保留 Decimal 数量、含税金额与原按品名合并口径；仅支持已核实人民币母采购，单位不明确时拒绝。母采购编号填入“采购单号”，请购栏沿用原 NS 销售订单显示号；双方日期沿用母采购下单日期，不复制样例日期，也不取生成当天。仍为一张子采购一份合同，不新增跨单合并规则。
+- `mapper/contract_excel_mapper.py` 只填充底板的动态单元格；`contract_layout_mapper.py` 处理长型号、发件人、地址换行。增加明细时顺延合并区域和条款，印章随签章区移动但不拉伸。ZIP 时间等元数据固定取自底板，同一份来源重复生成字节一致，防止重试摘要因生成时间变化而误判。
+- 绎色使用附件内嵌印章和需方联系方式；其他已支持抬头保留原 NS 需方资料，按公司文件名查询并下载各自 PNG 印章，校验当前账套、文件身份、大小与格式，不转发 M2M 令牌或跟随跳转。下载失败不能套用绎色章。生成后文件内嵌图片，可离线查看。
+- 返回 `ns_id/environment/filename/extension/format/content`，`extension=.xlsx`、`format=xlsx`。task 复用归档与企微附件流程；原 `.pdf`、`.xls` 历史文件不替换，未归档旧记录的首次来源与摘要保护不变。本次没有表结构迁移，报关资料接口保持原样。
+
+正式账套 `5939865` 已只读取样 `YE-CY20260813-P265-1`，核对数量 241、型号 220V、单价 70.56、金额 17004.00；未写 NS、业务库或真实共享盘。已进行渲染预览，尚未在 Excel/WPS 原生程序中验收打印。隔离验证见 `tests/source/test_contract_excel.py`、`test_contract_template.py`、`tests/test_local_contract_excel.py`。
+
 ## 批量只读来源（2026-11-26）
 
 公开门面 `snapshots(connection, declaration_ids)` 返回 `{ID: 完整来源}`，缺失 ID 不出现在结果中；单张 `snapshot` 与 `DeclarationService.details` 复用同一组装逻辑，后者仍按传入顺序保留缺失项 `None`。有效关联、采购行顺序、母采购单位、最新依据与内容摘要口径不变。最新依据批量按来源身份选最大主键，再取 JSON 正文，避免正文参与排序。
@@ -37,7 +50,7 @@
 | | `link_service.py` | 保存后维护关联、依据状态、内容摘要；标记受影响但未同步的报关单 |
 | | `declaration_service.py` | 报关单完整内容读取、分页、审核用账户锁 |
 | | `ns_reader.py`、`relation_reader.py`、`relation_matcher.py` | 读取 NS 记录、关联依据、v3 整单关联（由 business 移入） |
-| | `pl_comparison_service.py`、`contract_service.py` | 采购报关联查、子采购合同下载（由 business 移入） |
+| | `pl_comparison_service.py`、`contract_service.py` | 采购报关联查、子采购合同只读取数与本地 Excel 生成 |
 | dao | `document_dao.py` | 单头 + 明细保存规则（子采购单、报关单共用） |
 | | `purchase_order_dao.py`、`customs_declaration_dao.py`、`customs_purchase_link_dao.py` | 各表查询与写入 |
 | | `supplier_dao.py`、`company_dao.py`、`parent_order_dao.py`、`raw_record_dao.py` | 主数据、母采购单头、原始数据（同步锁在 `core/named_lock.py`） |
