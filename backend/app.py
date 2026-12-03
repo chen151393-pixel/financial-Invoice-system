@@ -167,6 +167,7 @@ from .modules.task.controller.supplier_task_controller import create_router as s
 from .modules.task.controller.task_controller import create_router as task_router
 from .modules.task.public import review_task_outcomes
 from .modules.task.service.closure_service import ClosureService, on_lines_closed_by_difference
+from .modules.task.service.contract_context_reader import ContractContextReader
 from .modules.task.service.contract_worker import ContractWorker
 from .modules.task.service.declaration_document_service import DeclarationDocumentService
 from .modules.task.service.delivery_receipt_service import DeliveryReceiptService
@@ -520,7 +521,8 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     archive = ContractArchive(settings.subpo_archive_root)
-    task_queries = TaskService(engine, directory, SourceContracts(contract_ns), archive, settings)
+    contracts = SourceContracts(contract_ns, ContractContextReader(engine).numbers)
+    task_queries = TaskService(engine, directory, contracts, archive, settings)
     supplier_tasks = SupplierTaskService(task_queries)
     app.include_router(supplier_task_router(supplier_tasks, SupplierNotificationService(supplier_tasks)))
     app.include_router(supplier_owner_router(SupplierOwnerService(engine)))
@@ -533,10 +535,8 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
             DeliveryReconcileService(engine, messaging, receipts),
         )
     )
-    documents = DocumentService(engine, directory, SourceContracts(contract_ns), archive, task_queries)
-    declaration_documents = DeclarationDocumentService(
-        engine, directory, SourceContracts(contract_ns), archive, task_queries
-    )
+    documents = DocumentService(engine, directory, contracts, archive, task_queries)
+    declaration_documents = DeclarationDocumentService(engine, directory, contracts, archive, task_queries)
     app.state.contract_worker = ContractWorker(engine, documents, declaration_documents)
     app.state.wecom_directory = WecomDirectoryService(engine, wecom)
     app.state.wecom_directory_worker = WecomDirectoryWorker(app.state.wecom_directory)

@@ -84,7 +84,9 @@ def render(view, stamp=None):
         }.items():
             put(address, view[key])
         put("H6", view["totalAmount"], True)
-        put("B11", f"2、发件人：{view['vendorNum']}，随货不能附带任何含有供方信息和价格的出货单据。")
+        put("B11", "2、发件人：")
+        put("C11", view["vendorNum"])
+        put("D11", "，随货不能附带任何含有供方信息和价格的出货单据。")
         for address, key in {
             "B22": "buyerAddress",
             "B23": "buyerContact",
@@ -110,12 +112,6 @@ def render(view, stamp=None):
                 indexed_rows[index],
                 [(item["declareName"], 14), (item["specification"], 10), (item["packaging"], 10)],
             )
-        fit_row(
-            indexed_rows[11 + extra],
-            [(f"2、发件人：{view['vendorNum']}，随货不能附带任何含有供方信息和价格的出货单据。", 85)],
-        )
-        fit_row(indexed_rows[21 + extra], [(view["company"], 36), (view["vendorNum"], 31)])
-        fit_row(indexed_rows[22 + extra], [(view["buyerAddress"], 36), (view["Address"], 31)])
         fit_row(indexed_rows[3], [(view["purchaseNumber"], 19), (view["soNum"], 25)])
         drawing = ET.fromstring(source.read("xl/drawings/drawing1.xml"))
         move_drawing(drawing, before_heights, row_heights(rows), extra)

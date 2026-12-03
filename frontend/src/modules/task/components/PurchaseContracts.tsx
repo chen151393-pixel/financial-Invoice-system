@@ -47,7 +47,7 @@ export function PurchaseContracts({
             ) : (
               <div className="it-materials__file">
                 <strong>{doc.orderNumber || "子采购单编号缺失"}</strong>
-                <span>{doc.filename ? `PDF ${doc.filename}` : "合同尚未归档"}</span>
+                <span>{doc.filename || "合同尚未归档"}</span>
                 {(doc.archivePath || doc.archivedAt) && (
                   <details>
                     <summary>归档详情</summary>

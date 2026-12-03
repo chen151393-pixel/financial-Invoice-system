@@ -1,5 +1,6 @@
 """子采购合同使用用户 XLSX 底板；报关资料仍读取原 NS 接口。"""
 
+from backend.core.errors import ApiError
 from backend.integrations.netsuite import declaration_documents
 from backend.integrations.netsuite.subpo_contract import read_contract, read_stamp_image, read_stamp_url
 
@@ -8,8 +9,9 @@ from ..policy.contract_excel_policy import stamp_url, view
 
 
 class SubpoContractSource:
-    def __init__(self, ns):
+    def __init__(self, ns, export_numbers=None):
         self.ns = ns
+        self.export_numbers = export_numbers
         self.environment = ns.settings.account
 
     def unavailable_reason(self):
@@ -22,6 +24,11 @@ class SubpoContractSource:
 
     def download(self, number, supplier, declaration):
         data = read_contract(self.ns, number, supplier, declaration)
+        if self.export_numbers is None:
+            raise ApiError(503, "海关出口合同号读取服务未配置，未生成采购合同")
+        data["export_contract_no"] = self.export_numbers(
+            self.environment, data["declaration_id"], data["declaration_no"]
+        )
         fields = view(data)
         stamp = None
         # 底板内的绎色章可直接离线使用；其他抬头必须嵌入其各自印章，不能套用绎色章。

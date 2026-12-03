@@ -162,7 +162,7 @@ def test_application_lifecycle_consumes_queue(context, ns, engine, tmp_path, mon
     contracts = FakeContracts()
     finished = Event()
     settings = replace(context.settings, subpo_archive_root=tmp_path)
-    monkeypatch.setattr(module, "SourceContracts", lambda client: contracts)
+    monkeypatch.setattr(module, "SourceContracts", lambda client, export_numbers: contracts)
     save(ns, engine, bundle([purchase()], [customs("870")]))
     app = module.create_app(settings, context.ns, engine, wecom=FakeWecom())
     app.state.review_calculations.rebuild()

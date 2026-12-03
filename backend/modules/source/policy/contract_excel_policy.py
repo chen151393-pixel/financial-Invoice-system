@@ -91,6 +91,9 @@ def day(value):
 
 def view(data):
     head, parent = data["head"], data["parent"]
+    export_contract_no = text(data.get("export_contract_no")).strip()
+    if not export_contract_no:
+        raise ApiError(409, "海关编号对应的出口合同号缺失，未生成采购合同")
     # 原模板固定写“总计人民币”，不能把外币或未知币种金额填入人民币合同。
     if currency_code({"currencyname": text(parent.get("currency"))}) != "CNY":
         raise ApiError(409, "合同模板仅支持已核实的人民币母采购单，当前币种未核实或不是人民币")
@@ -162,8 +165,8 @@ def view(data):
             "company": company,
             "stampFilename": STAMPS[company],
             "name": text(head.get("name")),
-            "purchaseNumber": text(parent.get("tranId")),
-            "soNum": text(head.get("custrecord_swc_subpo_so")).split("#", 1)[-1],
+            "purchaseNumber": "、".join(data.get("parent_numbers") or [text(parent.get("tranId"))]),
+            "soNum": export_contract_no,
             "vendorNum": text(head.get("custrecord_swc_subpo_vendor")),
             "gongfdm": text(parent.get("custbody333335")),
             "totalAmount": money(total),

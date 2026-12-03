@@ -11,6 +11,7 @@ from PIL import Image, UnidentifiedImageError
 from backend.core.config import load_settings
 from backend.core.errors import ApiError
 
+from .contract_references import parent_numbers
 from .relation_sources import read_suiteql_rows
 
 
@@ -75,6 +76,17 @@ def read_contract(ns, number, supplier, declaration):
     ):
         raise ApiError(409, "下载环境的单号、供应商或报关单与审核任务不一致，未下载文件")
     declaration_id = reference_id(customs)
+    declarations = read_suiteql_rows(
+        ns,
+        "SELECT id,name,custrecord_swc_realno AS declaration_no "
+        f"FROM customrecord_swc_declare_record WHERE id={declaration_id}",
+    )
+    if (
+        len(declarations) != 1
+        or str(declarations[0]["id"]) != declaration_id
+        or declarations[0].get("name") != declaration
+    ):
+        raise ApiError(409, "海关编号来源与当前 NS 报关单不一致，未生成合同")
     parent_value = record.get("custrecord_swc_subpo_mainpo")
     if parent_value is None:
         # REST 会省略空引用；复用来源模块已用的查询，区分真正无母单和字段不可见。
@@ -106,7 +118,8 @@ def read_contract(ns, number, supplier, declaration):
         ns,
         "SELECT id,custrecord_swc_delare_name AS name,"
         "BUILTIN.DF(custrecord_swc_delare_unit) AS unit,custrecord_swc_itemcode AS item_id,"
-        "custrecord_swc_huge AS specification FROM customrecord_swc_delare_detail "
+        "custrecord_swc_huge AS specification,custrecord_swc_purachse_no AS parent_id "
+        "FROM customrecord_swc_delare_detail "
         f"WHERE custrecord_swc_relate_record={declaration_id} ORDER BY id",
     )
     if not lines or any(str(line.get("task_order_id")) != zid for line in lines):
@@ -115,7 +128,10 @@ def read_contract(ns, number, supplier, declaration):
         "ns_id": zid,
         "environment": settings.account,
         "head": record,
+        "declaration_id": declaration_id,
+        "declaration_no": declarations[0].get("declaration_no") or "",
         "parent": parent,
+        "parent_numbers": parent_numbers(ns, parent, reference_id(vendor), lines, units),
         "lines": lines,
         "units": units,
     }

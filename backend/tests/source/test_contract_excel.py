@@ -24,6 +24,7 @@ def workbook(content):
 @pytest.fixture
 def raw():
     return {
+        "export_contract_no": "EXPORT-870",
         "head": {
             "id": "548",
             "name": "SUB-1",
@@ -72,6 +73,10 @@ def connection(raw, *, failure=None):
             if request.url.path.endswith("/customrecord_swc_subpo"):
                 return httpx.Response(200, json={"items": [{"id": "548"}], "hasMore": False})
             key = "head" if request.url.path.endswith("/customrecord_swc_subpo/548") else "parent"
+            if key == "parent" and not request.url.path.endswith("/purchaseOrder/200"):
+                return httpx.Response(
+                    200, json=raw.get("parents", {}).get(request.url.path.rsplit("/", 1)[-1], {})
+                )
             return httpx.Response(200, json=raw[key])
         assert request.method == "POST" and request.url.path.endswith("/query/v1/suiteql")
         sql = json.loads(request.content)["q"]
@@ -80,6 +85,10 @@ def connection(raw, *, failure=None):
             return httpx.Response(failure, json={"error": "isolated failure"})
         if "AS parent_state" in sql:
             items = [{"id": "548", "parent_id": None, "parent_state": "empty"}]
+        elif "FROM customrecord_swc_declare_record" in sql:
+            items = raw.get("declarations", [{"id": "870", "name": "CD870", "declaration_no": "REAL870"}])
+        elif "FROM transaction" in sql:
+            items = raw.get("parents", [])
         elif "FROM customrecord_swc_subpo_item" in sql:
             items = raw["lines"]
         elif "FROM customrecord_swc_delare_detail" in sql:
@@ -105,7 +114,9 @@ def connection(raw, *, failure=None):
 def test_existing_rest_and_suiteql_produce_template_xlsx_without_ns_writes(raw):
     ns, calls = connection(raw)
     try:
-        result = SubpoContractSource(ns).download("SUB-1", "供应商<&>", "CD870")
+        result = SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+            "SUB-1", "供应商<&>", "CD870"
+        )
         assert result["ns_id"] == "548" and result["extension"] == ".xlsx" and result["format"] == "xlsx"
         assert result["filename"] == "subpo-contract-548.xlsx" and result["content"].startswith(b"PK")
         sheet = workbook(result["content"]).active
@@ -114,7 +125,7 @@ def test_existing_rest_and_suiteql_produce_template_xlsx_without_ns_writes(raw):
         assert sheet["H7"].value == 66 and sheet["B7"].value == "陆拾陆元整"
         assert sheet["D8"].value == "星期六" and len(sheet._images) == 1
         assert sheet["B15"].value == "款到发货。" and "自动失效" in sheet["B16"].value
-        assert len(calls) == 5
+        assert len(calls) == 6
         assert not ns.settings.subpo_contract_script and not ns.settings.subpo_contract_deploy
     finally:
         ns.close()
@@ -216,7 +227,9 @@ def test_identity_completeness_and_stamp_errors_never_return_a_contract(raw, mut
     ns, calls = connection(raw)
     try:
         with pytest.raises(ApiError):
-            SubpoContractSource(ns).download("SUB-1", "供应商<&>", "CD870")
+            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+                "SUB-1", "供应商<&>", "CD870"
+            )
         if mutation in {"head_id", "supplier", "declaration"}:
             assert len(calls) == 2
     finally:
@@ -227,8 +240,10 @@ def test_query_failure_is_not_retried_or_replaced_by_pdf(raw):
     ns, calls = connection(raw, failure=403)
     try:
         with pytest.raises(ApiError, match="HTTP 403"):
-            SubpoContractSource(ns).download("SUB-1", "供应商<&>", "CD870")
-        assert len(calls) == 4
+            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+                "SUB-1", "供应商<&>", "CD870"
+            )
+        assert len(calls) == 3
     finally:
         ns.close()
 
@@ -238,7 +253,9 @@ def test_truly_missing_parent_is_verified_with_existing_parent_reference_query(r
     ns, calls = connection(raw)
     try:
         with pytest.raises(ApiError, match="币种未核实"):
-            SubpoContractSource(ns).download("SUB-1", "供应商<&>", "CD870")
+            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+                "SUB-1", "供应商<&>", "CD870"
+            )
         assert not any("/purchaseOrder/" in request.url.path for request in calls)
         assert any(
             "AS parent_state" in request.content.decode() for request in calls if request.method == "POST"
