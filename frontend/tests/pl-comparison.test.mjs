@@ -840,7 +840,7 @@ test("采购未税 USD 单价独立展示；单位或数量不一致阻止两项
     html,
     /<th[^>]*>金额<\/th><th[^>]*>采购数量<\/th><th[^>]*>未含税采购单价<\/th><th[^>]*>毛利率<\/th><th[^>]*>申报幅度<\/th>/,
   );
-  assert.match(html, /aria-label="未含税采购单价，美元"[^>]*>0.94<\/span>/);
+  assert.match(html, /aria-label="未含税采购单价，美元"[^>]*>0.940<\/span>/);
   assert.match(html, /aria-label="关联采购下单数量合计">15000<\/span>/);
   assert.doesNotMatch(html, /USD \/ 盒|下单数量 15000|采购单价（未税 USD）|申报幅度（单价）/);
   assert.doesNotMatch(html, /含税价 ÷ 1.13|>999<small> USD/);
@@ -867,24 +867,26 @@ test("单位不一致提示保留两种单位，采购单位缺失不借用报�
   assert.match(customs(item), /<small>报关：千克<\/small><small>采购：未提供<\/small>/);
 });
 
-test("对照表单价显示两位小数，十进制四舍五入不丢精度、不修改来源", () => {
+test("对照表单价显示三位小数，十进制四舍五入不丢精度、不修改来源", () => {
   const item = group();
   const line = item.customsLines[0];
   line.price = "1";
   line.purchaseLines[0].price = "0";
   for (const [source, displayed] of [
-    ["2.184869", "2.18"],
-    ["0.2356", "0.24"],
-    ["1.005", "1.01"],
-    ["9.999", "10.00"],
-    ["0", "0.00"],
-    ["9007199254740993.125", "9007199254740993.13"],
+    ["2.184869", "2.185"],
+    ["0.2356", "0.236"],
+    ["1.005", "1.005"],
+    ["9.9995", "10.000"],
+    ["0", "0.000"],
+    ["-0.0004", "0.000"],
+    ["-0.0005", "-0.001"],
+    ["9007199254740993.1255", "9007199254740993.126"],
   ]) {
     line.purchaseUnitPriceUsd = source;
     const html = customs(item);
     assert.ok(html.includes(`aria-label="未含税采购单价，美元">${displayed}</span>`));
-    assert.match(html, /aria-label="申报单价">1.00<\/span>/);
-    assert.match(html, /aria-label="采购含税单价">0.00/);
+    assert.match(html, /aria-label="申报单价">1.000<\/span>/);
+    assert.match(html, /aria-label="采购含税单价">0.000/);
     assert.equal(line.purchaseUnitPriceUsd, source);
     assert.equal(line.price, "1");
     assert.equal(line.purchaseLines[0].price, "0");
@@ -931,13 +933,13 @@ test("NS 未填申报单价时显示后端试算值并标注“试算”，不�
   const html = customs(item);
   assert.match(
     html,
-    /aria-label="申报单价 1.50，NS 未填写，按报关金额除以报关数量试算"[^>]*>1.50<span class="ui-badge" data-tone="info">试算<\/span>/,
+    /aria-label="申报单价 1.500，NS 未填写，按报关金额除以报关数量试算"[^>]*>1.500<span class="ui-badge" data-tone="info">试算<\/span>/,
   );
   assert.doesNotMatch(html, /报关单价 1.5 USD|不含税采购单价 1.690141|未税金额合计 ÷/);
   assert.equal(html.match(/>试算</g).length, 1);
 });
 
-test("子采购单价保留两位小数并使用展示数量单位", () => {
+test("子采购单价保留三位小数并使用展示数量单位", () => {
   const item = group();
   const line = {
     ...item.customsLines[0].purchaseLines[0],
@@ -953,7 +955,7 @@ test("子采购单价保留两位小数并使用展示数量单位", () => {
   const html = customs(item);
   assert.match(html, /子采购报关数量[^>]*>1525/);
   assert.match(html, /平方米/);
-  assert.match(html, /采购含税单价[^>]*>5.32<small> \/ 平方米/);
+  assert.match(html, /采购含税单价[^>]*>5.320<small> \/ 平方米/);
   assert.doesNotMatch(html, /订单口径/);
   const detail = renderToStaticMarkup(createElement(PurchaseDialog, { line, onClose() {} }));
   assert.match(detail, /采购数量<\/dt><dd>100/);
@@ -974,7 +976,7 @@ test("子采购合并行与详情保留后端单价尾零", () => {
   };
   const line = { ...member, members: [member] };
   item.customsLines[0].purchaseLines = [line];
-  assert.match(customs(item), /采购含税单价[^>]*>13.70<small> \/ 平方米/);
+  assert.match(customs(item), /采购含税单价[^>]*>13.700<small> \/ 平方米/);
   const detail = renderToStaticMarkup(createElement(PurchaseDialog, { line, onClose() {} }));
   assert.match(detail, /13.70 \/ 平方米/);
   assert.doesNotMatch(detail, /13.70 \/ 卷/);

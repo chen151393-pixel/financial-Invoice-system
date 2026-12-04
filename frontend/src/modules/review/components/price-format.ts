@@ -5,8 +5,8 @@ export function formatUnitPrice(value: string | null | undefined): string {
   if (!match) return "未提供";
 
   const [, sign, integer, fraction = ""] = match;
-  const digits = fraction.padEnd(3, "0");
-  const rounded = BigInt(`${integer}${digits.slice(0, 2)}`) + (digits[2] >= "5" ? 1n : 0n);
-  const fixed = rounded.toString().padStart(3, "0");
-  return `${rounded === 0n ? "" : sign}${fixed.slice(0, -2)}.${fixed.slice(-2)}`;
+  const digits = fraction.padEnd(4, "0");
+  const rounded = BigInt(`${integer}${digits.slice(0, 3)}`) + (digits[3] >= "5" ? 1n : 0n);
+  const fixed = rounded.toString().padStart(4, "0");
+  return `${rounded === 0n ? "" : sign}${fixed.slice(0, -3)}.${fixed.slice(-3)}`;
 }

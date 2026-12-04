@@ -248,8 +248,8 @@ def test_v6_purchase_snapshot_is_hidden_then_rebuilt_with_customs_prices(review,
     assert fresh.contentSha256 == payload["contentSha256"]
     line = fresh.customsLines[0]
     assert (
-        line.margin == "19.74%"
-        and line.grossMargin == "16.49%"
+        line.margin == "19.713%"
+        and line.grossMargin == "16.467%"
         and line.originalUnitPriceCny == "8.894"
         and line.declaredUnitPriceCny == "10.65"
     )
@@ -257,21 +257,22 @@ def test_v6_purchase_snapshot_is_hidden_then_rebuilt_with_customs_prices(review,
     assert rows(engine, "SELECT id FROM review_records") == []
 
 
-def test_v19_snapshot_rebuilds_both_ratios_without_resync_or_reapproval(review, ns, engine):
+def test_v20_snapshot_rebuilds_three_decimal_ratios_without_resync_or_reapproval(review, ns, engine):
     seed(ns, engine)
     calculations = CalculationService(review)
     calculations.rebuild()
     snapshot = rows(engine, "SELECT id,payload FROM review_declaration_snapshots")[0]
     payload = json.loads(snapshot["payload"])
     for line in payload["customsLines"]:
-        line.pop("grossMargin")
-        line["margin"] = "16.49%"
+        line.update(grossMargin="16.49%", margin="19.74%")
+        for child in line["purchaseLines"]:
+            child["price"] = "8.89"
     with engine.begin() as connection:
         connection.execute(
             text("UPDATE review_declaration_snapshots SET payload=:p WHERE id=:i"),
             {"p": json.dumps(payload), "i": snapshot["id"]},
         )
-        connection.execute(text("UPDATE review_calculation_jobs SET calculation_key='review-v19:cny=0.10'"))
+        connection.execute(text("UPDATE review_calculation_jobs SET calculation_key='review-v20:cny=0.10'"))
     stale = review.browse(query()).groups[0]
     assert stale.calculationStatus == "pending"
     assert all(not line.margin and not line.grossMargin for line in stale.customsLines)
@@ -279,8 +280,9 @@ def test_v19_snapshot_rebuilds_both_ratios_without_resync_or_reapproval(review, 
     CalculationWorker(calculations).run_once()
     fresh = review.browse(query()).groups[0]
     assert fresh.calculationStatus == "ready" and fresh.contentSha256 == payload["contentSha256"]
-    assert fresh.customsLines[0].margin == "19.74%"
-    assert fresh.customsLines[0].grossMargin == "16.49%"
+    assert fresh.customsLines[0].margin == "19.713%"
+    assert fresh.customsLines[0].grossMargin == "16.467%"
+    assert fresh.customsLines[0].purchaseLines[0].price == "10.050"
     assert rows(engine, "SELECT id FROM review_records") == []
 
 
@@ -313,7 +315,7 @@ def test_v18_zero_amount_snapshot_rebuilds_with_zero_purchase_price(review, ns, 
     for line in fresh.customsLines:
         assert line.purchaseUnitPriceUsd == line.originalPrice == line.originalUnitPriceCny == "0"
         assert line.marginStatus == "unavailable" and line.margin == ""
-        assert line.grossMargin == "100.00%"
+        assert line.grossMargin == "100.000%"
     assert not fresh.autoReview.eligible
     assert rows(engine, "SELECT id FROM review_records") == []
     assert rows(engine, "SELECT amount FROM source_purchase_order_lines") == [
@@ -417,7 +419,7 @@ def test_v9_snapshot_rebuilds_purchase_price_without_changing_review_basis(revie
     fresh = review.browse(query()).groups[0]
     assert fresh.calculationStatus == "ready"
     assert fresh.contentSha256 == payload["contentSha256"]
-    assert all(child.price == "13.70" for line in fresh.customsLines for child in line.purchaseLines)
+    assert all(child.price == "13.700" for line in fresh.customsLines for child in line.purchaseLines)
     assert rows(engine, "SELECT id FROM review_records") == []
 
 
@@ -460,9 +462,9 @@ def test_v12_tax_inclusive_snapshot_rebuilds_margin_counts_and_keeps_approval(re
     assert fresh.contentSha256 == initial.contentSha256 and not fresh.marginAlert
     assert refreshed.counts["marginAlert"] == 0
     for line in fresh.customsLines:
-        assert line.originalPrice == "14.084507"
+        assert line.originalPrice == "14.085"
         assert line.originalUnitPriceCny == line.declaredUnitPriceCny == "100"
-        assert line.margin == "0.00%" and line.marginStatus == "ok" and line.marginNote == ""
+        assert line.margin == "-0.003%" and line.marginStatus == "ok" and line.marginNote == ""
     assert review.browse(query(status="margin_alert")).total == 0
     assert rows(engine, "SELECT * FROM review_records") == before
     assert rows(engine, "SELECT * FROM review_lines") == frozen

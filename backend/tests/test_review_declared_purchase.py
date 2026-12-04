@@ -65,7 +65,7 @@ CUSTOMS = {
 
 @pytest.mark.parametrize(
     "row,expected",
-    [(purchase(), "5.32"), (purchase("80", "1220", "18452.6", "230.6575"), "15.13")],
+    [(purchase(), "5.320"), (purchase("80", "1220", "18452.6", "230.6575"), "15.125")],
 )
 def test_screenshot_values_share_declared_quantity_unit_and_tax_inclusive_price(row, expected):
     before = deepcopy(row)
@@ -102,7 +102,7 @@ def test_purchase_display_grouping_preserves_original_rows_for_weighted_price():
     assert (shown["quantity"], shown["unit"], shown["price"], shown["amount"]) == (
         "1220",
         "平方米",
-        "15.13",
+        "15.125",
         "18452.6",
     )
     assert len(shown["members"]) == 4
@@ -135,7 +135,7 @@ def test_purchase_display_grouping_preserves_original_rows_for_weighted_price():
 def test_missing_purchase_basis_blocks_margin(field, value):
     row = {**purchase(), field: value}
     shown = purchase_line(ORDER, row)
-    assert shown.price == ("5.32" if field == "declared_unit" else "")
+    assert shown.price == ("5.320" if field == "declared_unit" else "")
     if field == "declared_quantity" and value is None:
         assert shown.quantity == ""
     result = declared_margin(CUSTOMS, [row], {1: ORDER}, SALES)
@@ -181,35 +181,37 @@ def test_saved_source_and_materialized_page_preserve_both_quantity_bases(ns, eng
         assert (child.quantity, child.unit, child.price, child.purchaseQuantity, child.purchaseUnit) == (
             "1525",
             "平方米",
-            "5.32",
+            "5.320",
             "100",
             "卷",
         )
         assert line.originalUnitPriceCny == ""
         assert line.declaredUnitPriceCny == ""
         assert line.originalPriceUnit == "卷" and line.declaredPriceUnit == "平方米"
-        assert line.marginStatus == "unit_mismatch" and line.purchaseUnitPriceUsd == "10.112183"
+        assert line.marginStatus == "unit_mismatch" and line.purchaseUnitPriceUsd == "10.112"
 
 
 def test_display_price_uses_amount_and_declared_quantity_even_without_source_price():
     row = purchase(amount="8113.01")
-    assert purchase_line(ORDER, row).price == "5.32"
+    assert purchase_line(ORDER, row).price == "5.320"
     row["unit_price"] = None
-    assert purchase_line(ORDER, row).price == "5.32"
+    assert purchase_line(ORDER, row).price == "5.320"
 
 
 @pytest.mark.parametrize(
     "amount,quantity,expected",
     [
-        ("242310.6", "17687.33", "13.70"),
-        ("13.699", "1", "13.70"),
-        ("13.695", "1", "13.70"),
-        ("13.694", "1", "13.69"),
-        ("14", "1", "14.00"),
-        ("0", "1", "0.00"),
+        ("242310.6", "17687.33", "13.700"),
+        ("13.699", "1", "13.699"),
+        ("13.695", "1", "13.695"),
+        ("13.694", "1", "13.694"),
+        ("13.6945", "1", "13.695"),
+        ("9.9995", "1", "10.000"),
+        ("14", "1", "14.000"),
+        ("0", "1", "0.000"),
     ],
 )
-def test_display_price_rounds_half_up_and_preserves_two_decimal_places(amount, quantity, expected):
+def test_display_price_rounds_half_up_and_preserves_three_decimal_places(amount, quantity, expected):
     row = purchase(declared=quantity, amount=amount, price="23.45")
     assert purchase_line(ORDER, row).price == expected
 

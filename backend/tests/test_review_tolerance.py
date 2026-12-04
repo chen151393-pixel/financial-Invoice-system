@@ -58,7 +58,7 @@ def test_unit_price_tolerance_boundary(difference, status):
     assert result["original"] - result["declared"] == difference
     assert ("精度范围内一致" in result["note"]) == (0 < difference <= Decimal("0.10"))
     if difference == Decimal("0.0305"):
-        assert result["margin"] == Decimal("-0.01")
+        assert result["margin"] == Decimal("-0.014")
         assert result["note"] == "精度范围内一致（人民币单价差额 0.0305 元，容差 0.10 元）"
 
 
@@ -100,7 +100,7 @@ def test_purchase_cny_cost_is_not_multiplied_by_sales_rate_again():
     result = declared_margin(customs_row, children, orders, sales)
     assert result["original"] == Decimal("4.12") and result["declared"] == Decimal("4")
     assert result["purchase"]["usd"] == Decimal("2.06")
-    assert result["margin"] == Decimal("-2.91") and result["status"] == "negative"
+    assert result["margin"] == Decimal("-2.913") and result["status"] == "negative"
     assert result["gross_margin"] == Decimal("-3.00")
 
 
@@ -148,6 +148,6 @@ def test_configured_tolerance_reaches_api_counts_and_filters(context, ns, engine
         assert data["counts"]["autoApprovable"] == int(not alert)
         assert query("margin_alert")["total"] == int(alert)
         assert query("auto")["total"] == int(not alert)
-        assert item["customsLines"][0]["margin"] == "-0.93%"
-        assert item["customsLines"][0]["grossMargin"] == "-0.94%"
+        assert item["customsLines"][0]["margin"] == "-0.925%"
+        assert item["customsLines"][0]["grossMargin"] == "-0.933%"
     assert rows(engine, "SELECT id FROM review_records") == []  # 预判不产生审核写入

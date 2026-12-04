@@ -4,12 +4,16 @@ import hashlib
 import json
 from collections import defaultdict
 from datetime import UTC
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from backend.modules.source.public import declared_unit_price, unit_label
 
 from ..policy.auto_review_policy import auto_review_reasons, margin_flags
-from ..policy.margin_policy import DEFAULT_UNIT_PRICE_TOLERANCE_CNY, declared_margin
+from ..policy.margin_policy import (
+    DEFAULT_UNIT_PRICE_TOLERANCE_CNY,
+    DISPLAY_PRICE_SCALE,
+    declared_margin,
+)
 from ..policy.purchase_display_policy import display_unit_price, group_purchase_lines
 from ..policy.review_policy import CHANGED_WARNING, STATUS_LABELS
 from ..public import ApprovedLine
@@ -102,14 +106,17 @@ def margin_fields(margin):
         "grossMargin": f"{margin['gross_margin']}%" if margin["gross_margin"] is not None else "",
         "marginStatus": margin["status"],
         "marginNote": margin["note"],
-        # 仅展示最多六位小数；幅度与异常已按未舍入单价判定。
+        # 页面美元价直接从原值舍入到三位，避免先六位再三位造成二次舍入。
+        # 人民币原价保留六位追溯，异常容差仍按未舍入的人民币差额判断。
         "declaredUnitPriceCny": text(margin["declared"].quantize(Decimal("0.000001")))
         if margin["declared"] is not None
         else "",
-        "purchaseUnitPriceUsd": text(purchase["usd"].quantize(Decimal("0.000001")))
+        "purchaseUnitPriceUsd": text(purchase["usd"].quantize(DISPLAY_PRICE_SCALE, rounding=ROUND_HALF_UP))
         if purchase["usd"] is not None
         else "",
-        "declaredUnitPriceUsd": text(margin["declared_usd"].quantize(Decimal("0.000001")))
+        "declaredUnitPriceUsd": text(
+            margin["declared_usd"].quantize(DISPLAY_PRICE_SCALE, rounding=ROUND_HALF_UP)
+        )
         if margin["declared_usd"] is not None
         else "",
         "purchasePriceNote": purchase["note"],
@@ -185,7 +192,9 @@ def declaration(
             price=text(prices[row["id"]][0]),
             priceEstimated=prices[row["id"]][1],
             originalQuantity=text(row["quantity"]),
-            originalPrice=text(margins[row["id"]]["purchase"]["usd"].quantize(Decimal("0.000001")))
+            originalPrice=text(
+                margins[row["id"]]["purchase"]["usd"].quantize(DISPLAY_PRICE_SCALE, rounding=ROUND_HALF_UP)
+            )
             if margins[row["id"]]["purchase"]["usd"] is not None
             else "",
             amount=text(row["amount"]),

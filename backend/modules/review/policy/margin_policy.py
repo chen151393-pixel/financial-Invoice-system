@@ -12,7 +12,8 @@ from backend.modules.source.public import (
 from .purchase_price_policy import purchase_price
 from .quantity_policy import quantity_issue
 
-CENT = Decimal("0.01")
+PERCENT_SCALE = Decimal("0.001")
+DISPLAY_PRICE_SCALE = Decimal("0.001")
 DEFAULT_UNIT_PRICE_TOLERANCE_CNY = Decimal("0.10")
 
 
@@ -32,7 +33,7 @@ def unavailable(note, status="unavailable"):
 
 
 def percentage(difference, denominator):
-    value = (difference / denominator * 100).quantize(CENT, rounding=ROUND_HALF_UP)
+    value = (difference / denominator * 100).quantize(PERCENT_SCALE, rounding=ROUND_HALF_UP)
     return value.copy_abs() if value == 0 else value
 
 
@@ -86,8 +87,18 @@ def declared_margin(
     if declared is None:
         return blocked(f"{reason}，无法计算")
     original = purchase["cny"]
-    gross_margin = percentage(declared - original, declared)
-    margin = percentage(declared - original, original) if original > 0 else None
+    # 先按页面各自显示的币种保留三位，再同币种比较；不能先在人民币下舍入。
+    display_price = source_price.quantize(DISPLAY_PRICE_SCALE, rounding=ROUND_HALF_UP)
+    if display_price <= 0:
+        return blocked("申报单价按页面三位小数显示为 0，无法计算毛利率与申报幅度")
+    display_purchase_usd = purchase["usd"].quantize(DISPLAY_PRICE_SCALE, rounding=ROUND_HALF_UP)
+    display_declared, _ = declared_unit_price_cny(
+        display_price, customs_row["currency"], sales_order, sales_reason
+    )
+    display_original = display_purchase_usd * purchase["rate"]
+    display_difference = display_declared - display_original
+    gross_margin = percentage(display_difference, display_declared)
+    margin = percentage(display_difference, display_original) if display_original > 0 else None
     # 按未舍入的人民币单价差额判断，避免把刚超出阈值的差额舍入后放行。
     difference = original - declared
     abnormal = difference > tolerance
@@ -98,7 +109,7 @@ def declared_margin(
             difference_text = difference_text.rstrip("0").rstrip(".")
         note = f"精度范围内一致（人民币单价差额 {difference_text} 元，容差 {tolerance:.2f} 元）"
     if margin is None:
-        note = "未含税采购单价为 0，无法计算申报幅度；毛利率仍可计算"
+        note = "未含税采购单价按页面三位小数显示为 0，无法计算申报幅度；毛利率仍可计算"
     return {
         "status": "unavailable" if margin is None else "negative" if abnormal else "ok",
         "margin": margin,

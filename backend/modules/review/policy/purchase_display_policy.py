@@ -17,10 +17,10 @@ def total(rows, field):
 
 
 def display_unit_price(amount, quantity):
-    """按展示数量计算含税单价，四舍五入并固定保留两位小数。"""
+    """按展示数量计算含税单价，四舍五入并固定保留三位小数。"""
     if amount is None or quantity is None or quantity <= 0:
         return ""
-    return format((amount / quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), ".2f")
+    return format((amount / quantity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP), ".3f")
 
 
 def group_purchase_lines(lines):

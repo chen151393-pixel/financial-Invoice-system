@@ -53,8 +53,8 @@ def test_cd000962_uses_two_original_purchase_quantities_and_line_net_amounts():
     assert margin["original"] == price["cny"]
     assert margin["declared"] == D("7.102")
     assert margin["status"] == "ok"
-    assert margin["margin"] == D("12.71")
-    assert margin["gross_margin"] == D("11.28")
+    assert margin["margin"] == D("12.766")
+    assert margin["gross_margin"] == D("11.321")
     assert declared_margin({**CUSTOMS, "unit_price": None}, rows, ORDERS, SALES) == margin
 
 
@@ -89,8 +89,8 @@ def test_zero_amount_line_keeps_its_purchase_quantity_in_the_denominator():
     assert price["cny"] == D("247.79") / D("3000")
     assert price["usd"].quantize(D("0.000001")) == D("0.012328")
     margin = declared_margin(customs, rows, ORDERS, SALES)
-    assert margin["status"] == "ok" and margin["margin"] == D("12.83")
-    assert margin["gross_margin"] == D("11.37")
+    assert margin["status"] == "ok" and margin["margin"] == D("16.667")
+    assert margin["gross_margin"] == D("14.286")
     assert margin["original"] == price["cny"]
     assert rows == before
 
@@ -105,7 +105,7 @@ def test_all_zero_amounts_produce_full_gross_margin_but_undefined_declaration_ma
     margin = declared_margin(CUSTOMS, rows, orders, SALES)
     assert margin["status"] == "unavailable" and margin["margin"] is None
     assert margin["gross_margin"] == D("100.00")
-    assert "采购单价为 0" in margin["note"]
+    assert "三位小数显示为 0" in margin["note"]
 
 
 def test_parent_purchase_unit_mismatch_blocks_only_margin():
@@ -185,9 +185,9 @@ def test_ambiguous_line_binding_does_not_choose_last_or_repeat_whole_amount():
 @pytest.mark.parametrize(
     "amounts,quantities,taxes,expected_usd,expected_cny,expected_margin,expected_gross",
     [
-        (("68400", "38400"), ("9000", "6000"), ("13%", "13%"), "0.940431", "6.300885", "12.71%", "11.28%"),
-        (("280", "0"), ("2000", "1000"), ("13%", "0%"), "0.012328", "0.082597", "8498.41%", "98.84%"),
-        (("0", "0"), ("2000", "1000"), ("13%", "0%"), "0", "0", "", "100.00%"),
+        (("68400", "38400"), ("9000", "6000"), ("13%", "13%"), "0.94", "6.300885", "12.766%", "11.321%"),
+        (("280", "0"), ("2000", "1000"), ("13%", "0%"), "0.012", "0.082597", "8733.333%", "98.868%"),
+        (("0", "0"), ("2000", "1000"), ("13%", "0%"), "0", "0", "", "100.000%"),
     ],
 )
 def test_saved_purchase_rows_feed_usd_fields_without_changing_invoice_basis(

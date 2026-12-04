@@ -112,7 +112,7 @@ def test_review_page_uses_actual_units_and_removes_false_mismatch_from_filter(ns
     save(ns, engine, bundle([purchase()], [customs("870", original=(Decimal("5"), "千克"))]))
     result = group(service, "CD870")
     line = result.customsLines[0]
-    assert (line.originalQuantity, line.originalPriceUnit, line.originalPrice) == ("5", "个", "1.252676")
+    assert (line.originalQuantity, line.originalPriceUnit, line.originalPrice) == ("5", "个", "1.253")
     assert (line.quantity, line.unit) == ("10", "个")
     assert line.marginStatus == "ok" and line.margin
     assert not result.unitMismatch and not result.marginAlert and result.autoReview.eligible

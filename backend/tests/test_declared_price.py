@@ -81,12 +81,12 @@ def test_margin_uses_purchase_amount_and_original_order_quantity(currency):
     result = declared_margin(customs_row, [line], orders, sales)
     assert (result["status"], result["margin"], result["original"], result["declared"]) == (
         "ok",
-        Decimal("6.50"),
+        Decimal("6.534"),
         Decimal("10"),
         Decimal("10.65"),
     )
     assert result["note"] == ""
-    assert result["gross_margin"] == Decimal("6.10")
+    assert result["gross_margin"] == Decimal("6.133")
     assert customs_row == before
     # 采购金额决定比较价；报关行原采购单价不再参与。
     assert (
@@ -155,7 +155,7 @@ def test_margin_does_not_display_negative_zero():
         {9: {"id": 9, "order_no": "SO1", "currency": "USD", "exchange_rate": Decimal("6.71")}},
         tolerance=Decimal("0"),
     )
-    assert str(result["margin"]) == "0.00"
+    assert str(result["margin"]) == "0.000"
     assert result["status"] == "negative"  # 关闭容差时，即使幅度舍入为零仍提示倒挂
     assert result["note"] == "报关单价低于不含税采购单价"
 
@@ -170,10 +170,10 @@ def test_review_page_shows_margin_per_customs_line(ns, engine, service):
     save(ns, engine, bundle([order], [customs("870")]))
     lines = group(service, "CD870").customsLines
     assert [(line.margin, line.marginStatus) for line in lines] == [
-        ("0.29%", "ok"),
-        ("501.69%", "ok"),
+        ("0.267%", "ok"),
+        ("502.410%", "ok"),
     ]
-    assert [line.grossMargin for line in lines] == ["0.29%", "83.38%"]
+    assert [line.grossMargin for line in lines] == ["0.267%", "83.400%"]
     assert lines[0].declaredUnitPriceCny == "10.65" and lines[0].originalUnitPriceCny == "10.619"
     assert lines[0].marginNote == ""
     assert lines[0].purchaseLines[0].salesOrderExchangeRate == "7.1"
@@ -199,7 +199,7 @@ def test_review_page_estimates_missing_declared_price(ns, engine, service):
     save(ns, engine, bundle([order], [(customs_id, head, lines)]))
     shown = group(service, "CD870").customsLines
     assert [(line.price, line.priceEstimated) for line in shown] == [("1.5", True), ("1.5", True)]
-    assert shown[0].declaredUnitPriceCny == "10.65" and shown[0].margin == "0.29%"
+    assert shown[0].declaredUnitPriceCny == "10.65" and shown[0].margin == "0.267%"
 
 
 def test_estimated_declared_unit_price_preserves_precision():
