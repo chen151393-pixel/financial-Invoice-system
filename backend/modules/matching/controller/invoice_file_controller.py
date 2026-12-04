@@ -7,6 +7,10 @@ from backend.core.dependencies import Owner
 from ..dto.invoice_file_dto import InvoiceFileUpload
 from ..vo.invoice_file_vo import InvoiceFileResult
 
+# 每批最多 20 个 10 MB 文件；预留 Base64 膨胀和 JSON 元数据空间。
+# 仅该上传地址使用大请求边界，其他业务接口仍沿用默认限制。
+JSON_BODY_LIMITS = {r"/api/matching/invoice-files/upload": 280 * 1024 * 1024}
+
 
 def create_router(service):
     router = APIRouter(prefix="/api/matching/invoice-files", tags=["发票文件"])

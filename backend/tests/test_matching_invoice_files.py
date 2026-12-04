@@ -123,3 +123,111 @@ def test_http_route_requires_login_and_files(context, engine, tmp_path):
         body = {"files": [{"filename": f"{NUMBER}.pdf", "content": base64.b64encode(PDF).decode()}]}
         result = client.post(path, json=body, headers=headers)
         assert result.status_code == 200 and result.json()["items"][0]["status"] == "unmatched"
+
+
+def test_http_invoice_larger_than_default_request_limit_is_really_archived(
+    context, engine, files, world, imported
+):
+    from dataclasses import replace
+
+    from backend.app import create_app
+    from fastapi.testclient import TestClient
+
+    confirm_all(world, imported)
+    content = PDF + b" " * (256 * 1024)
+    settings = replace(context.settings, subpo_archive_root=files.archive.root)
+    with TestClient(create_app(settings, context.ns, engine)) as client:
+        headers = {"Origin": settings.origin}
+        assert (
+            client.post(
+                "/api/session",
+                headers=headers,
+                json={"username": "admin", "password": settings.admin_password},
+            ).status_code
+            == 200
+        )
+        result = client.post(
+            "/api/matching/invoice-files/upload",
+            headers=headers,
+            json={"files": [{"filename": f"{NUMBER}.pdf", "content": base64.b64encode(content).decode()}]},
+        )
+        assert result.status_code == 200
+        item = result.json()["items"][0]
+        assert item["status"] == "saved"
+        assert Path(item["archivePaths"][0]).read_bytes() == content
+
+
+def test_http_invoice_upload_keeps_file_count_size_and_other_route_limits(context, engine, tmp_path):
+    from dataclasses import replace
+
+    from backend.app import create_app
+    from backend.modules.matching.controller.invoice_file_controller import JSON_BODY_LIMITS
+    from fastapi.testclient import TestClient
+
+    path = "/api/matching/invoice-files/upload"
+    # 20 份最大文件的编码内容以及中文文件名等元数据均须落在请求边界内。
+    assert JSON_BODY_LIMITS[path] > 20 * 13_981_016 + 64 * 1024
+    settings = replace(context.settings, subpo_archive_root=tmp_path)
+    with TestClient(create_app(settings, context.ns, engine)) as client:
+        headers = {"Origin": settings.origin}
+        assert (
+            client.post(
+                "/api/session",
+                headers=headers,
+                json={"username": "admin", "password": settings.admin_password},
+            ).status_code
+            == 200
+        )
+        for size in (10 * 1024 * 1024, 10 * 1024 * 1024 + 1):
+            content = PDF + b" " * (size - len(PDF))
+            result = client.post(
+                path,
+                headers=headers,
+                json={
+                    "files": [
+                        {
+                            "filename": f"{NUMBER}.pdf",
+                            "content": base64.b64encode(content).decode(),
+                        }
+                    ]
+                },
+            )
+            assert result.status_code == 200
+            item = result.json()["items"][0]
+            if size == 10 * 1024 * 1024:
+                assert item["status"] == "unmatched"
+            else:
+                assert item["status"] == "failed" and "10 MB" in item["reason"]
+        entry = {"filename": f"{NUMBER}.pdf", "content": base64.b64encode(PDF + b" " * 200000).decode()}
+        body = {"files": [entry] * 20}
+        result = client.post(path, headers=headers, json=body)
+        assert result.status_code == 200 and len(result.json()["items"]) == 20
+        assert client.post(path, headers=headers, json={"files": [entry] * 21}).status_code == 400
+        for other in ("/api/tasks/query", path + "/other"):
+            assert client.post(other, headers=headers, json={"files": [entry]}).status_code == 413
+
+
+def test_http_invoice_upload_request_cap_is_still_enforced(context, engine, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from backend.app import create_app
+    from backend.modules.matching.controller.invoice_file_controller import JSON_BODY_LIMITS
+    from fastapi.testclient import TestClient
+
+    path = "/api/matching/invoice-files/upload"
+    # 缩小配置后走真实应用中间件，验证这个专用边界确实接入且仍拒绝超限，避免构造数百 MB 测试请求。
+    monkeypatch.setitem(JSON_BODY_LIMITS, path, 256 * 1024)
+    settings = replace(context.settings, subpo_archive_root=tmp_path)
+    with TestClient(create_app(settings, context.ns, engine)) as client:
+        result = client.post(
+            path,
+            json={
+                "files": [
+                    {
+                        "filename": f"{NUMBER}.pdf",
+                        "content": base64.b64encode(PDF + b" " * 256000).decode(),
+                    }
+                ]
+            },
+        )
+        assert result.status_code == 413 and result.json()["error"] == "请求体过大"

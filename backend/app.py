@@ -41,6 +41,7 @@ from .modules.invoice.service.import_service import ImportService
 from .modules.invoice.service.invoice_service import InvoiceService
 from .modules.invoice.service.invoice_stats_service import InvoiceStatsService
 from .modules.invoice.service.lemon_invoice_service import on_lemon_invoices_fetched
+from .modules.matching.controller.invoice_file_controller import JSON_BODY_LIMITS as INVOICE_FILE_BODY_LIMITS
 from .modules.matching.controller.invoice_file_controller import create_router as invoice_file_router
 from .modules.matching.controller.matching_controller import create_router as matching_router
 from .modules.matching.controller.workbench_controller import create_router as workbench_router
@@ -286,6 +287,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
         secure=settings.origin.startswith("https://"),
         json_body_limits={
             **CUSTOMS_IMPORT_BODY_LIMITS,
+            **INVOICE_FILE_BODY_LIMITS,
             **JSON_BODY_LIMITS,
             **settlement_documents.JSON_BODY_LIMITS,
             **settlement_hk_receipt.JSON_BODY_LIMITS,

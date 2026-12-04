@@ -275,6 +275,7 @@ MySQL 的 `SUM(CASE ...)` 返回 Decimal，待审核建议非空时曾导致队�
 ## 发票文件批量上传（2026-10-26）
 
 - 接口 `POST /api/matching/invoice-files/upload`（`invoice_file_controller.py` → `invoice_file_service.py`）：请求为原文件 base64 与可选人工指定的 `invoiceNo`，单次最多 20 个、单个 10 MB，仅 PDF、JPG、PNG（按文件头识别）。
+- 请求边界（2026-12-04）：该上传地址单独允许最多 280 MB JSON 请求体，容纳 20 个 10 MB 文件的 Base64 和元数据；不再误用普通接口的 128 KB 限制。每个文件仍在解码后校验 10 MB，超过 20 个文件仍拒绝；其他地址继续保留原请求上限。此修复需要部署后生效，不改变文件命名、匹配和归档规则。
 - 识别：文件名中独立的 8–20 位数字串作为候选发票号码（税务平台下载的 `dzfp_<发票号码>_...` 可直接识别）；命中多个号码或同号多张已通过发票时返回 `ambiguous`，不猜测。
 - 归属：只认 `confirmed` 且 `verification_status = valid` 的分配；经 `source.public.line_declarations` 找到子采购单所属报关单，按 `月份/CD号_真实报关单号/发票_<发票号码>` 归档（复用 `integrations/contract_archive.py`）。发票跨多张报关单时每个文件夹各存一份；作废、红冲、未通过或待复核返回 `not_ready`。
 - 记录：`matching_invoice_files`（`invoice_file_dao.py`），发票 × 报关单唯一；同内容视为已上传，不同内容返回 `conflict` 且不覆盖。顺序为事务外读取并写共享盘 → 短事务登记。
