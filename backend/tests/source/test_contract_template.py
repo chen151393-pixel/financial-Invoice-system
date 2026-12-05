@@ -8,6 +8,7 @@ from zipfile import ZipFile
 import pytest
 from backend.core.errors import ApiError
 from backend.modules.source.mapper.contract_excel_mapper import ROOT, render
+from backend.modules.source.mapper.contract_stamp_mapper import transparent_stamp
 from backend.modules.source.policy.contract_excel_policy import view
 from backend.modules.source.service.contract_service import SubpoContractSource
 from backend.tests.source.test_contract_excel import connection, workbook
@@ -75,10 +76,46 @@ def test_sender_is_split_and_bottom_fonts_and_row_heights_match_template(raw):
     assert sheet["C12"].value == fields["vendorNum"]
     assert "供方信息和价格" in sheet["D12"].value
     assert "D12:H12" in sheet.merged_cells and "B12:H12" not in sheet.merged_cells
+    assert sheet["C12"].alignment.horizontal == "center"
     for row in range(21, 28):
         assert sheet.row_dimensions[row + 1].height == original.row_dimensions[row].height
         for col in ["A", "B", "F", "G"]:
             assert copy(sheet[f"{col}{row + 1}"].font) == copy(original[f"{col}{row}"].font)
+            assert sheet[f"{col}{row + 1}"].font.name == "Arial"
+            assert sheet[f"{col}{row + 1}"].font.sz == 11
+    assert sheet["G23"].font.name == sheet["G24"].font.name == "Arial"
+    assert sheet["G27"].value == "(签字、盖章）"
+
+
+def test_stamp_white_background_does_not_cover_underlying_text_and_preserves_ink():
+    source = Image.new("RGBA", (3, 1), "white")
+    source.putpixel((1, 0), (255, 0, 0, 255))
+    source.putpixel((2, 0), (255, 200, 200, 255))
+    buffer = BytesIO()
+    source.save(buffer, format="PNG")
+    result = transparent_stamp(buffer.getvalue())
+    image = Image.open(BytesIO(result))
+    assert image.size == source.size
+    black = Image.new("RGBA", image.size, "black")
+    composed = Image.alpha_composite(black, image)
+    assert composed.getpixel((0, 0)) == (0, 0, 0, 255)
+    assert composed.getpixel((1, 0)) == (255, 0, 0, 255)
+    on_white = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+    assert on_white.tobytes() == source.tobytes()
+    assert transparent_stamp(result) == result
+
+
+@pytest.mark.parametrize("size", [(200, 186), (186, 200), (361, 285)])
+def test_replacement_stamp_keeps_pixel_aspect_ratio_without_changing_layout(raw, size):
+    buffer = BytesIO()
+    Image.new("RGB", size, "red").save(buffer, format="PNG")
+    sheet = workbook(render(view(raw), buffer.getvalue())).active
+    anchor = sheet._images[0].anchor
+    assert abs(anchor.ext.cx * size[1] - anchor.ext.cy * size[0]) <= max(size)
+    assert anchor.ext.cx <= 2200910 and anchor.ext.cy <= 1699895
+    assert anchor._from.row == 21
+    assert sheet["B3"].value == "EXPORT-870" and sheet["H7"].value == 66
+    assert sheet["B23"].value == view(raw)["buyerAddress"]
 
 
 @pytest.mark.parametrize("company", ["上海毅鑫实业有限公司", "上海绎视数码科技有限公司"])

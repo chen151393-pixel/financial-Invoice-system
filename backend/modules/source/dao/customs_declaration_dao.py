@@ -236,6 +236,8 @@ def active_by_numbers(connection, numbers):
     query = (
         select(
             customs_declarations.c.id,
+            customs_declarations.c.ns_account,
+            customs_declarations.c.ns_internal_id,
             customs_declarations.c.record_no,
             customs_declarations.c.declaration_no,
             customs_declarations.c.declaration_date,

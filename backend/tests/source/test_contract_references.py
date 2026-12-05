@@ -9,8 +9,12 @@ from backend.core.errors import ApiError
 from backend.modules.source.policy.contract_excel_policy import view
 from backend.modules.source.service.contract_service import SubpoContractSource
 from backend.modules.task.service import contract_context_reader as reader
+from backend.tests.settlement.test_settlement_batches import seeded as seeded
 from backend.tests.source.test_contract_excel import connection, workbook
 from backend.tests.source.test_contract_excel import raw as raw
+from backend.tests.test_schema_baseline import schema_engine as schema_engine
+from backend.tests.test_source_storage import ACCOUNT
+from backend.tests.test_source_storage import ns as ns
 
 
 def related(raw):
@@ -79,6 +83,15 @@ def test_missing_export_number_never_falls_back_to_sales_order(raw):
     raw.pop("export_contract_no")
     with pytest.raises(ApiError, match="出口合同号缺失"):
         view(raw)
+
+
+def test_export_number_checks_identity_from_real_source_query(seeded):
+    source = reader.ContractContextReader(seeded)
+    assert source.numbers(ACCOUNT, "870", "REAL870") == "YEX260827"
+    with pytest.raises(ApiError, match="账套身份不一致"):
+        source.numbers("other-account", "870", "REAL870")
+    with pytest.raises(ApiError, match="账套身份不一致"):
+        source.numbers(ACCOUNT, "871", "REAL870")
 
 
 @pytest.mark.parametrize(

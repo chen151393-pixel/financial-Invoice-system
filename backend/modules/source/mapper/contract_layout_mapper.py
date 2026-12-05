@@ -1,8 +1,12 @@
 """合同文字换行与图片锚点的版面换算，不处理业务数据或金额。"""
 
 from decimal import Decimal
+from io import BytesIO
 from math import ceil
 from unicodedata import east_asian_width
+from xml.etree import ElementTree as ET
+
+from PIL import Image
 
 from backend.core.errors import ApiError
 
@@ -54,3 +58,29 @@ def move_drawing(drawing, before, after, extra):
         new_top = sum((after.get(i, Decimal("14.25")) for i in range(new_first)), Decimal(0))
         for node in anchor.findall(f".//{{{A}}}off"):
             node.set("y", str(int(node.get("y")) + int((new_top - old_top) * EMU_PER_POINT)))
+
+
+def fit_stamp(drawing, content):
+    """替换印章按原图比例放入模板范围，使用明确尺寸的单单元格锚点避免行列拉伸。"""
+    with Image.open(BytesIO(content)) as image:
+        pixel_width, pixel_height = image.size
+    for anchor in drawing.findall(f"{{{D}}}twoCellAnchor"):
+        transform = anchor.find(f".//{{{A}}}xfrm")
+        extent = transform.find(f"{{{A}}}ext")
+        width, height = int(extent.get("cx")), int(extent.get("cy"))
+        scale = min(Decimal(width) / pixel_width, Decimal(height) / pixel_height)
+        fitted_width, fitted_height = int(scale * pixel_width), int(scale * pixel_height)
+        offset_x, offset_y = (width - fitted_width) // 2, (height - fitted_height) // 2
+        marker = anchor.find(f"{{{D}}}from")
+        for name, offset in (("colOff", offset_x), ("rowOff", offset_y)):
+            node = marker.find(f"{{{D}}}{name}")
+            node.text = str(int(node.text) + offset)
+        position = transform.find(f"{{{A}}}off")
+        position.set("x", str(int(position.get("x")) + offset_x))
+        position.set("y", str(int(position.get("y")) + offset_y))
+        size = {"cx": str(fitted_width), "cy": str(fitted_height)}
+        extent.attrib.update(size)
+        anchor.tag = f"{{{D}}}oneCellAnchor"
+        anchor.attrib.pop("editAs", None)
+        anchor.remove(anchor.find(f"{{{D}}}to"))
+        anchor.insert(1, ET.Element(f"{{{D}}}ext", size))

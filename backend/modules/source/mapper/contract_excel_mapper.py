@@ -6,7 +6,8 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from .contract_layout_mapper import fit_row, move_drawing, row_heights
+from .contract_layout_mapper import fit_row, fit_stamp, move_drawing, row_heights
+from .contract_stamp_mapper import transparent_stamp
 
 ROOT = Path(__file__).resolve().parent.parent / "templates"
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -115,6 +116,9 @@ def render(view, stamp=None):
         fit_row(indexed_rows[3], [(view["purchaseNumber"], 19), (view["soNum"], 25)])
         drawing = ET.fromstring(source.read("xl/drawings/drawing1.xml"))
         move_drawing(drawing, before_heights, row_heights(rows), extra)
+        if stamp is not None:
+            stamp = transparent_stamp(stamp)
+            fit_stamp(drawing, stamp)
         replacements = {
             "xl/worksheets/sheet1.xml": ET.tostring(sheet, encoding="utf-8", xml_declaration=True),
             "xl/drawings/drawing1.xml": ET.tostring(drawing, encoding="utf-8", xml_declaration=True),
