@@ -62,11 +62,6 @@ export function SupplierProfilesTable({
                 <Badge tone={item.notify.enabled ? "success" : "neutral"}>
                   {item.notify.enabled ? "已开启" : "已关闭 · 不生成开票任务"}
                 </Badge>
-                {item.notify.updatedAt && (
-                  <span className="it-secondary">
-                    {item.notify.updatedBy} · {formatTime(item.notify.updatedAt)}
-                  </span>
-                )}
                 <Button
                   className="sg-notify__toggle"
                   size="sm"
