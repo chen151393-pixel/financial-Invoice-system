@@ -1,7 +1,7 @@
 """按任务与原报关单展示进项发票归档事实，不查询数据库或改变任务完结规则。"""
 
 from ..vo.capability import Capability
-from ..vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceFiles
+from ..vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceFiles, TaskInvoiceOrder
 from .task_mapper import iso
 
 
@@ -20,6 +20,7 @@ def items(rows, task, lines, names, people):
                 orderNumbers=sorted(
                     {names["orders"].get(line["purchase_order_id"], "") for line in matched} - {""}
                 ),
+                orderIds=sorted({str(line["purchase_order_id"]) for line in matched}),
                 uploaded=saved is not None,
                 filename=saved["filename"] if saved else "",
                 archivePath=saved["archive_path"] if saved else None,
@@ -30,12 +31,38 @@ def items(rows, task, lines, names, people):
     return result
 
 
-def section(rows, block=""):
+def orders(task, lines, names):
+    """保留全部子采购单；尚未匹配发票时也明确展示待关联，不按票号猜测采购归属。"""
+    return [
+        TaskInvoiceOrder(
+            orderId=str(order_id),
+            orderNumber=names["orders"].get(order_id, ""),
+            recordNumber=task["record_no"],
+        )
+        for order_id in sorted({line["purchase_order_id"] for line in lines})
+    ]
+
+
+def section(rows, block="", purchase_orders=()):
     ordered = sorted(rows, key=lambda row: (row.recordNumber, row.invoiceNumber, row.invoiceId))
     pending = sum(not row.uploaded for row in ordered)
     reason = block or ("" if ordered else "暂无已通过比对的进项发票，请先完成发票比对")
     return TaskInvoiceFiles(
         items=ordered,
+        orders=[
+            order.model_copy(
+                update={
+                    "invoices": [
+                        row
+                        for row in ordered
+                        if order.orderId in row.orderIds and order.recordNumber == row.recordNumber
+                    ]
+                }
+            )
+            for order in sorted(
+                purchase_orders, key=lambda order: (order.recordNumber, order.orderNumber, order.orderId)
+            )
+        ],
         pendingCount=pending,
         summary=f"{len(ordered) - pending} / {len(ordered)} 已归档"
         if ordered
@@ -46,12 +73,18 @@ def section(rows, block=""):
 
 def merge(sections):
     rows = {}
+    purchase_orders = {}
     for value in sections:
+        for order in value.orders:
+            purchase_orders[(order.orderId, order.recordNumber)] = order
         for row in value.items:
             key = (row.invoiceId, row.recordNumber)
             if key in rows:
                 row = row.model_copy(
-                    update={"orderNumbers": sorted(set(row.orderNumbers + rows[key].orderNumbers))}
+                    update={
+                        "orderNumbers": sorted(set(row.orderNumbers + rows[key].orderNumbers)),
+                        "orderIds": sorted(set(row.orderIds + rows[key].orderIds)),
+                    }
                 )
             rows[key] = row
     block = (
@@ -59,4 +92,4 @@ def merge(sections):
         if any(value.upload.allowed for value in sections)
         else next((value.upload.reason for value in sections), "暂无已通过比对的进项发票")
     )
-    return section(list(rows.values()), block)
+    return section(list(rows.values()), block, list(purchase_orders.values()))

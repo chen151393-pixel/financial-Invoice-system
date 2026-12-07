@@ -77,6 +77,27 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
             uploadedBy: "",
           },
         ],
+        orders: [
+          {
+            orderId: "200",
+            orderNumber: "SUB-200",
+            recordNumber: "CD870",
+            invoices: [
+              row,
+              {
+                ...row,
+                invoiceId: "2",
+                invoiceNumber: "26000000000000000002",
+                uploaded: false,
+                filename: "",
+                archivePath: null,
+                uploadedAt: null,
+                uploadedBy: "",
+              },
+            ],
+          },
+          { orderId: "201", orderNumber: "SUB-201", recordNumber: "CD870", invoices: [] },
+        ],
         summary: "1 / 2 已归档",
         pendingCount: 1,
         upload: { allowed: true, reason: "可上传" },
@@ -99,6 +120,9 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
   ])
     assert.ok(html.includes(value), value);
   assert.doesNotMatch(html, /下载发票|重新下载|NS 下载/);
+  assert.match(html, /子采购单 \/ 报关单/);
+  assert.match(html, /SUB-201[\s\S]*尚未关联已通过比对的进项发票/);
+  assert.ok(html.indexOf("<strong>SUB-200</strong>") < html.indexOf(row.invoiceNumber));
 });
 
 test("无有效关联和接口未提供数据分别显示真实空状态与待获取状态", () => {
@@ -106,6 +130,7 @@ test("无有效关联和接口未提供数据分别显示真实空状态与待�
     createElement(InvoiceFiles, {
       data: {
         items: [],
+        orders: [{ orderId: "200", orderNumber: "SUB-200", recordNumber: "CD870", invoices: [] }],
         pendingCount: 0,
         summary: "暂无已通过比对的进项发票",
         upload: { allowed: false, reason: "请先完成发票比对" },
@@ -115,6 +140,7 @@ test("无有效关联和接口未提供数据分别显示真实空状态与待�
   );
   assert.match(empty, /暂无已通过比对的进项发票/);
   assert.match(empty, /请先完成发票比对/);
+  assert.match(empty, /SUB-200[\s\S]*尚未关联已通过比对的进项发票/);
   assert.match(empty, /disabled=""[^>]*>上传发票文件/);
   const unavailable = renderToStaticMarkup(createElement(InvoiceFiles));
   assert.match(unavailable, /归档状态待获取/);

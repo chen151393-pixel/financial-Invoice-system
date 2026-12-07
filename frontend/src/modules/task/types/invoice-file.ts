@@ -5,6 +5,7 @@ export interface TaskInvoiceFile {
   invoiceNumber: string;
   recordNumber: string;
   orderNumbers: string[];
+  orderIds?: string[];
   uploaded: boolean;
   filename: string;
   archivePath: string | null;
@@ -12,8 +13,16 @@ export interface TaskInvoiceFile {
   uploadedBy: string;
 }
 
+export interface TaskInvoiceOrder {
+  orderId: string;
+  orderNumber: string;
+  recordNumber: string;
+  invoices: TaskInvoiceFile[];
+}
+
 export interface TaskInvoiceFiles {
   items: TaskInvoiceFile[];
+  orders?: TaskInvoiceOrder[];
   pendingCount: number;
   summary: string;
   upload: Capability;

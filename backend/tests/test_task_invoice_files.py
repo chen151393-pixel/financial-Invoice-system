@@ -6,7 +6,7 @@ import pytest
 from backend.app import create_app
 from backend.modules.task.mapper import invoice_file_mapper
 from backend.modules.task.service.supplier_task_service import SupplierTaskService
-from backend.modules.task.vo.invoice_file_vo import TaskInvoiceFile
+from backend.modules.task.vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceOrder
 from backend.tests.invoice_files import invoice
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id
 from backend.tests.test_matching_invoice_files import NUMBER, PDF, confirm_all, upload
@@ -27,6 +27,8 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     task_id = task_rows(engine)[0]["id"]
     assert tasks.detail(task_id).invoiceFiles.items == []
     assert not tasks.detail(task_id).invoiceFiles.upload.allowed
+    assert tasks.detail(task_id).invoiceFiles.orders[0].orderNumber == "SUB-200"
+    assert tasks.detail(task_id).invoiceFiles.orders[0].invoices == []
     confirm_all(world, imported)
     before = tasks.detail(task_id)
     section = before.invoiceFiles
@@ -35,6 +37,7 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert section.items[0].invoiceNumber == NUMBER
     assert section.items[0].orderNumbers == ["SUB-200"]
     assert section.items[0].recordNumber == "CD870" and not section.items[0].uploaded
+    assert section.orders[0].invoices[0].invoiceNumber == NUMBER
     uploaded = upload(files, [(f"{NUMBER}.pdf", PDF, "")])[0]
     after = tasks.detail(task_id)
     assert after.invoiceFiles.summary == "1 / 1 已归档" and after.invoiceFiles.pendingCount == 0
@@ -80,6 +83,9 @@ def test_grouped_invoice_files_keep_each_declaration(ns, engine, app_services, f
     assert {r.invoiceNumber for r in single.items} == {NUMBER}
     merged = SupplierTaskService(app_services["tasks"]).detail(task_id).invoiceFiles
     assert merged.summary == "1 / 2 已归档" and merged.pendingCount == 1
+    assert {
+        order.orderNumber: [file.invoiceNumber for file in order.invoices] for order in merged.orders
+    } == {"SUB-200": [NUMBER], "SUB-201": [second]}
     assert {(r.invoiceNumber, r.recordNumber, r.uploaded) for r in merged.items} == {
         (NUMBER, "CD870", True),
         (second, "CD871", False),
@@ -123,3 +129,32 @@ def test_task_invoice_file_http_contract(context, engine, app_services, files, w
             section = response.json()["invoiceFiles"]
             assert section["items"][0]["invoiceNumber"] == NUMBER
             assert section["upload"]["allowed"] and section["pendingCount"] == 1
+            assert section["orders"][0]["orderNumber"] == "SUB-200"
+            assert section["orders"][0]["invoices"][0]["invoiceNumber"] == NUMBER
+
+
+def test_purchase_order_groups_support_multiple_invoices_and_shared_invoice():
+    shared = TaskInvoiceFile(
+        invoiceId="1",
+        invoiceNumber=NUMBER,
+        recordNumber="CD870",
+        orderIds=["200", "201"],
+        orderNumbers=["SUB-200", "SUB-201"],
+        uploaded=False,
+    )
+    second = TaskInvoiceFile(
+        invoiceId="2",
+        invoiceNumber="26000000000000006602",
+        recordNumber="CD870",
+        orderIds=["200"],
+        orderNumbers=["SUB-200"],
+        uploaded=False,
+    )
+    orders = [
+        TaskInvoiceOrder(orderId=str(order_id), orderNumber=f"SUB-{order_id}", recordNumber="CD870")
+        for order_id in [200, 201, 202]
+    ]
+    first_scope = invoice_file_mapper.section([shared, second], purchase_orders=orders)
+    result = invoice_file_mapper.merge([first_scope, first_scope])
+    assert [[file.invoiceId for file in order.invoices] for order in result.orders] == [["1", "2"], ["1"], []]
+    assert result.summary == "0 / 2 已归档" and result.pendingCount == 2

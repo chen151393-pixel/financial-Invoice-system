@@ -6,13 +6,14 @@
 
 - `items`：当前任务子采购行已通过且复核有效的进项发票，按发票与报关单各保留一项。
 - 每项包含 `invoiceId`、`invoiceNumber`、`recordNumber`、`orderNumbers`、`uploaded`、`filename`、`archivePath`、`uploadedAt`、`uploadedBy`。
+- `orders`：以子采购单 ID 和报关单为分组键，包含 `orderId`、`orderNumber`、`recordNumber` 和该单的 `invoices`；没有有效关联发票的子采购单也保留，明确展示待关联。一单多票、一票多单均来自已通过分配，不按名称猜测；`items` 继续保留去重后的文件事实。
 - `pendingCount` 和中文 `summary` 由后端生成；`upload` 为 `allowed/reason`，已被替代、来源变化、无有效关联或共享盘未配置时禁用。
 
 task 经 matching 的 `public.invoice_file_scope` 读取有效分配及文件事实，不访问 matching 私有表。同一发票分配到多张报关单时，各报关单单独展示归档状态；同一报关单内重复引用的发票合并展示子采购单号。待审核、已取消、待复核、已失效分配以及作废、红冲票不进入清单。
 
 ## 上传与显示
 
-任务详情资料准备中，进项发票文件与回签合同均默认折叠，展开后查看关联单据、上传状态和归档路径。NS 下载的报关发票另行标识，不能替代供应商开具的进项发票原文件。
+任务详情资料准备中，进项发票文件与回签合同均默认折叠，展开后按子采购单查看对应发票、上传状态和归档路径。NS 下载的报关发票另行标识，不能替代供应商开具的进项发票原文件。
 
 应用组合层复用原发票上传弹窗及 `POST /api/matching/invoice-files/upload`，保持 PDF/JPG/PNG、每份最高 10 MB、按票号识别、已通过比对后归档及不同内容不覆盖规则。该弹窗与开票跟进列表的批量上传共用逻辑；有处理结果后关闭窗口会刷新当前详情，未提交时关闭不刷新。
 
