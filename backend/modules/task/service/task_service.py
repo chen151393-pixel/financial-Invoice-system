@@ -10,6 +10,7 @@ from ..dao import notification_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
 from ..mapper import (
     document_mapper,
+    invoice_file_mapper,
     notification_mapper,
     task_detail_mapper,
     task_history_mapper,
@@ -240,6 +241,13 @@ class TaskService:
                 data["declaration_documents"], task, self._declaration_unavailable()
             ),
             signedContracts=document_mapper.signed_contracts(order_ids, signed, names),
+            invoiceFiles=invoice_file_mapper.section(
+                invoice_file_mapper.items(data["invoice_files"], task, lines, names, data["actor_names"]),
+                SUPERSEDED_REASON
+                if superseded
+                else block
+                or ("合同共享盘路径尚未配置" if self.archive is None or self.archive.root is None else ""),
+            ),
             completion=completion,
             downloadEnvironment=self.contracts.environment if self.contracts else "",
             notification=notification,

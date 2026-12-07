@@ -18,7 +18,7 @@ export function SignedContracts({
   pendingCount?: number;
 }) {
   return (
-    <details className="it-materials it-materials__signed">
+    <details className="it-materials it-materials__attachments">
       <summary>
         <strong>回签合同</strong>
         <Badge

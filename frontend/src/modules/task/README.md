@@ -1,5 +1,11 @@
 # 开票跟进页面
 
+## 进项发票文件（2026-12-07）
+
+任务详情的资料准备节点新增 `InvoiceFiles`，与回签合同共用默认折叠样式，展示当前任务已通过且复核有效的关联发票、对应报关单及子采购单、上传状态和可展开的归档位置。NS 下载列明确标为“报关发票（NS 下载）”，与供应商进项发票原文件分开展示。
+
+`app/TaskWorkspacePage.tsx` 注入现有 `InvoiceFileUploadAction`，单任务与供应商合并详情共用原上传弹窗；后端 `invoiceFiles.upload.allowed/reason` 控制入口，上传窗口有处理结果后关闭会刷新当前详情。合并视图按发票×报关单去重并保留全部关联子采购单。接口与边界见[后端说明](../../../../backend/modules/task/invoice-files.md)。
+
 ## 流转记录步骤与操作人（2026-11-27）
 
 `TaskHistory` 直接展示后端 `history`，不再合并原事件与合同或用 JavaScript 毫秒时间重新排序。2026-12-01 后端统一精简人工操作视图：连续相同内容保存与一次合并发送不再展开重复记录，系统事件和无操作人的合同技术明细不混入流转记录，原始审计与合同资料继续保留。最新操作仍在前面，有序列表使用后端对可见记录连续编号的 `sequence`；同一时间按后端确定的先后顺序展示。操作人展示 `actorName`，原始 `actor` 保留在提示中供核查。空记录复用 `EmptyState`，保留任务编号。测试见 `task-followup.test.mjs` 与后端 `test_task_history_compact.py`。

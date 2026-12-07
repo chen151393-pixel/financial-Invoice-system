@@ -77,13 +77,15 @@ export function DeclarationDocuments({
             },
             { key: "customs", header: "报关单文件", render: (row) => cell(row.customs) },
             { key: "sales", header: "销售合同", render: (row) => cell(row.sales) },
-            { key: "invoice", header: "发票文件", render: (row) => cell(row.invoice) },
+            { key: "invoice", header: "报关发票（NS 下载）", render: (row) => cell(row.invoice) },
           ]}
         />
       ) : (
         <EmptyState title="暂无报关资料" description="请刷新任务详情，读取对应报关单的资料状态。" />
       )}
-      <p className="it-help">报关单、发票由 NS 下载；下载失败不影响通知供应商，但资料到齐前任务不会完结。</p>
+      <p className="it-help">
+        本区为 NS 下载的报关资料，下载失败不影响通知供应商；供应商进项发票原文件在下方单独上传。
+      </p>
     </section>
   );
 }

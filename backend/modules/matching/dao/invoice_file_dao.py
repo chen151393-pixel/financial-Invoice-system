@@ -18,3 +18,13 @@ def get(connection, invoice_id, declaration_id, *, lock=False):
 
 def insert_file(connection, values, now):
     connection.execute(insert(invoice_files).values(created_at=now, updated_at=now, **values))
+
+
+def by_scope(connection, invoice_ids, declaration_ids):
+    if not invoice_ids or not declaration_ids:
+        return []
+    query = select(invoice_files).where(
+        invoice_files.c.invoice_id.in_(sorted(set(invoice_ids))),
+        invoice_files.c.customs_declaration_id.in_(sorted(set(declaration_ids))),
+    )
+    return [dict(row) for row in connection.execute(query.order_by(invoice_files.c.id)).mappings()]

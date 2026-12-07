@@ -196,8 +196,19 @@ def valid_confirmed_lines(connection, invoice_ids):
     """{发票 ID: 子采购行 ID 集合}：已通过且复核有效的分配；待复核、已失效的不计入。"""
     if not invoice_ids:
         return {}
+    return _valid_line_pairs(connection, allocations.c.invoice_id.in_(sorted(set(invoice_ids))))
+
+
+def valid_invoices_for_lines(connection, purchase_line_ids):
+    """按子采购行反查同一套有效分配，不包含待审核、待复核和已取消记录。"""
+    if not purchase_line_ids:
+        return {}
+    return _valid_line_pairs(connection, allocations.c.purchase_line_id.in_(sorted(set(purchase_line_ids))))
+
+
+def _valid_line_pairs(connection, condition):
     query = select(allocations.c.invoice_id, allocations.c.purchase_line_id).where(
-        allocations.c.invoice_id.in_(sorted(set(invoice_ids))),
+        condition,
         allocations.c.status == "confirmed",
         allocations.c.verification_status == "valid",
     )

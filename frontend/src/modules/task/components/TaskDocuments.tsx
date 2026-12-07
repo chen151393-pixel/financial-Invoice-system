@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { Badge } from "../../../shared/components/ui";
 import type { DeclarationDocumentType, TaskDetail } from "../types/task";
 import { DeclarationDocuments } from "./DeclarationDocuments";
 import { PurchaseContracts } from "./PurchaseContracts";
 import { SignedContracts } from "./SignedContracts";
+import { InvoiceFiles } from "./InvoiceFiles";
 import "./task-materials.css";
 
 export function TaskDocuments({
@@ -11,12 +13,14 @@ export function TaskDocuments({
   onPrepare,
   onRetryDeclaration,
   onUploadSigned,
+  invoiceUploadAction,
 }: {
   detail: TaskDetail;
   busy: string | null;
   onPrepare: (orderId: string) => void;
   onRetryDeclaration: (type: DeclarationDocumentType, taskId?: string) => void;
   onUploadSigned: () => void;
+  invoiceUploadAction?: ReactNode;
 }) {
   const preparation = detail.preparation;
   return (
@@ -37,6 +41,7 @@ export function TaskDocuments({
         busy={busy}
         onRetry={onRetryDeclaration}
       />
+      <InvoiceFiles data={detail.invoiceFiles} uploadAction={invoiceUploadAction} />
       <SignedContracts
         contracts={detail.signedContracts}
         summary={preparation?.signedSummary}

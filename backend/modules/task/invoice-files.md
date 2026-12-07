@@ -1,0 +1,23 @@
+# 任务详情的进项发票文件
+
+## 接口与归属
+
+`GET /api/tasks/{task_id}` 和 `GET /api/task/supplier-tasks/{task_id}` 均新增 `invoiceFiles`：
+
+- `items`：当前任务子采购行已通过且复核有效的进项发票，按发票与报关单各保留一项。
+- 每项包含 `invoiceId`、`invoiceNumber`、`recordNumber`、`orderNumbers`、`uploaded`、`filename`、`archivePath`、`uploadedAt`、`uploadedBy`。
+- `pendingCount` 和中文 `summary` 由后端生成；`upload` 为 `allowed/reason`，已被替代、来源变化、无有效关联或共享盘未配置时禁用。
+
+task 经 matching 的 `public.invoice_file_scope` 读取有效分配及文件事实，不访问 matching 私有表。同一发票分配到多张报关单时，各报关单单独展示归档状态；同一报关单内重复引用的发票合并展示子采购单号。待审核、已取消、待复核、已失效分配以及作废、红冲票不进入清单。
+
+## 上传与显示
+
+任务详情资料准备中，进项发票文件与回签合同均默认折叠，展开后查看关联单据、上传状态和归档路径。NS 下载的报关发票另行标识，不能替代供应商开具的进项发票原文件。
+
+应用组合层复用原发票上传弹窗及 `POST /api/matching/invoice-files/upload`，保持 PDF/JPG/PNG、每份最高 10 MB、按票号识别、已通过比对后归档及不同内容不覆盖规则。该弹窗与开票跟进列表的批量上传共用逻辑；有处理结果后关闭窗口会刷新当前详情，未提交时关闭不刷新。
+
+本次只增加文件清单与上传入口，不修改收票金额、审批、任务完结或 NS 回写规则，无数据库迁移。页面状态基于归档记录，不在每次读取时扫描共享盘校验文件是否仍然存在。
+
+## 验证
+
+`backend/tests/test_task_invoice_files.py` 覆盖真实隔离上传前后的详情、当前任务范围、供应商合并、失效分配、作废票、跨报关单保留及 HTTP 响应；`frontend/tests/task-documents.test.mjs` 覆盖折叠清单、归档信息、未知/空状态和原回签区域。

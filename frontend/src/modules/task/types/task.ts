@@ -152,6 +152,7 @@ export interface TaskCompletion {
   reason: string;
 }
 export interface TaskDetail {
+  invoiceFiles?: import("./invoice-file").TaskInvoiceFiles | null;
   grouped?: boolean;
   memberTasks?: TaskSummary[];
   reviewRows?: TaskReviewRow[];

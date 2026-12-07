@@ -65,7 +65,15 @@ type Feedback = { error: boolean; text: string } | null;
  * 开票任务详情：概览 + 六个节点；左侧「当前节点」卡片放该节点的处理内容（进入页面即停在当前节点），
  * 发票比对节点展示应开明细与收票进度；右侧为完结资料、流转记录和任务信息。
  */
-export function TaskDetailPage({ id, grouped = false }: { id: string; grouped?: boolean }) {
+export function TaskDetailPage({
+  id,
+  grouped = false,
+  renderInvoiceUpload,
+}: {
+  id: string;
+  grouped?: boolean;
+  renderInvoiceUpload?: (options: { disabled: boolean; onUploaded: () => void; label: string }) => ReactNode;
+}) {
   const [searchParams] = useSearchParams();
   const completed = searchParams.get("completed") === "1";
   const [state, setState] = useState<Remote>({ kind: "loading" });
@@ -261,6 +269,11 @@ export function TaskDetailPage({ id, grouped = false }: { id: string; grouped?: 
                   onPrepare={(orderId) => void prepare(orderId)}
                   onRetryDeclaration={(type, sourceId) => void retryDeclaration(type, sourceId)}
                   onUploadSigned={() => setUploading(true)}
+                  invoiceUploadAction={renderInvoiceUpload?.({
+                    disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
+                    onUploaded: () => setRefresh((value) => value + 1),
+                    label: "上传发票文件",
+                  })}
                 />
               )}
               {/* 通知组件常驻，保留企微发送状态的轮询；只在通知节点显示 */}

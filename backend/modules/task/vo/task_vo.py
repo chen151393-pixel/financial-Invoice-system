@@ -7,6 +7,7 @@ from pydantic import Field
 from backend.core.dto import StrictModel
 
 from .capability import Capability
+from .invoice_file_vo import TaskInvoiceFiles
 from .notification_vo import NotificationBatchTarget, NotificationDetail
 from .task_history_vo import TaskHistoryRecord
 
@@ -229,6 +230,7 @@ class TaskDetail(StrictModel):
     notificationDocuments: list[TaskDocument] | None = None
     declarationDocuments: list[DeclarationDocument] = Field(default_factory=list)
     signedContracts: list[SignedContract] = Field(default_factory=list)
+    invoiceFiles: TaskInvoiceFiles | None = None
     completion: TaskCompletion | None = None
     downloadEnvironment: str
     notification: NotificationDetail

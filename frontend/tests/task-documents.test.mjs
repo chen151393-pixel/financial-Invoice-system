@@ -6,7 +6,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 // 合成样本只用于组件验证，不连接真实 NS、共享盘或业务数据库。
-let server, api, uploadApi, Declarations, Signed, Upload, Results, Dropzone, TaskDocuments, TaskReview;
+let server,
+  api,
+  uploadApi,
+  Declarations,
+  Signed,
+  Upload,
+  Results,
+  Dropzone,
+  TaskDocuments,
+  TaskReview,
+  InvoiceFiles;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -31,12 +41,86 @@ before(async () => {
   ({ FileDropzone: Dropzone } = await server.ssrLoadModule("/src/shared/components/ui/FileDropzone.tsx"));
   ({ TaskDocuments } = await server.ssrLoadModule("/src/modules/task/components/TaskDocuments.tsx"));
   ({ TaskReview } = await server.ssrLoadModule("/src/modules/task/components/TaskReview.tsx"));
+  ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
 });
 after(async () => {
   await server?.close();
 });
 
 const allowed = { allowed: true, reason: "从 NS 下载并保存到共享盘" };
+
+test("进项发票文件独立折叠，显示后端上传状态、对应单据和归档位置", () => {
+  const row = {
+    invoiceId: "1",
+    invoiceNumber: "26000000000000000001",
+    recordNumber: "CD870",
+    orderNumbers: ["SUB-200"],
+    uploaded: true,
+    filename: "发票_26000000000000000001.pdf",
+    archivePath: "/mnt/contracts/进项发票.pdf",
+    uploadedAt: "2026-12-07T01:00:00Z",
+    uploadedBy: "张采购",
+  };
+  const html = renderToStaticMarkup(
+    createElement(InvoiceFiles, {
+      data: {
+        items: [
+          row,
+          {
+            ...row,
+            invoiceId: "2",
+            invoiceNumber: "26000000000000000002",
+            uploaded: false,
+            filename: "",
+            archivePath: null,
+            uploadedAt: null,
+            uploadedBy: "",
+          },
+        ],
+        summary: "1 / 2 已归档",
+        pendingCount: 1,
+        upload: { allowed: true, reason: "可上传" },
+      },
+      uploadAction: createElement("button", null, "上传发票文件"),
+    }),
+  );
+  assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
+  for (const value of [
+    "进项发票文件",
+    "1 / 2 已归档",
+    "已上传",
+    "尚未上传",
+    "CD870",
+    "SUB-200",
+    "张采购",
+    "归档位置",
+    "/mnt/contracts/进项发票.pdf",
+    "上传发票文件",
+  ])
+    assert.ok(html.includes(value), value);
+  assert.doesNotMatch(html, /下载发票|重新下载|NS 下载/);
+});
+
+test("无有效关联和接口未提供数据分别显示真实空状态与待获取状态", () => {
+  const empty = renderToStaticMarkup(
+    createElement(InvoiceFiles, {
+      data: {
+        items: [],
+        pendingCount: 0,
+        summary: "暂无已通过比对的进项发票",
+        upload: { allowed: false, reason: "请先完成发票比对" },
+      },
+      uploadAction: createElement("button", { disabled: true }, "上传发票文件"),
+    }),
+  );
+  assert.match(empty, /暂无已通过比对的进项发票/);
+  assert.match(empty, /请先完成发票比对/);
+  assert.match(empty, /disabled=""[^>]*>上传发票文件/);
+  const unavailable = renderToStaticMarkup(createElement(InvoiceFiles));
+  assert.match(unavailable, /归档状态待获取/);
+  assert.match(unavailable, /请刷新任务详情后重试/);
+  assert.doesNotMatch(unavailable, /0 \/ 0|已归档/);
+});
 const documents = [
   {
     type: "customs_declaration",
@@ -153,7 +237,7 @@ test("回签合同按子采购单显示是否已上传，并提供上传入口",
   assert.match(html, /SUB-200[\s\S]*已上传[\s\S]*user:admin/);
   assert.match(html, /SUB-201[\s\S]*尚未上传/);
   assert.match(html, /上传回签合同/);
-  assert.match(html, /<details class="it-materials it-materials__signed"><summary>/);
+  assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
 });
 
 test("资料准备集中展示子采购合同、报关资料与回签合同，保留各项操作", () => {
@@ -221,9 +305,9 @@ test("资料准备集中展示子采购合同、报关资料与回签合同，�
     assert.ok(html.includes(value), value);
   assert.match(html, /回签合同/);
   assert.match(html, /2 份待补齐/);
-  assert.match(html, /<details class="it-materials it-materials__signed"><summary>/);
+  assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
   assert.match(html, /<button[^>]*>上传回签合同<\/button>/);
-  assert.ok(html.indexOf("报关资料清单") < html.indexOf("it-materials__signed"));
+  assert.ok(html.indexOf("报关资料清单") < html.indexOf("it-materials__attachments"));
   assert.match(html, /<table/);
   assert.match(html, /disabled=""[^>]*>重试保存/);
   assert.match(html, /保存路径|暂无保存路径/);

@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from backend.modules.identity.public import actor_names
+from backend.modules.matching.public import invoice_file_scope
 
 from ..dao import (
     contract_job_dao,
@@ -37,7 +38,16 @@ def read_details(connection, rows):
     contacts = notification_dao.latest_sent_by_tasks(connection, ids)
     deliveries, blocked, scopes = notification_delivery_dao.detail_by_tasks(connection, ids, ACTIVE)
     events = event_dao.by_tasks(connection, ids)
-    people = actor_names(connection, [event["actor"] for history in events.values() for event in history])
+    invoice_files = invoice_file_scope(
+        connection,
+        sorted({line["purchase_line_id"] for line in lines}),
+        sorted({row["customs_declaration_id"] for row in rows}),
+    )
+    people = actor_names(
+        connection,
+        [event["actor"] for history in events.values() for event in history]
+        + [file["uploaded_by"] for invoice in invoice_files for file in invoice["files"].values()],
+    )
     bindings = supplier_group_dao.by_suppliers(
         connection, sorted({row["supplier_id"] for row in rows if row["supplier_id"]})
     )
@@ -67,6 +77,7 @@ def read_details(connection, rows):
                 "events": events.get(row["id"], []),
                 "scopes": scopes.get(row["id"], []),
                 "actor_names": people,
+                "invoice_files": invoice_files,
                 "binding": bindings.get(row["supplier_id"]),
             }
             for row in rows

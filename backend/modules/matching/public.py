@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from .service.invoice_file_reader import invoice_file_scope
 from .service.writeback_reader import read_writeback_snapshot, writeback_invoice_ids
 
 
@@ -64,4 +65,5 @@ __all__ = [
     "InvoiceMatchingChanged",
     "read_writeback_snapshot",
     "writeback_invoice_ids",
+    "invoice_file_scope",
 ]

@@ -24,11 +24,11 @@ from backend.modules.invoice.public import invoices_by_number
 from backend.modules.source.public import line_declarations
 
 from ..dao import allocation_dao, invoice_file_dao
+from ..policy.invoice_file_policy import CANCELLED
 from ..vo.invoice_file_vo import InvoiceFileItem, InvoiceFileResult
 
 # 文件名中可能是发票号码的数字串长度；开票时间等其他数字串查不到发票，不影响识别
 NUMBER = re.compile(r"\d{8,20}")
-CANCELLED = {"void": "作废", "red_offset": "红冲"}
 MAX_BYTES = 10 * 1024 * 1024
 SIGNATURES = ((b"%PDF-", ".pdf"), (b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
 

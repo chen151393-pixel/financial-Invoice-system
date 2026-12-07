@@ -7,15 +7,17 @@ import { Button } from "../shared/components/ui";
 export default function InvoiceFileUploadAction({
   disabled,
   onUploaded,
+  label = "批量上传发票文件",
 }: {
   disabled: boolean;
   onUploaded: () => void;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button size="sm" disabled={disabled} onClick={() => setOpen(true)}>
-        批量上传发票文件
+        {label}
       </Button>
       {open && (
         <InvoiceFileUploadDialog

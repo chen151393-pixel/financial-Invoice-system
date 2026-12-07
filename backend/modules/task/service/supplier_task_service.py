@@ -10,6 +10,7 @@ from backend.core.errors import ApiError
 
 from ..dao import document_dao, notification_dao, supplier_task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
+from ..mapper import invoice_file_mapper
 from ..mapper.task_detail_mapper import sections
 from ..mapper.task_history_mapper import records as history_records
 from ..policy.notification_policy import EDITABLE_STATUSES, default_message
@@ -103,6 +104,9 @@ class SupplierTaskService:
             list(signed.values()),
         )
         base.reasons = list(dict.fromkeys(reason for detail in details for reason in detail.reasons))
+        base.invoiceFiles = invoice_file_mapper.merge(
+            [detail.invoiceFiles for detail in details if detail.invoiceFiles is not None]
+        )
         missing = list(
             dict.fromkeys(
                 name for detail in details if detail.completion for name in detail.completion.missing

@@ -71,7 +71,12 @@ export default function TaskWorkspacePage() {
         ) : groupsPage ? (
           <SupplierGroupsPage />
         ) : taskId ? (
-          <TaskDetailPage key={`${supplierTask}:${taskId}`} id={taskId} grouped={supplierTask} />
+          <TaskDetailPage
+            key={`${supplierTask}:${taskId}`}
+            id={taskId}
+            grouped={supplierTask}
+            renderInvoiceUpload={(options) => <InvoiceFileUploadAction {...options} />}
+          />
         ) : (
           <TaskBoardPage renderInvoiceUpload={(options) => <InvoiceFileUploadAction {...options} />} />
         )}

@@ -44,12 +44,12 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 4px;
 }
-.it-materials__signed {
+.it-materials__attachments {
   min-width: 0;
   padding-top: 14px;
   border-top: 1px solid var(--color-border);
 }
-.it-materials__signed > summary {
+.it-materials__attachments > summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -61,12 +61,12 @@
   color: var(--color-muted);
   transform: rotate(90deg);
 }
-.it-materials__signed[open] .it-materials__chevron {
+.it-materials__attachments[open] .it-materials__chevron {
   transform: rotate(-90deg);
 }
-.it-materials__signed > div {
+.it-materials__attachments > div {
   margin-top: 14px;
 }
-.it-materials__signed:not([open]) > div {
+.it-materials__attachments:not([open]) > div {
   display: none;
 }
