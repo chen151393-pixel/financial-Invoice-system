@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { paths } from "../../../app/paths";
 import {
@@ -39,7 +39,11 @@ type NotifyBatch = {
  * 开票跟进：节点卡片筛选，列表卡片内含查询栏与任务卡片；单项处理进入详情。
  * 回签合同支持批量上传；点击批量登记后，才能勾选本页线下已通知的任务。
  */
-export function TaskBoardPage() {
+export function TaskBoardPage({
+  renderInvoiceUpload,
+}: {
+  renderInvoiceUpload?: (options: { disabled: boolean; onUploaded: () => void }) => ReactNode;
+}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readBoardQuery(searchParams), [searchParams]);
   const [state, setState] = useState<Remote>({ kind: "loading" });
@@ -227,6 +231,7 @@ export function TaskBoardPage() {
               <Button size="sm" disabled={busy} onClick={() => setUploading(true)}>
                 批量上传回签合同
               </Button>
+              {renderInvoiceUpload?.({ disabled: busy, onUploaded: reload })}
             </>
           }
         />

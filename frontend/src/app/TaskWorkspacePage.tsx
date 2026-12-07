@@ -21,6 +21,7 @@ const TaskBoardPage = lazy(() =>
 const TaskDetailPage = lazy(() =>
   import("../modules/task/pages/TaskDetailPage").then((m) => ({ default: m.TaskDetailPage })),
 );
+const InvoiceFileUploadAction = lazy(() => import("./InvoiceFileUploadAction"));
 
 export default function TaskWorkspacePage() {
   const externalPage = useMatch(paths.externalGroups) !== null;
@@ -72,7 +73,7 @@ export default function TaskWorkspacePage() {
         ) : taskId ? (
           <TaskDetailPage key={`${supplierTask}:${taskId}`} id={taskId} grouped={supplierTask} />
         ) : (
-          <TaskBoardPage />
+          <TaskBoardPage renderInvoiceUpload={(options) => <InvoiceFileUploadAction {...options} />} />
         )}
       </Suspense>
     </AppFrame>

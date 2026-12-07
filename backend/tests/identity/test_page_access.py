@@ -36,6 +36,33 @@ def grant(admin, headers, role, pages, revision=0):
     )
 
 
+@pytest.mark.parametrize("page, allowed", [("invoice-followup", True), ("match", True), ("invoices", False)])
+def test_invoice_upload_shared_with_followup_without_granting_matching(
+    system, context, monkeypatch, page, allowed
+):
+    from backend.modules.matching.service.invoice_file_service import InvoiceFileService
+
+    app, admin, feishu, headers = system
+    user, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
+    assert grant(admin, headers, "finance", [page]).status_code == 200
+    calls = []
+
+    def upload(self, body, actor):
+        calls.append((body.files[0].filename, actor))
+        return {"items": []}
+
+    monkeypatch.setattr(InvoiceFileService, "upload", upload)
+    response = user.post(
+        "/api/matching/invoice-files/upload",
+        json={"files": [{"filename": "invoice.pdf", "content": "JVBERi0="}]},
+        headers=headers,
+    )
+    assert response.status_code == (200 if allowed else 403)
+    assert len(calls) == int(allowed)
+    if page == "invoice-followup":
+        assert user.post("/api/matching/invoice-queue/query", json={}, headers=headers).status_code == 403
+
+
 def test_supplier_owner_routes_follow_supplier_page_permission(system, context):
     app, admin, feishu, headers = system
     user, _, _ = feishu_login(app, context.settings, feishu, "u-wang")

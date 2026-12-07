@@ -4,6 +4,7 @@
 """
 
 SHARED = {
+    ("POST", "/api/matching/invoice-files/upload"): ("invoice-followup", "match"),
     ("GET", "/api/matching/invoice-totals"): ("invoices",),
     ("POST", "/api/matching/invoices/query"): ("invoices",),
     ("POST", "/api/matching/summaries"): ("invoices", "match"),

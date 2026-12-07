@@ -15,8 +15,6 @@ import {
   StatGrid,
 } from "../../../shared/components/ui";
 import { confirmInvoiceBatch, getMatchingQueue, queryInvoiceMatchList } from "../api";
-import { uploadInvoiceFiles } from "../api/invoice-file-api";
-import { InvoiceFileUploadDialog } from "../components/InvoiceFileUploadDialog";
 import { BatchApproveDialog } from "../components/BatchApproveDialog";
 import { MatchStatusTable } from "../components/MatchStatusTable";
 import { QueueFilters } from "../components/QueueFilters";
@@ -76,7 +74,6 @@ export function MatchingQueuePage() {
   const [list, setList] = useState<Remote<InvoiceMatchList<MatchPageList>>>({ kind: "loading" });
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
   const [batchRows, setBatchRows] = useState<InvoiceQueueRow[] | null>(null);
   const [batchResult, setBatchResult] = useState<InvoiceBatchResult | null>(null);
@@ -198,9 +195,6 @@ export function MatchingQueuePage() {
           onApprove={(note) => void confirmSelected(note)}
         />
       )}
-      {uploading && (
-        <InvoiceFileUploadDialog upload={uploadInvoiceFiles} onClose={() => setUploading(false)} />
-      )}
       <StatGrid label="比对概况">
         <StatCard
           glyph="审"
@@ -262,9 +256,6 @@ export function MatchingQueuePage() {
                 }))}
                 onChange={(tier) => change({ tier })}
               />
-              <Button disabled={busy} onClick={() => setUploading(true)}>
-                批量上传发票文件
-              </Button>
               <Button
                 disabled={busy}
                 onClick={() => {
