@@ -5,6 +5,8 @@
 """
 
 DECLARATION_DOCUMENTS = {"customs_declaration": "报关单", "sales_contract": "销售合同", "invoice": "发票"}
+# 文件归档名沿用既有规则；展示名称明确区分 NS 报关发票与供应商进项发票。
+DECLARATION_DOCUMENT_LABELS = {**DECLARATION_DOCUMENTS, "invoice": "报关发票（NS 下载）"}
 
 
 def missing_documents(order_ids, archived_contracts, declaration_rows, signed_orders):
@@ -17,7 +19,7 @@ def missing_documents(order_ids, archived_contracts, declaration_rows, signed_or
     missing = []
     if not orders <= set(archived_contracts):
         missing.append("子采购合同")
-    for doc_type, label in DECLARATION_DOCUMENTS.items():
+    for doc_type, label in DECLARATION_DOCUMENT_LABELS.items():
         if (declaration_rows.get(doc_type) or {}).get("status") != "archived":
             missing.append(label)
     if not orders <= set(signed_orders):

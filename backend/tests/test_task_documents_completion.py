@@ -115,7 +115,7 @@ def test_failed_declaration_document_does_not_block_notification_and_can_be_retr
     detail = services["tasks"].detail(approved["id"])
     invoice_doc = next(doc for doc in detail.declarationDocuments if doc.type == "invoice")
     assert invoice_doc.status == "failed" and invoice_doc.retry.allowed and "暂无" in invoice_doc.error
-    assert "发票" in detail.completion.missing and not detail.completion.ready
+    assert "报关发票（NS 下载）" in detail.completion.missing and not detail.completion.ready
     # 失败后不会被后台自动重复下载；人工单项重试，可重复多次
     services["worker"].run_once()
     assert declaration_rows(engine)["invoice"]["attempts"] == 1

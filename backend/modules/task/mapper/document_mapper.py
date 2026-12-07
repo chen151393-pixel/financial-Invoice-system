@@ -1,6 +1,6 @@
 """报关资料、回签合同与资料齐全情况的展示转换，不读取数据库。"""
 
-from ..policy.document_policy import DECLARATION_DOCUMENTS, missing_documents
+from ..policy.document_policy import DECLARATION_DOCUMENT_LABELS, missing_documents
 from ..vo.capability import Capability
 from ..vo.task_vo import ArchivedFile, DeclarationDocument, SignedContract, TaskCompletion
 from .task_mapper import iso
@@ -12,7 +12,7 @@ def declaration_documents(rows, task, unavailable):
     """rows：{资料类型: 记录}；没有记录（本功能上线前的任务）显示为未登记，可人工下载。"""
     superseded = task["status"] == "superseded"
     result = []
-    for doc_type, label in DECLARATION_DOCUMENTS.items():
+    for doc_type, label in DECLARATION_DOCUMENT_LABELS.items():
         row = rows.get(doc_type)
         status = row["status"] if row else "unregistered"
         block = "任务已被新审核版本替代" if superseded else unavailable

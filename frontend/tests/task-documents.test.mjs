@@ -16,7 +16,8 @@ let server,
   Dropzone,
   TaskDocuments,
   TaskReview,
-  InvoiceFiles;
+  InvoiceFiles,
+  InvoiceFileCompletion;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -42,6 +43,9 @@ before(async () => {
   ({ TaskDocuments } = await server.ssrLoadModule("/src/modules/task/components/TaskDocuments.tsx"));
   ({ TaskReview } = await server.ssrLoadModule("/src/modules/task/components/TaskReview.tsx"));
   ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
+  ({ InvoiceFileCompletion } = await server.ssrLoadModule(
+    "/src/modules/task/components/InvoiceFileCompletion.tsx",
+  ));
 });
 after(async () => {
   await server?.close();
@@ -147,6 +151,30 @@ test("无有效关联和接口未提供数据分别显示真实空状态与待�
   assert.match(unavailable, /请刷新任务详情后重试/);
   assert.doesNotMatch(unavailable, /0 \/ 0|已归档/);
 });
+test("完结资料独立显示进项发票归档事实，区分待比对、待上传、已齐和未知状态", () => {
+  for (const [archiveStatus, archiveStatusLabel, summary] of [
+    ["unmatched", "待比对关联", "暂无已通过比对的进项发票"],
+    ["missing", "待上传", "1 / 2 已归档"],
+    ["ready", "已关联发票文件已齐", "2 / 2 已归档"],
+  ]) {
+    const html = renderToStaticMarkup(
+      createElement(InvoiceFileCompletion, {
+        data: { archiveStatus, archiveStatusLabel, summary },
+        onView() {},
+      }),
+    );
+    assert.ok(html.includes(archiveStatusLabel));
+    assert.ok(html.includes(summary));
+    assert.match(html, /进项发票文件完结状态/);
+    assert.match(html, /<button[^>]*>查看进项发票文件<\/button>/);
+    assert.match(html, archiveStatus === "ready" ? /data-tone="success"/ : /data-tone="warning"/);
+    assert.doesNotMatch(html, /报关发票|上传回签合同|资料已全部到齐/);
+  }
+  const unknown = renderToStaticMarkup(createElement(InvoiceFileCompletion, { onView() {} }));
+  assert.match(unknown, /归档状态待获取/);
+  assert.doesNotMatch(unknown, /0 \/ 0|已关联发票文件已齐/);
+});
+
 const documents = [
   {
     type: "customs_declaration",
@@ -323,13 +351,15 @@ test("资料准备集中展示子采购合同、报关资料与回签合同，�
   for (const value of [
     "报关资料清单",
     "报关单文件",
-    "发票文件",
+    "报关发票（NS 下载）",
     "共 1 组",
     'aria-label="CD870 重新下载报关单"',
     'aria-label="CD870 下载发票"',
   ])
     assert.ok(html.includes(value), value);
   assert.match(html, /回签合同/);
+  assert.doesNotMatch(html, /进项发票文件清单|上传发票文件/);
+  assert.match(html, /在“发票比对”节点上传/);
   assert.match(html, /2 份待补齐/);
   assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
   assert.match(html, /<button[^>]*>上传回签合同<\/button>/);

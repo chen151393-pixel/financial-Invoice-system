@@ -25,5 +25,7 @@ export interface TaskInvoiceFiles {
   orders?: TaskInvoiceOrder[];
   pendingCount: number;
   summary: string;
+  archiveStatus?: "unmatched" | "missing" | "ready";
+  archiveStatusLabel?: string;
   upload: Capability;
 }

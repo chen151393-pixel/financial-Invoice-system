@@ -24,6 +24,8 @@ import {
 import { formatTime } from "../components/format";
 import { SignedContractUpload } from "../components/SignedContractUpload";
 import { TaskDocuments } from "../components/TaskDocuments";
+import { InvoiceFiles } from "../components/InvoiceFiles";
+import { InvoiceFileCompletion } from "../components/InvoiceFileCompletion";
 import { TaskHistory } from "../components/TaskHistory";
 import { TaskLines } from "../components/TaskLines";
 import { TaskReceiptCard } from "../components/TaskReceiptCard";
@@ -269,11 +271,6 @@ export function TaskDetailPage({
                   onPrepare={(orderId) => void prepare(orderId)}
                   onRetryDeclaration={(type, sourceId) => void retryDeclaration(type, sourceId)}
                   onUploadSigned={() => setUploading(true)}
-                  invoiceUploadAction={renderInvoiceUpload?.({
-                    disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
-                    onUploaded: () => setRefresh((value) => value + 1),
-                    label: "上传发票文件",
-                  })}
                 />
               )}
               {/* 通知组件常驻，保留企微发送状态的轮询；只在通知节点显示 */}
@@ -305,12 +302,22 @@ export function TaskDetailPage({
                 </NodeText>
               )}
               {section === "comparison" && (
-                <NodeText title="发票比对">
-                  <p>{data.compare.reason}</p>
-                  <Link className="ui-button ui-button--secondary" to={paths.matching}>
-                    前往发票比对
-                  </Link>
-                </NodeText>
+                <div className="it-materials">
+                  <NodeText title="发票比对">
+                    <p>{data.compare.reason}</p>
+                    <Link className="ui-button ui-button--secondary" to={paths.matching}>
+                      前往发票比对
+                    </Link>
+                  </NodeText>
+                  <InvoiceFiles
+                    data={data.invoiceFiles}
+                    uploadAction={renderInvoiceUpload?.({
+                      disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
+                      onUploaded: () => setRefresh((value) => value + 1),
+                      label: "上传发票文件",
+                    })}
+                  />
+                </div>
               )}
               {section === "completion" && (
                 <div className="itd-content">
@@ -321,6 +328,7 @@ export function TaskDetailPage({
                     </p>
                   </NodeText>
                   <Button onClick={() => navigate("documents")}>查看合同与资料</Button>
+                  <InvoiceFileCompletion data={data.invoiceFiles} onView={() => navigate("comparison")} />
                 </div>
               )}
             </CardContent>
@@ -347,9 +355,7 @@ export function TaskDetailPage({
           <Card aria-labelledby="itd-docs-title">
             <CardHeader
               title={<span id="itd-docs-title">完结资料</span>}
-              description={
-                data.completion?.ready ? "资料已全部到齐" : "子采购合同、报关单、销售合同、发票、回签合同"
-              }
+              description="子采购合同、报关单、销售合同、报关发票（NS 下载）、回签合同、进项发票文件"
             />
             <CardContent>
               {data.completion ? (
@@ -363,11 +369,12 @@ export function TaskDetailPage({
                     ))}
                   </ul>
                 ) : (
-                  <p className="itd-ready">✓ 资料已全部到齐</p>
+                  <p className="itd-ready">✓ 合同与报关资料已齐</p>
                 )
               ) : (
                 <p className="it-help">资料情况待获取</p>
               )}
+              <InvoiceFileCompletion data={data.invoiceFiles} onView={() => navigate("comparison")} />
               <div className="itd-aside__actions">
                 <Button size="sm" onClick={() => navigate("documents")}>
                   查看合同与资料

@@ -141,7 +141,10 @@ def test_receipt_without_notification_advances_by_facts(engine, board, app_servi
     states = {s.key: (s.state, s.description) for s in item.steps}
     assert states["notification"] == ("skipped", "未通知即收票")
     assert states["invoices"][0] == "done" and states["comparison"][0] == "current"
-    assert states["documents"] == ("done", "子采购合同已归档；完结仍缺：报关单、销售合同、发票、回签合同")
+    assert states["documents"] == (
+        "done",
+        "子采购合同已归档；完结仍缺：报关单、销售合同、报关发票（NS 下载）、回签合同",
+    )
     detail = app_services["tasks"].detail(task_id)
     assert [(s.key, s.state, s.description) for s in detail.steps] == [
         (s.key, s.state, s.description) for s in item.steps

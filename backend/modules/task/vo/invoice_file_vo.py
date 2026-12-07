@@ -1,5 +1,7 @@
 """任务详情的进项发票文件展示结构。"""
 
+from typing import Literal
+
 from pydantic import Field
 
 from backend.core.dto import StrictModel
@@ -32,4 +34,6 @@ class TaskInvoiceFiles(StrictModel):
     orders: list[TaskInvoiceOrder] = Field(default_factory=list)
     pendingCount: int
     summary: str
+    archiveStatus: Literal["unmatched", "missing", "ready"] = "unmatched"
+    archiveStatusLabel: str = "待比对关联"
     upload: Capability

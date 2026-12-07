@@ -29,11 +29,13 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert not tasks.detail(task_id).invoiceFiles.upload.allowed
     assert tasks.detail(task_id).invoiceFiles.orders[0].orderNumber == "SUB-200"
     assert tasks.detail(task_id).invoiceFiles.orders[0].invoices == []
+    assert tasks.detail(task_id).invoiceFiles.archiveStatus == "unmatched"
     confirm_all(world, imported)
     before = tasks.detail(task_id)
     section = before.invoiceFiles
     assert section.summary == "0 / 1 已归档" and section.pendingCount == 1
     assert section.upload.allowed
+    assert section.archiveStatus == "missing" and section.archiveStatusLabel == "待上传"
     assert section.items[0].invoiceNumber == NUMBER
     assert section.items[0].orderNumbers == ["SUB-200"]
     assert section.items[0].recordNumber == "CD870" and not section.items[0].uploaded
@@ -41,6 +43,8 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     uploaded = upload(files, [(f"{NUMBER}.pdf", PDF, "")])[0]
     after = tasks.detail(task_id)
     assert after.invoiceFiles.summary == "1 / 1 已归档" and after.invoiceFiles.pendingCount == 0
+    assert after.invoiceFiles.archiveStatus == "ready"
+    assert after.invoiceFiles.archiveStatusLabel == "已关联发票文件已齐"
     saved = after.invoiceFiles.items[0]
     assert saved.uploaded and saved.filename == f"发票_{NUMBER}.pdf"
     assert saved.archivePath == uploaded.archivePaths[0] and saved.uploadedAt
@@ -83,6 +87,7 @@ def test_grouped_invoice_files_keep_each_declaration(ns, engine, app_services, f
     assert {r.invoiceNumber for r in single.items} == {NUMBER}
     merged = SupplierTaskService(app_services["tasks"]).detail(task_id).invoiceFiles
     assert merged.summary == "1 / 2 已归档" and merged.pendingCount == 1
+    assert merged.archiveStatus == "missing"
     assert {
         order.orderNumber: [file.invoiceNumber for file in order.invoices] for order in merged.orders
     } == {"SUB-200": [NUMBER], "SUB-201": [second]}
@@ -129,6 +134,7 @@ def test_task_invoice_file_http_contract(context, engine, app_services, files, w
             section = response.json()["invoiceFiles"]
             assert section["items"][0]["invoiceNumber"] == NUMBER
             assert section["upload"]["allowed"] and section["pendingCount"] == 1
+            assert section["archiveStatus"] == "missing"
             assert section["orders"][0]["orderNumber"] == "SUB-200"
             assert section["orders"][0]["invoices"][0]["invoiceNumber"] == NUMBER
 

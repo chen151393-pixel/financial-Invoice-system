@@ -67,6 +67,8 @@ def section(rows, block="", purchase_orders=()):
         summary=f"{len(ordered) - pending} / {len(ordered)} 已归档"
         if ordered
         else "暂无已通过比对的进项发票",
+        archiveStatus="unmatched" if not ordered else "missing" if pending else "ready",
+        archiveStatusLabel="待比对关联" if not ordered else "待上传" if pending else "已关联发票文件已齐",
         upload=Capability(allowed=not reason, reason=reason or "按发票号码识别并归档已通过比对的进项发票"),
     )
 
