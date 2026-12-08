@@ -10,7 +10,7 @@ from ..dto.customs_receipt_dto import (
     CustomsReceiptQuery,
     CustomsRematchRequest,
 )
-from ..vo.customs_import_vo import CustomsImportJob, CustomsImportJobs
+from ..vo.customs_import_vo import CustomsImportJob, CustomsImportJobs, CustomsTitles
 from ..vo.customs_receipt_vo import (
     CustomsApproveResult,
     CustomsImportHistory,
@@ -21,6 +21,10 @@ from ..vo.customs_receipt_vo import (
 
 def create_router(service, approval, imports=None):
     router = APIRouter(prefix="/api/review/customs-receipts", tags=["海关报关单比对"])
+
+    @router.get("/titles", response_model=CustomsTitles)
+    def titles(owner: Owner, search: str = Query("", max_length=120)):
+        return service.titles(search)
 
     @router.get("/import-history", response_model=CustomsImportHistory)
     def import_history(

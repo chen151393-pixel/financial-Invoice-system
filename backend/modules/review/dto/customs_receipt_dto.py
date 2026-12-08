@@ -10,12 +10,14 @@ from backend.core.search_terms import SearchText
 
 
 class CustomsImportRequest(StrictModel):
+    titleId: str = Field(default="", max_length=32)
     filename: str = Field(min_length=1, max_length=255)
     # 请求体由专用上传入口限量；解码后由 Service 返回明确的容量错误。
     content: str = Field(min_length=1)
 
 
 class CustomsReceiptQuery(StrictModel):
+    titleId: str = Field(default="", max_length=32)
     # 出口报关单号，多条用逗号、分号或换行分隔，部分匹配
     declarationNo: SearchText = ""
     exactDeclarationNo: str = Field(default="", max_length=120)

@@ -19,6 +19,20 @@ class LemonAccountService:
     def invoice_accounts(self, owner):
         return invoice_accounts(self.binding, owner)
 
+    def receipt_titles(self):
+        """供回执导入读取授权账套名称，不暴露凭据、不切换同步账套。"""
+        reason = configuration_reason(self.binding.settings)
+        if reason:
+            raise ApiError(503, reason)
+        if self.engine is None:
+            raise ApiError(503, "业务数据库未配置")
+        with self.engine.connect() as connection:
+            row = bindings.get(connection, self.binding.system_scope())
+        if not row or row["status"] != "bound":
+            raise ApiError(409, "请管理员先完成柠檬云账号绑定并核实状态")
+        accounts = self.authorized_accounts(self.client.user_token(row["mobile"]))
+        return [{"id": account["asid"], "name": account["name"]} for account in accounts]
+
     def context(self, connection, owner, *, lock=False):
         self.binding._check(owner)
         scope = self.binding._scope(owner)

@@ -30,6 +30,8 @@ def _view(row):
     return CustomsImportJob(
         id=str(row["id"]),
         fileName=row["file_name"],
+        titleId=row["title_id"] or "",
+        titleName=row["title_name"] or "",
         status=row["status"],
         statusLabel=LABELS[row["status"]],
         error=row["error_message"] or "",
@@ -49,6 +51,7 @@ class CustomsImportService:
         self._require()
         if owner.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能导入海关回执")
+        title = self.receipts.resolve_title(body.titleId)
         if not body.filename.lower().endswith((".xlsx", ".xls", ".csv")):
             raise ApiError(422, "请选择 .xlsx、.xls 或 .csv 格式的海关回执")
         raw = decode(body.filename, body.content)
@@ -58,7 +61,7 @@ class CustomsImportService:
             self.upload_root.mkdir(parents=True, exist_ok=True)
             path.write_bytes(raw)
             with self.engine.begin() as connection:
-                job_id = dao.enqueue(connection, body.filename, key, owner, _now())
+                job_id = dao.enqueue(connection, body.filename, key, owner, _now(), title)
                 row = dao.get(connection, job_id)
         except OSError:
             path.unlink(missing_ok=True)
@@ -93,7 +96,10 @@ class CustomsImportService:
             with write_lock.transaction(self.engine) as connection:
                 if dao.get(connection, job["id"])["status"] != "running":
                     return
-                result = self.receipts.save_parsed(connection, parsed, job["file_name"], job["actor"], now)
+                title = {"id": job["title_id"], "name": job["title_name"]} if job["title_id"] else None
+                result = self.receipts.save_parsed(
+                    connection, parsed, job["file_name"], job["actor"], now, title
+                )
                 dao.finish(connection, job["id"], now, result=result.model_dump(mode="json"))
         except SQLAlchemyError:
             # 提交失败保留原文件和 running，下次检查恢复，不把结果未知标成成功或失败。

@@ -150,6 +150,8 @@ def test_0058_upgrade_and_initialization_preserve_existing_data(customers):
     assert saved_names(customers) == {consignee_key(NAME): NAME}
     with pytest.raises(RuntimeError, match="客户名称已有数据"):
         command.downgrade(config, "0057_review_customs_import_jobs")
+    # 新迁移可在旧迁移拒绝回退前完成自身回退，查询前恢复当前应用所需字段。
+    command.upgrade(config, "head")
     assert len(CandidateService(customers).query(CandidateQuery()).items) == 4
 
 

@@ -14,6 +14,7 @@ from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from sqlalchemy import inspect, text
 
 TABLES = ALL_TABLES - {
+    "settlement_consignees",  # 0058 新增，不属于本测试停留的 0009—0015 结构
     "settlement_hk_slips",
     "settlement_document_groups",
     "settlement_document_group_items",

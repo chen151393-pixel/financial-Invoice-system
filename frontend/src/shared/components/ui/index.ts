@@ -28,3 +28,4 @@ export { TrendChart, type ChartSeries } from "./charts/TrendChart";
 export { Button } from "../Button";
 export { Pagination } from "../Pagination";
 export { SearchInput } from "./SearchInput";
+export { SearchSelect, type SearchSelectOption } from "./SearchSelect";

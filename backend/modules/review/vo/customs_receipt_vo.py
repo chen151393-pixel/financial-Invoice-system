@@ -82,6 +82,8 @@ class CustomsApproval(StrictModel):
 
 
 class CustomsReceipt(StrictModel):
+    titleId: str = ""
+    titleName: str = ""
     id: int
     declarationNo: str
     exportDate: str
@@ -171,6 +173,8 @@ class ImportedDeclaration(StrictModel):
 
 
 class CustomsImportResult(StrictModel):
+    titleId: str = ""
+    titleName: str = ""
     fileName: str
     rows: int
     columns: list[str]

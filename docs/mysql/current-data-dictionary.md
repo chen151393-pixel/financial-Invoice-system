@@ -1,5 +1,17 @@
 # 当前表设计与字段字典
 
+### settlement_consignees｜结汇客户唯一名称
+
+迁移 `0058_settlement_consignees` 新建，归属 settlement；原有表在本次字段字典检查中补齐说明，不改变表结构。
+
+| 字段 | 类型 | 可空 | 含义 |
+| --- | --- | --- | --- |
+| name_key | VARCHAR(500) | 否 | 主键；去符号、空白并统一大写的客户匹配键 |
+| display_name | VARCHAR(500) | 否 | 首次登记的客户原名，格式变体不覆盖 |
+| created_at / updated_at | DATETIME(6) | 否 | 创建及最近更新时间，UTC |
+
+客户名称已有数据时拒绝自动降级删除，表定义见 `backend/modules/settlement/entity/consignee.py`。
+
 ### review_customs_import_jobs｜海关回执后台导入
 
 迁移 `0057_review_customs_import_jobs` 新建，归属 review。原文件只暂存磁盘，不进入数据库。
@@ -8,6 +20,7 @@
 | --- | --- |
 | id | 自增导入作业主键 |
 | file_name / upload_key | 原文件名 / 服务器生成的随机暂存标识，不能作为任意路径 |
+| title_id / title_name | 本批次抬头的柠檬云账套编号 VARCHAR(32) / 名称快照 VARCHAR(255)，可空；0059 新增，旧作业保持空 |
 | actor | 提交导入的认证身份，进度查询只返回当前身份记录 |
 | status | pending 排队、running 解析比对、completed 已保存、failed 失败；重启继续未完成作业 |
 | error_message | 失败原因，不回显原文件内容或服务器路径 |
@@ -1925,6 +1938,8 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | revision | INTEGER | 否 | 当前明细版本号；内容变化的重新导入递增 |
 | content_sha256 | CHAR(64) | 否 | 当前版本回执内容摘要，相同内容重复导入不换版 |
 | export_date | DATE | 是 | 出口日期（海关回执） |
+| title_id | VARCHAR(32) | 是 | 导入批次选定的柠檬云账套编号；0059 新增，历史不推断归属 |
+| title_name | VARCHAR(255) | 是 | 提交时经后端核实的抬头名称快照；0059 新增 |
 | consignee | VARCHAR(500) | 是 | 境外收货人（仅来自海关回执；回执为空时为 NULL） |
 | file_name | VARCHAR(255) | 否 | 当前版本来源文件名 |
 | imported_by | VARCHAR(190) | 否 | 当前版本导入人（认证身份） |
@@ -1941,6 +1956,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | updated_at | DATETIME | 否 | 本地记录最后更新时间，UTC；由 DAO 更新 |
 
 - 唯一约束 `uq_review_customs_receipt_no`：`(declaration_no)`。
+- 查询索引 `ix_review_customs_receipt_title`：`(title_id)`；导入已属其他抬头的同号回执时整份拒绝。
 - 四个差异标记由比对结果派生（`customs_match_policy.difference_kinds`），可随时重算；一张回执可同时有多个标记。
 
 <a id="review_customs_receipt_lines"></a>

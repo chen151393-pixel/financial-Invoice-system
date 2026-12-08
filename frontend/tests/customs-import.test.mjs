@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-let server, Jobs, Dialog;
+let server, Jobs, Dialog, Api;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -19,6 +19,7 @@ before(async () => {
   ({ CustomsImportDialog: Dialog } = await server.ssrLoadModule(
     "/src/modules/review/components/CustomsImportDialog.tsx",
   ));
+  Api = await server.ssrLoadModule("/src/modules/review/customs-api.ts");
 });
 after(() => server?.close());
 
@@ -96,5 +97,55 @@ test("进度查询中断显示待核实，上传弹窗不再显示4MB或关闭�
   );
   assert.match(html, /上传并后台导入/);
   assert.match(html, /24 列报关单明细/);
+  assert.match(html, /本批次抬头（必选）/);
+  assert.match(html, /role="combobox"/);
   assert.doesNotMatch(html, /4MB|关闭并查看结果|导入并匹配/);
+});
+
+test("抬头搜索交给后端并携带取消信号，列表筛选传递账套编号", async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  };
+  try {
+    const controller = new AbortController();
+    await Api.queryCustomsTitles("上海毅鑫", controller.signal);
+    assert.equal(
+      calls[0].url,
+      `/api/review/customs-receipts/titles?search=${encodeURIComponent("上海毅鑫")}`,
+    );
+    assert.equal(calls[0].options.signal, controller.signal);
+    await Api.queryCustomsReceipts({ titleId: "100", exportFrom: "", exportTo: "", page: 2 });
+    const body = JSON.parse(calls[1].options.body);
+    assert.equal(body.titleId, "100");
+    assert.equal(body.page, 2);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("同批文件上传包含所选抬头编号，名称由后端核实", async () => {
+  const previousFetch = globalThis.fetch;
+  const previousReader = globalThis.FileReader;
+  let sent;
+  globalThis.FileReader = class {
+    readAsDataURL() {
+      this.result = "data:application/octet-stream;base64,dGVzdA==";
+      this.onload();
+    }
+  };
+  globalThis.fetch = async (url, options) => {
+    sent = JSON.parse(options.body);
+    return new Response(JSON.stringify({ status: "pending" }), { status: 202 });
+  };
+  try {
+    await Api.importCustomsReceipt({ name: "回执.xlsx" }, "100");
+    assert.deepEqual(sent, { filename: "回执.xlsx", content: "dGVzdA==", titleId: "100" });
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousReader) globalThis.FileReader = previousReader;
+    else delete globalThis.FileReader;
+  }
 });

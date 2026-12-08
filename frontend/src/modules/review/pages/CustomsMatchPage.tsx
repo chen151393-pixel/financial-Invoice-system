@@ -50,15 +50,16 @@ const TITLES: Record<CustomsFilter, string> = {
   ns_missing: "海关回执 · 未找到 NS 报关单",
   approved: "海关回执 · 已审核通过",
 };
-const COLUMN_WIDTHS = [16, 12, 15, 14, 8, 8, 15];
-const BATCH_WIDTHS = [3, 16, 11, 14, 13, 8, 8, 15];
+const COLUMN_WIDTHS = [15, 11, 12, 15, 12, 7, 7, 9];
+const BATCH_WIDTHS = [3, 15, 11, 12, 14, 11, 7, 7, 8];
 
 /** 海关审核沿用财务核对的查询、列表工具栏、批量选择和行操作布局。 */
 export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const exactDeclarationNo = searchParams.get("exactDeclarationNo") || "";
   const [query, setQuery] = useState<CustomsReceiptQuery>({
     ...EMPTY_CUSTOMS_SEARCH,
+    titleId: searchParams.get("titleId") || "",
     declarationNo: exactDeclarationNo,
     exactDeclarationNo,
     status: "all",
@@ -137,16 +138,25 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
         <CustomsSearchForm
           busy={busy}
           counts={counts}
-          initial={{ ...EMPTY_CUSTOMS_SEARCH, declarationNo: exactDeclarationNo }}
-          onSearch={(criteria) =>
+          initial={{ ...EMPTY_CUSTOMS_SEARCH, declarationNo: exactDeclarationNo, titleId: query.titleId }}
+          onSearch={(criteria) => {
+            setSearchParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                if (criteria.titleId) next.set("titleId", criteria.titleId);
+                else next.delete("titleId");
+                return next;
+              },
+              { replace: true },
+            );
             setQuery((current) => ({
               ...current,
               ...criteria,
               page: 1,
               exactDeclarationNo:
                 criteria.declarationNo === current.exactDeclarationNo ? current.exactDeclarationNo : "",
-            }))
-          }
+            }));
+          }}
         />
         <div className="fr-preview">
           {state.kind === "ready" && (
@@ -365,6 +375,7 @@ function ReceiptList({
               出口报关单号
             </th>
             <th scope="col">回执信息</th>
+            <th scope="col">抬头</th>
             <th scope="col">境外收货人（海关回执）</th>
             <th scope="col">明细比对</th>
             <th scope="col">财务审核</th>

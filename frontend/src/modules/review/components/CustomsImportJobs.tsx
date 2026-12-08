@@ -27,6 +27,7 @@ export function CustomsImportJobs({
           tone={job.status === "failed" ? "danger" : job.status === "completed" ? "success" : "info"}
           title={`${job.fileName} · ${job.statusLabel}`}
         >
+          {job.titleName && <p>所属抬头：{job.titleName}</p>}
           {job.status === "completed" && job.result ? (
             <>
               已保存 {job.result.declarations.length} 张报关单、{job.result.rows} 项明细；新增{" "}

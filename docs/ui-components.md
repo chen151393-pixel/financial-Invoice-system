@@ -1,5 +1,7 @@
 # 统一组件库（shared/components/ui）
 
+`SearchSelect`：可搜索单选下拉，候选由调用方经后端查询，以 `{value, label}` 传入，不在组件内过滤业务数据；提供加载、空结果、失败与重试、清除、禁用状态。支持方向键、Enter 选择、Escape 收起和 Tab 离开；用于海关回执批次抬头与列表抬头筛选，样式集中在 `search-select.css`。
+
 ## 单值环形展示与分页计量单位（2026-10-28）
 
 - `ProgressRing`：传 `value`（后端 0–100 字符串）、`text` 与 `label`，显示完整圆环和中心文本，不计算业务比例。用于发票比对置信度；样式独立在 `progress-ring.css`，不改变已有图表。

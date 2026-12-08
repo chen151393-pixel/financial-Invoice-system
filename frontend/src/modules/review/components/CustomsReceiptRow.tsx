@@ -99,6 +99,7 @@ export function CustomsReceiptRow({
           </small>
           {receipt.nsRecordNo && <small>NS 记录 {receipt.nsRecordNo}</small>}
         </td>
+        <td>{receipt.titleName || "未设置抬头"}</td>
         <td>
           <span className="cm-consignee">
             <span>{receipt.consignee.value || "—"}</span>
@@ -146,7 +147,7 @@ export function CustomsReceiptRow({
         />
       </tr>
       <tr id={detailId} className="fr-declaration-detail" hidden={!open}>
-        <td colSpan={batch ? 9 : 8}>
+        <td colSpan={batch ? 10 : 9}>
           {open && (
             <div className="cm-detail">
               <ApprovalProgressDetail

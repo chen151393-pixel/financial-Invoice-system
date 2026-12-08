@@ -187,6 +187,14 @@ npm.cmd run dev:api
 
 页面权限代码为 `customs-match`（独立于 `finance`）：`/api/review/customs-receipts` 下的接口由 identity 的 `api_page_policy` 按该页面授权。未保存配置的角色沿用升级前默认页面范围并自动包含本页；已保存过页面配置的角色需管理员在“人员与权限”中勾选“报关单比对”。
 
+### 导入批次抬头（2026-12-08，迁移 0059）
+
+- `GET /api/review/customs-receipts/titles?search=` 只读查询当前系统绑定的柠檬云授权账套，支持名称或编号搜索，返回 `items[{id,name}]`；专业版、免费版共用现有授权查询。无需同步管理权限，但仍受报关单比对页面权限约束；不返回凭据，不切换同步账套。由应用装配注入 sync 的只读查询能力。
+- `POST .../import` 请求增加 `titleId`，新提交必须选择有效授权账套；名称由后端查询，不接受客户端自报。账套编号与名称快照随 `review_customs_import_jobs` 持久保存，后台重启继续使用提交时快照，不依赖上游再次可用。作业及导入结果增加 `titleId/titleName`。
+- 每张 `review_customs_receipts` 保存 `title_id/title_name`，列表响应增加 `titleId/titleName`；`POST .../query` 的 `titleId` 精确筛选同时作用于列表、分页、状态及差异统计、明细项数、已审核计数。空字符串表示全部抬头。
+- 旧回执和旧作业保持空抬头，不猜测归属。重新导入可给旧回执补抬头，新增回执版本并保留旧明细，原版本审核须重新核实；相同抬头、相同内容不换版。同号回执已归属不同抬头时整份文件原子拒绝，不能静默覆盖。当前仍按报关单号唯一。
+- 部署先运行 `npm.cmd run db:upgrade` 到 `0059_review_customs_titles`，再启动新服务；不自动更改生产数据库。有抬头归属记录时拒绝自动降级删除。验证见 `backend/tests/test_customs_titles.py`。
+
 ### 拥有的表
 
 `review_customs_receipts`（每个报关单号一行：境外收货人、当前版本、比对结果、匹配到的 NS 报关单 ID）、`review_customs_receipt_lines`（按版本保留的海关明细）。迁移 `0042_review_customs_receipts`。

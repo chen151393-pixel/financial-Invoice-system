@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { Button, Field, FilterBar, SearchInput } from "../../../shared/components/ui";
+import {
+  Button,
+  Field,
+  FilterBar,
+  SearchInput,
+  SearchSelect,
+  type SearchSelectOption,
+} from "../../../shared/components/ui";
+import { useCustomsTitles } from "../useCustomsTitles";
 import type { CustomsCounts, CustomsDifferenceKind, CustomsSearch } from "../customs-types";
 
 export const EMPTY_CUSTOMS_SEARCH: CustomsSearch = {
+  titleId: "",
   declarationNo: "",
   name: "",
   consignee: "",
@@ -40,11 +49,16 @@ export function CustomsSearchForm({
   onSearch: (criteria: CustomsSearch) => void;
 }) {
   const [criteria, setCriteria] = useState(initial);
+  const [title, setTitle] = useState<SearchSelectOption | null>(
+    initial.titleId ? { value: initial.titleId, label: `账套 ${initial.titleId}` } : null,
+  );
+  const titles = useCustomsTitles();
   const set = (field: keyof CustomsSearch, value: string) =>
     setCriteria((current) => ({ ...current, [field]: value }));
   return (
     <FilterBar
       embedded
+      pending={criteria.titleId !== initial.titleId ? "抬头条件已修改，请点击查询" : undefined}
       onSubmit={() => onSearch(criteria)}
       actions={
         <>
@@ -55,6 +69,7 @@ export function CustomsSearchForm({
             disabled={busy}
             onClick={() => {
               setCriteria(EMPTY_CUSTOMS_SEARCH);
+              setTitle(null);
               onSearch(EMPTY_CUSTOMS_SEARCH);
             }}
           >
@@ -63,6 +78,18 @@ export function CustomsSearchForm({
         </>
       }
     >
+      <div className="cm-title-filter">
+        <SearchSelect
+          label="抬头"
+          placeholder="全部抬头，可输入名称搜索"
+          value={titles.options.find((option) => option.value === title?.value) || title}
+          {...titles}
+          onChange={(option) => {
+            setTitle(option);
+            set("titleId", option?.value || "");
+          }}
+        />
+      </div>
       <Field label="出口报关单号" grow>
         <SearchInput
           name="declarationNo"

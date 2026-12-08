@@ -1,5 +1,7 @@
 # 数据同步与连接模块
 
+回执抬头只读能力（2026-12-08）：应用将 `LemonAccountService.receipt_titles` 作为只读查询注入 review；返回当前系统共享绑定的授权账套 `{id,name}`，覆盖专业版和免费版，包括尚未拉取发票的授权账套。只读选项不要求同步管理员身份，业务接口自身仍校验页面访问权限；不返回 token、手机号或绑定详情，不更改选中账套。管理入口 `_scope(owner)` 仍先校验管理员，复用 `system_scope()` 生成原有绑定键，不改变历史绑定作用域。
+
 ## 同步中心合并执行记录（2026-11-17）
 
 `GET /api/sync/batches?page=&pageSize=&phase=&source=ns|lemon`（`controller/sync_history_controller.py` → `service/sync_history_service.py`）把 NS 记录（计划批次 + 当前身份手动分页，规则同下节）与柠檬云发票批次合并为一张列表，统一按执行时间（批次开始时间、手动分页提交时间）倒序，在数据库中筛选、分页并统计状态数量（`dao/ns_history_dao.py` 的 `lemon_scope` / `source` 参数；不传时与原 NS 列表一致）。每条记录带 `source`、`sourceLabel`、`kindLabel`、`rangeLabel`，柠檬云记录 `recordType` 为 `lemon`，详情仍走各自原接口；响应附两边计划状态 `plans.ns` / `plans.lemon`。仅系统管理员可用，柠檬云沿用绑定作用域。测试：`backend/tests/sync/test_sync_history.py`。

@@ -1,5 +1,13 @@
 import { useRef, useState } from "react";
-import { Alert, Button, Dialog, FileDropzone } from "../../../shared/components/ui";
+import {
+  Alert,
+  Button,
+  Dialog,
+  FileDropzone,
+  SearchSelect,
+  type SearchSelectOption,
+} from "../../../shared/components/ui";
+import { useCustomsTitles } from "../useCustomsTitles";
 import { importCustomsReceipt } from "../customs-api";
 import type { CustomsImportJob } from "../customs-types";
 import { CustomsImportJobs } from "./CustomsImportJobs";
@@ -29,6 +37,8 @@ export function CustomsImportDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [outcomes, setOutcomes] = useState<FileOutcome[]>([]);
   const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState<SearchSelectOption | null>(null);
+  const titles = useCustomsTitles();
   const sending = useRef(false);
   const completedImports = jobs
     .filter((job) => job.status === "completed")
@@ -38,14 +48,14 @@ export function CustomsImportDialog({
   const lastImport = useCustomsLastImport(completedImports);
 
   async function upload() {
-    if (sending.current || !files.length) return;
+    if (sending.current || !files.length || !title) return;
     sending.current = true;
     setBusy(true);
     setOutcomes([]);
     try {
       for (const file of files) {
         try {
-          const job = await importCustomsReceipt(file);
+          const job = await importCustomsReceipt(file, title.value);
           onQueued(job);
           setOutcomes((current) => [...current, { name: file.name, kind: "queued" }]);
         } catch (error) {
@@ -67,6 +77,17 @@ export function CustomsImportDialog({
         <p className="cm-muted">
           上传单一窗口导出的 24 列报关单明细，后台按出口报关单号匹配 NS
           并比对；尾部空白行、空白列及格式自动忽略。 同一报关单号再次导入时，内容变化则以新回执替换旧明细。
+        </p>
+        <SearchSelect
+          label="本批次抬头（必选）"
+          value={title}
+          onChange={setTitle}
+          disabled={busy}
+          placeholder="搜索柠檬云账套名称，如上海毅鑫"
+          {...titles}
+        />
+        <p className="cm-muted">
+          本次所选文件中的全部回执均归属此抬头；同号回执已属其他抬头时整份文件不导入。
         </p>
         <FileDropzone
           label="点击选择或拖入海关回执"
@@ -102,7 +123,7 @@ export function CustomsImportDialog({
         <Button disabled={busy} onClick={onClose}>
           {outcomes.length ? "关闭" : "取消"}
         </Button>
-        <Button variant="primary" disabled={busy || !files.length} onClick={() => void upload()}>
+        <Button variant="primary" disabled={busy || !files.length || !title} onClick={() => void upload()}>
           {busy ? "上传中…" : "上传并后台导入"}
         </Button>
       </footer>

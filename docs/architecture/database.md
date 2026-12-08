@@ -1161,6 +1161,8 @@ API 发票默认版使用 `source=lemon_open2`、`lemon_account=open2:` 加 `SHA
 
 ## 海关回执与报关单比对（2026-11-12，迁移 0042）
 
+迁移 `0059_review_customs_titles` 为 `review_customs_receipts` 与 `review_customs_import_jobs` 增加可空 `title_id VARCHAR(32)`、`title_name VARCHAR(255)`；回执表按 `title_id` 建索引。提交时核实柠檬云授权账套并冻结名称到作业，后台原子保存至全部回执。旧数据保持空抬头，可重新导入补齐并换版；不同抬头的同号回执整份拒绝，不改变单号唯一性。有抬头记录时拒绝自动降级丢失归属。无跨模块外键。
+
 - `review_customs_receipts`：每个海关出口报关单号一行（唯一），保存出口日期、境外收货人、当前明细版本 `revision` 与内容摘要，以及最近一次比对结果（`match_status`、`match_result`、`matched_at`）和匹配到的 NS 报关单 ID `ns_declaration_id`（source 报关单，跨模块只存 ID，不建外键）。
 - `review_customs_receipt_lines`：海关明细（项号、海关商品名称、成交单位与数量、法定单位与数量、成交总价等），按 `(receipt_id, revision, item_no)` 唯一；内容变化的重新导入新增一版，旧版本保留不删除。
 - 境外收货人只来自海关回执，NS 报关单没有该字段；报关单号匹配后即随报关单保存，未匹配的回执找到 NS 报关单后再关联。比对规则见 review 模块 `policy/customs_match_policy.py` 与[模块说明](../../backend/modules/review/README.md#海关回执与报关单比对2026-11-12)。

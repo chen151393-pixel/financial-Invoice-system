@@ -119,6 +119,8 @@ def import_history(connection, page, page_size):
 
 def _conditions(filters):
     conditions = []
+    if filters.get("title_id"):
+        conditions.append(receipts.c.title_id == filters["title_id"])
     if filters.get("exact_number"):
         conditions.append(receipts.c.declaration_no == filters["exact_number"])
     elif filters.get("numbers"):

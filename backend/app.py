@@ -382,7 +382,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.state.review_calculations = CalculationService(review)
     app.state.review_calculation_worker = CalculationWorker(app.state.review_calculations)
     app.include_router(review_router(review))
-    customs_receipts = CustomsReceiptService(engine, task_reader=review_task_outcomes, events=events)
+    customs_receipts = CustomsReceiptService(
+        engine, task_reader=review_task_outcomes, events=events, title_reader=lemon_accounts.receipt_titles
+    )
     customs_imports = CustomsImportService(engine, customs_receipts, settings.customs_import_root)
     app.state.customs_import_worker = CustomsImportWorker(customs_imports)
     app.include_router(

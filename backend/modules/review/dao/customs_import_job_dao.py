@@ -5,10 +5,12 @@ from sqlalchemy import insert, select, update
 from ..entity.customs_import_job import customs_import_jobs as jobs
 
 
-def enqueue(connection, filename, upload_key, actor, now):
+def enqueue(connection, filename, upload_key, actor, now, title=None):
     result = connection.execute(
         insert(jobs).values(
             file_name=filename,
+            title_id=title["id"] if title else None,
+            title_name=title["name"] if title else None,
             upload_key=upload_key,
             actor=actor,
             status="pending",

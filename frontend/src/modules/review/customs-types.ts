@@ -68,6 +68,8 @@ export interface CustomsConsignee {
 }
 
 export interface CustomsReceipt {
+  titleId: string;
+  titleName: string;
   approvalProgress?: ApprovalProgress | null;
   id: number;
   declarationNo: string;
@@ -148,6 +150,7 @@ export interface CustomsImportHistory {
 }
 
 export interface CustomsSearch {
+  titleId: string;
   declarationNo: string;
   name: string;
   consignee: string;
@@ -175,6 +178,8 @@ export interface ImportedDeclaration {
 }
 
 export interface CustomsImportResult {
+  titleId: string;
+  titleName: string;
   fileName: string;
   rows: number;
   columns: string[];
@@ -185,6 +190,8 @@ export interface CustomsImportResult {
   declarations: ImportedDeclaration[];
 }
 export type CustomsImportJob = {
+  titleId: string;
+  titleName: string;
   id: string;
   fileName: string;
   status: "pending" | "running" | "completed" | "failed";

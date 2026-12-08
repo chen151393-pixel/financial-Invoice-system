@@ -102,6 +102,8 @@ def receipt(head, rows, approval):
     ns_record_no = result.get("nsRecordNo", "")
     status = head["match_status"]
     return CustomsReceipt(
+        titleId=head.get("title_id") or "",
+        titleName=head.get("title_name") or "",
         id=head["id"],
         declarationNo=head["declaration_no"],
         exportDate=head["export_date"].isoformat() if head["export_date"] else "",

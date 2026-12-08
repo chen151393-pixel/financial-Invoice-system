@@ -23,12 +23,14 @@ from sqlalchemy.exc import OperationalError
 
 @pytest.fixture
 def imports(schema_engine, tmp_path):
-    return CustomsImportService(schema_engine, CustomsReceiptService(schema_engine), tmp_path / "uploads")
+    receipts = CustomsReceiptService(schema_engine, title_reader=lambda: [{"id": "100", "name": "上海毅鑫"}])
+    return CustomsImportService(schema_engine, receipts, tmp_path / "uploads")
 
 
 def submit(imports, rows=None, owner="admin"):
     return imports.enqueue(
         CustomsImportRequest(
+            titleId="100",
             filename="回执.xlsx",
             content=xlsx(rows or [row("REAL001", "01", "相纸", "张", 10)]),
         ),
@@ -126,7 +128,11 @@ def test_formatted_blank_tail_and_columns_are_ignored_but_real_late_data_is_reje
         parse("回执.xlsx", base64.b64encode(buffer.getvalue()).decode())
 
 
-def test_upload_api_accepts_over_128kb_as_pending_and_polls_with_identity(context, tmp_path):
+def test_upload_api_accepts_over_128kb_as_pending_and_polls_with_identity(context, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "backend.modules.sync.service.lemon_account_service.LemonAccountService.receipt_titles",
+        lambda self: [{"id": "100", "name": "上海毅鑫"}],
+    )
     context.settings.customs_import_root = tmp_path / "uploads"
     app = create_app(context.settings, context.ns, context.engine)
     # 不启动 lifespan 消费者：验证 HTTP 202 只接收，不冒充已导入。
@@ -153,6 +159,7 @@ def test_upload_api_accepts_over_128kb_as_pending_and_polls_with_identity(contex
         headers=headers,
         json={
             "filename": "回执.xlsx",
+            "titleId": "100",
             "content": base64.b64encode(raw).decode(),
         },
     )

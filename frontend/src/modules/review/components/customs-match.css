@@ -1,4 +1,14 @@
 /* 海关报关单比对页：只做排布，列表沿用财务核对的报关单主行样式（review.css）。 */
+.cm-title-filter {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+.cm-page .fr-panel {
+  overflow: visible;
+}
+.cm-page .fr-declaration-table {
+  min-width: 1280px;
+}
 /* 标题右侧操作较多，窄屏时操作换到标题下方，标题不被挤压成竖排 */
 .cm-page .fr-panel > .ui-card__header {
   flex-wrap: wrap;

@@ -18,6 +18,7 @@ from backend.modules.source.public import declarations_by_number
 from ..dao import customs_receipt_dao as dao
 from ..mapper.customs_receipt_mapper import consignee, import_source, receipt
 from ..policy.customs_match_policy import DIFFERENCE_KINDS, STATUS_LABELS, compare, difference_kinds
+from ..vo.customs_import_vo import CustomsTitles
 from ..vo.customs_receipt_vo import (
     CustomsCounts,
     CustomsImportHistory,
@@ -101,10 +102,32 @@ def _rematch_batch(connection, receipt_ids, now, *, only_changed=False):
 
 
 class CustomsReceiptService:
-    def __init__(self, engine, *, task_reader=None, events=None):
+    def __init__(self, engine, *, task_reader=None, events=None, title_reader=None):
         self.engine = engine
         self.task_reader = task_reader
         self.events = events
+        self.title_reader = title_reader
+
+    def titles(self, search=""):
+        self._require_engine()
+        if self.title_reader is None:
+            raise ApiError(503, "柠檬云抬头选项未配置，请联系管理员")
+        try:
+            titles = self.title_reader()
+        except SQLAlchemyError:
+            raise ApiError(503, "抬头选项读取失败，请稍后重试") from None
+        term = search.strip().casefold()
+        return CustomsTitles(
+            items=[row for row in titles if term in row["name"].casefold() or term in row["id"]]
+        )
+
+    def resolve_title(self, title_id):
+        if not title_id.strip():
+            raise ApiError(422, "请选择这批海关回执所属抬头")
+        title = next((row for row in self.titles().items if row.id == title_id), None)
+        if title is None:
+            raise ApiError(422, "所选抬头不在柠檬云授权账套中，请刷新后重新选择")
+        return title.model_dump()
 
     def _require_engine(self):
         if self.engine is None:
@@ -113,17 +136,18 @@ class CustomsReceiptService:
     def import_file(self, body, owner):
         _require_operator(owner)
         self._require_engine()
+        title = self.resolve_title(body.titleId) if body.titleId else None
         parsed = parse(body.filename, body.content)
         now = _now()
         try:
             with write_lock.transaction(self.engine) as connection:
-                return self.save_parsed(connection, parsed, body.filename, owner, now)
+                return self.save_parsed(connection, parsed, body.filename, owner, now, title)
         except SQLAlchemyError:
             raise ApiError(503, "海关回执保存失败，请检查业务数据库及迁移状态") from None
 
-    def save_parsed(self, connection, parsed, filename, owner, now):
+    def save_parsed(self, connection, parsed, filename, owner, now, title=None):
         """复用同步入库规则；异步作业将回执与完成结果放在同一事务中提交。"""
-        outcomes = self._save(connection, parsed["declarations"], filename, owner, now)
+        outcomes = self._save(connection, parsed["declarations"], filename, owner, now, title)
         if self.events is not None:
             # 局部导入避免 public 门面加载其他 review 服务时形成初始化环。
             from ..public import CustomsReceiptsSaved
@@ -137,6 +161,8 @@ class CustomsReceiptService:
             )
         counts = {key: sum(1 for o in outcomes if o.result == key) for key in RESULT_LABELS}
         return CustomsImportResult(
+            titleId=title["id"] if title else "",
+            titleName=title["name"] if title else "",
             fileName=filename,
             rows=parsed["rows"],
             columns=parsed["columns"],
@@ -145,7 +171,7 @@ class CustomsReceiptService:
             **counts,
         )
 
-    def _save(self, connection, declarations, filename, owner, now):
+    def _save(self, connection, declarations, filename, owner, now, title=None):
         numbers = [d["declaration_no"] for d in declarations]
         heads = dao.heads_by_numbers(connection, numbers, lock=True)
         ns_by_number = declarations_by_number(connection, numbers)
@@ -153,12 +179,17 @@ class CustomsReceiptService:
         for declaration in declarations:
             number = declaration["declaration_no"]
             head = heads.get(number)
+            if head and title and head["title_id"] and head["title_id"] != title["id"]:
+                raise ApiError(409, f"报关单 {number} 已属于抬头「{head['title_name']}」，本文件未导入")
             match = _match_values(ns_by_number, number, declaration["lines"], now)
-            if head and head["content_sha256"] == declaration["content_sha256"]:
+            title_changed = bool(title and head and head["title_id"] != title["id"])
+            if head and head["content_sha256"] == declaration["content_sha256"] and not title_changed:
                 result, revision = "unchanged", head["revision"]
                 dao.update_head(connection, head["id"], match, now)
             else:
                 values = {
+                    "title_id": title["id"] if title else head["title_id"] if head else None,
+                    "title_name": title["name"] if title else head["title_name"] if head else None,
                     "content_sha256": declaration["content_sha256"],
                     "export_date": declaration["export_date"],
                     "consignee": declaration["consignee"],
@@ -197,6 +228,7 @@ class CustomsReceiptService:
     def browse(self, query):
         self._require_engine()
         filters = {
+            "title_id": query.titleId,
             "exact_number": query.exactDeclarationNo,
             "numbers": search_terms(query.declarationNo),
             "name": query.name.strip(),

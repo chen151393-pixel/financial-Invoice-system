@@ -2,7 +2,7 @@
 
 import pytest
 from alembic import command
-from backend.manage import SCHEMA_INI, _config, upgrade_schema
+from backend.manage import SCHEMA_INI, _config, schema_head, upgrade_schema
 from backend.tests.test_schema_baseline import purchase_line
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from sqlalchemy import inspect, text
@@ -21,8 +21,7 @@ def test_restored_migration_is_idempotent_and_preserves_jobs(schema_engine, stat
     with schema_engine.begin() as connection:
         assert "review_customs_import_jobs" in inspect(connection).get_table_names()
         assert (
-            connection.execute(text("SELECT version_num FROM schema_version")).scalar_one()
-            == RESTORED_REVISION
+            connection.execute(text("SELECT version_num FROM schema_version")).scalar_one() == schema_head()
         )
         assert (
             connection.execute(

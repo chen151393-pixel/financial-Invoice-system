@@ -1,5 +1,7 @@
 # 财务核对页面
 
+海关回执抬头（2026-12-08）：导入弹窗在文件区上方增加必选搜索下拉，选项取 `GET /api/review/customs-receipts/titles?search=` 的柠檬云授权账套；同次选中的所有文件提交相同 `titleId`，后台作业提示显示实际抬头。`useCustomsTitles` 负责搜索防抖、取消过期请求、加载、空结果、错误重试；不使用硬编码公司。列表在回执信息后显示抬头，旧数据明确显示“未设置抬头”；查询栏按 `titleId` 请求后端筛选及计数，清空恢复全部，URL 保留已提交的抬头编号。选择变化待提交时显示提示，状态切换与翻页保留条件。使用共享 `SearchSelect`，不影响其他模块界面。
+
 `/review`（旧地址 `/finance-reconciliation` 自动跳转）。架构 v2 第 4b 步由 `reconciliation` 移出，改用 review 模块新接口。后端规则见[后端 review 模块](../../../../backend/modules/review/README.md)。
 
 2026-11-19：采购单价改为关联采购明细的未税金额合计 ÷ 采购下单数量合计，再按对应销售单汇率折 USD；不再取报关行上的采购价。

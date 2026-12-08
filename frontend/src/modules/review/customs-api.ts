@@ -25,11 +25,19 @@ export const queryCustomsReceipts = (query: CustomsReceiptQuery, signal?: AbortS
     signal,
   );
 
-// 只上传原文件；列识别、校验、换版与比对全部在后端完成。
-export async function importCustomsReceipt(file: File) {
+// 上传原文件与批次抬头编号；名称核实、列识别、校验、换版与比对全部在后端完成。
+export async function importCustomsReceipt(file: File, titleId: string) {
   const body = await readImportFile(file);
-  return http<CustomsImportJob>("/review/customs-receipts/import", "POST", body);
+  return http<CustomsImportJob>("/review/customs-receipts/import", "POST", { ...body, titleId });
 }
+
+export const queryCustomsTitles = (search: string, signal?: AbortSignal) =>
+  http<{ items: { id: string; name: string }[] }>(
+    `/review/customs-receipts/titles?search=${encodeURIComponent(search)}`,
+    "GET",
+    undefined,
+    signal,
+  );
 
 export const queryCustomsImports = (signal?: AbortSignal) =>
   http<{ items: CustomsImportJob[] }>("/review/customs-receipts/imports", "GET", undefined, signal);

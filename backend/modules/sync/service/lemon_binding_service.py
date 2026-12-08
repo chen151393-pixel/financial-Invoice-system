@@ -29,6 +29,10 @@ class LemonBindingService:
 
     def _scope(self, owner):
         self.require_admin(owner)
+        return self.system_scope()
+
+    def system_scope(self):
+        """系统共享绑定标识；业务只读账套选项复用，管理入口仍校验管理员。"""
         # 系统同步由管理员共同管理；沿用旧作用域兼容已有绑定、计划和后台消费者。
         # 原始操作者仍写入 owner / started_by，授权回调也仍绑定实际发起者。
         scope_owner = f"user:{self.settings.admin_user}"

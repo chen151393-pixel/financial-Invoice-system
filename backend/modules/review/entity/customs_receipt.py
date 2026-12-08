@@ -35,6 +35,8 @@ customs_receipts = Table(
         "content_sha256", CHAR(64), nullable=False, comment="当前版本回执内容摘要，相同内容重复导入不换版"
     ),
     Column("export_date", Date, comment="出口日期（海关回执）"),
+    Column("title_id", String(32), comment="导入抬头对应的柠檬云账套编号；历史未设置为空"),
+    Column("title_name", String(255), comment="导入时经后端核实的账套抬头名称快照"),
     Column("consignee", String(500), comment="境外收货人（仅来自海关回执；回执为空时为 NULL）"),
     Column("file_name", String(255), nullable=False, comment="当前版本来源文件名"),
     Column("imported_by", String(190), nullable=False, comment="当前版本导入人（认证身份）"),
@@ -67,6 +69,7 @@ customs_receipts = Table(
     UniqueConstraint("declaration_no", name="uq_review_customs_receipt_no"),
     Index("ix_review_customs_receipt_status", "match_status"),
     Index("ix_review_customs_receipt_export", "export_date"),
+    Index("ix_review_customs_receipt_title", "title_id"),
     CheckConstraint(
         "match_status IN ('matched','split_matched','different','ns_missing','ns_duplicate')",
         name="ck_review_customs_receipt_status",

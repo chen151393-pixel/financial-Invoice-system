@@ -9,6 +9,8 @@ customs_import_jobs = Table(
     schema_metadata,
     Column("id", ID, primary_key=True, autoincrement=True, comment="导入作业主键"),
     Column("file_name", String(255), nullable=False, comment="上传文件名"),
+    Column("title_id", String(32), comment="本批次选定的柠檬云账套编号；旧作业可为空"),
+    Column("title_name", String(255), comment="提交时经后端核实的抬头名称快照"),
     Column("upload_key", CHAR(32), nullable=False, comment="暂存文件随机标识，不使用上传文件名拼路径"),
     Column("actor", String(190), nullable=False, comment="提交导入的认证身份"),
     Column(
