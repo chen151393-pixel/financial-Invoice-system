@@ -74,7 +74,6 @@ export function DeclarationRow({
           {group.company || "未提供"}
           {group.pl && <small>PL 单号：{group.pl}</small>}
           {group.salesOrders && <small>销售单号：{group.salesOrders}</small>}
-          {group.account && <small>NS {group.account}</small>}
         </td>
         <td>
           {group.customsCount} 条报关行<small>{group.purchaseCount} 条子采购行</small>

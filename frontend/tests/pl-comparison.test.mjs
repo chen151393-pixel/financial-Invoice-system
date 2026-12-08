@@ -524,13 +524,16 @@ test("查询加载、空结果、失败可恢复，列表不再渲染顶部说�
   assert.doesNotMatch(render(state), /旧接口缺少行关联/);
 });
 
-test("本地自动列表标明来源账套并保持单头收起，不显示演示数据说明", () => {
+test("本地自动列表隐藏 NS 账户编号并保持单头收起，保留业务关联信息", () => {
   const state = createPlComparisonState();
   state.result.source = "database";
   state.result.groups[0].account = "production-test";
   const html = render(state);
   // 数据来源改在页头只读信息中展示
-  assert.match(html, /NS production-test/);
+  assert.doesNotMatch(html, /NS production-test/);
+  assert.match(html, /合成申报公司/);
+  assert.match(html, /PL-TEST/);
+  assert.match(html, /SO-TEST/);
   assert.match(html, /aria-expanded="false"/);
   assert.doesNotMatch(html, /重置示例|演示数据|NS读取/);
 });
