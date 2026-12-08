@@ -1,3 +1,4 @@
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { Link } from "react-router";
 import { writebackRequestPath } from "../../../app/paths";
 import {
@@ -21,7 +22,7 @@ import type { WritebackGroup } from "../types";
 import "../writeback.css";
 
 export function WritebackListPage() {
-  const { query, data, error, loading, change, reload, selected } = useWritebackList();
+  const { query, data, error, loading, change, reload, selected, liveError } = useWritebackList();
   function select(group: WritebackGroup | "") {
     change({ group, state: "", page: 1 });
   }
@@ -47,6 +48,7 @@ export function WritebackListPage() {
   );
   return (
     <div className="wb-prepare">
+      <LiveRefreshNotice error={liveError} />
       {data?.counts ? (
         <WritebackStats counts={data.counts} selected={selected} onSelect={select} />
       ) : loading ? (

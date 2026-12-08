@@ -23,11 +23,21 @@ def recall_orders(invoice, task_contexts):
       并过 SUPPLIER_RECALL_MIN_SCORE 门槛。
     """
     by_remark, by_supplier = set(), set()
+    references, suppliers = {}, {}
     for line in task_contexts.values():
-        if order_reference(invoice["remark"], line):
+        # 同一子单常有很多商品行，只在本次召回中复用相同单号/供应商证据。
+        # 销售单号也在键中，不能因首行没命中而漏掉其他行关联的销售订单。
+        key = tuple(line.get(name) for name in ("order_no", "parent_order_no", "sales_order_no"))
+        if key not in references:
+            references[key] = order_reference(invoice["remark"], line)
+        if references[key]:
             by_remark.add(line["purchase_order_id"])
-        elif supplier_result(invoice["seller_name"], line["supplier_name"]) in ("match", "partial"):
-            by_supplier.add(line["purchase_order_id"])
+        else:
+            supplier = line["supplier_name"]
+            if supplier not in suppliers:
+                suppliers[supplier] = supplier_result(invoice["seller_name"], supplier)
+            if suppliers[supplier] in ("match", "partial"):
+                by_supplier.add(line["purchase_order_id"])
     if by_remark:
         return sorted(by_remark), "remark"
     if remark_purchase_numbers(invoice["remark"]):

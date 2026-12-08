@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { paths } from "../../../app/paths";
 import {
@@ -56,29 +58,17 @@ export function TaskBoardPage({
   const [selecting, setSelecting] = useState(false);
   const [batch, setBatch] = useState<NotifyBatch | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await queryTaskBoard(query, controller.signal);
-        if (!active) return;
-        setState({ kind: "ready", data });
-        setLast(data);
-      } catch (error) {
-        if (active)
-          setState({
-            kind: "error",
-            message: error instanceof Error ? error.message : "开票任务加载失败",
-          });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [query, refresh]);
+  const live = useLiveQuery({
+    queryKey: JSON.stringify([query, refresh]),
+    paused: uploading || selecting || batch !== null,
+    read: (signal) => queryTaskBoard(query, signal),
+    receive: (data) => {
+      setState({ kind: "ready", data });
+      setLast(data);
+    },
+    fail: (error) =>
+      setState({ kind: "error", message: error instanceof Error ? error.message : "开票任务加载失败" }),
+  });
 
   function change(patch: Partial<TaskBoardQuery>) {
     setState({ kind: "loading" });
@@ -169,6 +159,7 @@ export function TaskBoardPage({
 
   return (
     <div className="tb">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       {board ? (
         <BoardNodeCards
           nodes={board.nodes}

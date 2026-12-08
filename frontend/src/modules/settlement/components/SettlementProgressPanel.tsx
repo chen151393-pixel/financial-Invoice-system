@@ -1,3 +1,4 @@
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useState } from "react";
 import {
   Alert,
@@ -42,6 +43,7 @@ export function SettlementProgressPanel({
     );
   return (
     <>
+      <LiveRefreshNotice error={state.liveError} />
       {state.result.currencies.length ? (
         state.result.currencies.map((data) => (
           <SettlementProgressChart key={data.currency} data={data} consignee={consignee} />

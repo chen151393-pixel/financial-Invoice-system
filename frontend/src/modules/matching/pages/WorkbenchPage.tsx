@@ -1,4 +1,5 @@
 import { Button } from "../../../shared/components/Button";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { WorkbenchKpis } from "../components/WorkbenchKpis";
 import { WorkbenchMetrics } from "../components/WorkbenchMetrics";
 import { WorkbenchNodes } from "../components/WorkbenchNodes";
@@ -18,6 +19,7 @@ import "../components/workbench-reports.css";
 export function WorkbenchPage({ state }: { state: ReturnType<typeof useWorkbench> }) {
   return (
     <div className="wb">
+      <LiveRefreshNotice error={state.liveError} />
       {state.loading && !state.data && (
         <div className="wb-panel wb-loading" role="status">
           正在读取工作台数据…<p>正在汇总财务核对、发票比对和开票跟进。</p>

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Alert,
@@ -80,32 +82,13 @@ export function MatchingQueuePage() {
   const [batchError, setBatchError] = useState("");
   const listed = view === "none" || view === "done";
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await getMatchingQueue(query, controller.signal);
-        if (active) setState({ kind: "ready", data });
-      } catch (error) {
-        if (active)
-          setState({ kind: "error", message: error instanceof Error ? error.message : "审核队列读取失败" });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [query, refresh]);
-
-  // 未生成建议、已审核通过的张数与列表来自发票匹配状态（已排除红字、作废等不参与比对的发票）
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await queryInvoiceMatchList<MatchPageList>(
+  const live = useLiveQuery({
+    queryKey: JSON.stringify([query, refresh, view, listed, listPage]),
+    paused: busy || selected.length > 0 || batchRows !== null,
+    read: (signal) =>
+      Promise.all([
+        getMatchingQueue(query, signal),
+        queryInvoiceMatchList<MatchPageList>(
           {
             invoice_no: single(query.invoiceNo),
             seller_name: single(query.supplierName),
@@ -117,29 +100,19 @@ export function MatchingQueuePage() {
             page: listed ? listPage : 1,
             pageSize: listed ? LIST_PAGE_SIZE : 1,
           },
-          controller.signal,
-        );
-        if (active) setList({ kind: "ready", data });
-      } catch (error) {
-        if (active)
-          setList({ kind: "error", message: error instanceof Error ? error.message : "发票列表读取失败" });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [
-    query.invoiceNo,
-    query.supplierName,
-    query.invoiceFrom,
-    query.invoiceTo,
-    view,
-    listed,
-    listPage,
-    refresh,
-  ]);
+          signal,
+        ),
+      ]),
+    receive: ([data, rows]) => {
+      setState({ kind: "ready", data });
+      setList({ kind: "ready", data: rows });
+    },
+    fail: (error) => {
+      const message = error instanceof Error ? error.message : "审核队列读取失败";
+      setState({ kind: "error", message });
+      setList({ kind: "error", message });
+    },
+  });
 
   function change(patch: Partial<QueueQuery>) {
     if (busy) return;
@@ -185,6 +158,7 @@ export function MatchingQueuePage() {
   const tierLabel = TIERS.find(([tier]) => tier === query.tier)?.[1];
   return (
     <div className="matching-page">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       {batchRows && (
         <BatchApproveDialog
           rows={batchRows}

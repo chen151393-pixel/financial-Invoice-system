@@ -1,5 +1,7 @@
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import type { CurrencyEvidence } from "../types";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Card, CardFooter, CardHeader, Pagination, Segmented } from "../../../shared/components/ui";
 import { approveDeclaration, approveDeclarations, queryDeclarations } from "../api";
@@ -61,32 +63,19 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   const [submitting, setSubmitting] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const submitLock = useRef(false);
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      setState({ kind: "loading" });
-      try {
-        const result = await queryDeclarations(query, controller.signal);
-        if (active) {
-          setState({ kind: "ready", result });
-          setLoads((value) => value + 1);
-          setCounts(result.counts);
-        }
-      } catch (error) {
-        if (active)
-          setState({
-            kind: "error",
-            message: error instanceof Error ? error.message : "加载失败，请稍后重试",
-          });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [query, refresh]);
+  const live = useLiveQuery({
+    start: () => setState({ kind: "loading" }),
+    queryKey: JSON.stringify([query, refresh]),
+    paused: submitting || review !== null || batch !== null,
+    read: (signal) => queryDeclarations(query, signal),
+    receive: (result, background) => {
+      setState({ kind: "ready", result });
+      if (!background) setLoads((value) => value + 1);
+      setCounts(result.counts);
+    },
+    fail: (error) =>
+      setState({ kind: "error", message: error instanceof Error ? error.message : "加载失败，请稍后重试" }),
+  });
 
   async function approve(note: string, evidence: CurrencyEvidence[]) {
     if (!review || submitLock.current) return;
@@ -125,6 +114,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   const busy = state.kind === "loading" || submitting;
   return (
     <div className="fr-page">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       {counts && (
         <ReviewStats
           counts={counts}

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Button,
@@ -75,28 +77,26 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
   const [selection, setSelection] = useState<number[]>([]);
   const [approval, setApproval] = useState<CustomsReceipt[] | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      setState({ kind: "loading" });
-      setSelection([]);
-      try {
-        const result = await queryCustomsReceipts(query, controller.signal);
-        setState({ kind: "ready", result });
-        setCounts(result.counts);
+  const live = useLiveQuery({
+    start: () => setState({ kind: "loading" }),
+    queryKey: JSON.stringify([query, refresh]),
+    paused: importing || approval !== null || selection.length > 0,
+    read: (signal) => queryCustomsReceipts(query, signal),
+    receive: (result, background) => {
+      setState({ kind: "ready", result });
+      setCounts(result.counts);
+      if (!background) {
+        setSelection([]);
         setExpanded(
           result.items
             .filter((item) => query.exactDeclarationNo || item.status === "different")
             .map((item) => item.id),
         );
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return;
-        setState({ kind: "error", message: error instanceof Error ? error.message : "加载失败，请稍后重试" });
       }
-    }
-    void load();
-    return () => controller.abort();
-  }, [query, refresh]);
+    },
+    fail: (error) =>
+      setState({ kind: "error", message: error instanceof Error ? error.message : "加载失败，请稍后重试" }),
+  });
 
   const busy = state.kind === "loading" || !!approval;
   const items = state.kind === "ready" ? state.result.items : [];
@@ -107,6 +107,7 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
   const imports = useCustomsImports(reload);
   return (
     <div className="fr-page cm-page">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       {!importing && <CustomsImportJobs jobs={imports.jobs} error={imports.error} />}
       {counts && <CustomsStats counts={counts} value={query.status} onSelect={setStatus} />}
       <Card className="fr-panel">

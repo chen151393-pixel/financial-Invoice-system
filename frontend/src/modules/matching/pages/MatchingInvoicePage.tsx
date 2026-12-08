@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { Link } from "react-router";
 import { paths } from "../../../app/paths";
 import { Alert, Button, Card, EmptyState, ErrorState, Skeleton } from "../../../shared/components/ui";
@@ -36,24 +38,14 @@ export function MatchingInvoicePage({ invoiceId }: { invoiceId: string }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await getInvoiceMatching(invoiceId, controller.signal);
-        if (active) setState({ kind: "ready", data });
-      } catch (error) {
-        if (active)
-          setState({ kind: "error", message: error instanceof Error ? error.message : "比对读取失败" });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [invoiceId, refresh]);
+  const live = useLiveQuery({
+    queryKey: JSON.stringify([invoiceId, refresh]),
+    paused: busy,
+    read: (signal) => getInvoiceMatching(invoiceId, signal),
+    receive: (data) => setState({ kind: "ready", data }),
+    fail: (error) =>
+      setState({ kind: "error", message: error instanceof Error ? error.message : "比对读取失败" }),
+  });
 
   // 写操作的结果以后端返回的比对视图为准；失败显示真实原因，不自动重试。
   async function act(action: () => Promise<InvoiceMatching>, done: string) {
@@ -120,6 +112,7 @@ export function MatchingInvoicePage({ invoiceId }: { invoiceId: string }) {
   );
   return (
     <div className="matching-page">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       <InvoicePaper
         value={state.data}
         selectedId={selected?.id ?? null}

@@ -41,6 +41,7 @@ export function AllocationCard({
   const noteRequired = allocation.noteReasons.length > 0 || mode === "reverify";
   return (
     <Card
+      data-live-refresh-lock={mode !== null}
       className="matching-comparison"
       data-status={allocation.status}
       aria-label={`比对记录 ${allocation.id}`}

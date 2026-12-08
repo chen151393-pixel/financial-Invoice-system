@@ -170,6 +170,15 @@ def choose(targets, contributions):
     )
     if not orders or len(orders) > MAX_ORDERS:
         return None
+    # 各整单贡献的数量、金额为正数；剩余单全部加上仍不足时，不必枚举其子集。
+    # 这里只排除数学上不可能的分支，不截断候选、不放宽精度或唯一性要求。
+    remaining = [{} for _ in range(len(orders) + 1)]
+    for index in range(len(orders) - 1, -1, -1):
+        own = dict(remaining[index + 1])
+        for key, (quantity, amount) in contributions[orders[index]].items():
+            have_quantity, have_amount = own.get(key, (0, 0))
+            own[key] = (have_quantity + quantity, have_amount + amount)
+        remaining[index] = own
     found, nodes = [], 0
 
     def search(index, chosen, sums):
@@ -181,6 +190,12 @@ def choose(targets, contributions):
             found.append(list(chosen))
             return
         if index == len(orders):
+            return
+        if any(
+            sums.get(key, (0, 0))[part] + remaining[index].get(key, (0, 0))[part] < target[part]
+            for key, target in targets.items()
+            for part in (0, 1)
+        ):
             return
         order_id = orders[index]
         merged = dict(sums)

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
 import { exportWorkbench, queryWorkbench } from "../api/workbench-api";
 import type { Workbench, WorkbenchQuery } from "../types/workbench";
 
@@ -29,29 +30,18 @@ export function useWorkbench() {
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState("");
   const exportLock = useRef(false);
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    queryWorkbench(query, controller.signal)
-      .then((data) => {
-        if (active) {
-          setState({ data, request: query, version, error: "" });
-        }
-      })
-      .catch((error: unknown) => {
-        if (active)
-          setState((previous) => ({
-            data: previous.data,
-            request: query,
-            version,
-            error: error instanceof Error ? error.message : "工作台读取失败",
-          }));
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [query, version]);
+  const live = useLiveQuery({
+    queryKey: JSON.stringify([query, version]),
+    read: (signal) => queryWorkbench(query, signal),
+    receive: (data) => setState({ data, request: query, version, error: "" }),
+    fail: (error) =>
+      setState((previous) => ({
+        data: previous.data,
+        request: query,
+        version,
+        error: error instanceof Error ? error.message : "工作台读取失败",
+      })),
+  });
   const change = (patch: Partial<WorkbenchQuery>) => {
     setExportNotice("");
     setQuery((current) => ({ ...current, page: 1, ...patch }));
@@ -80,6 +70,7 @@ export function useWorkbench() {
   const loading = state.request !== query || state.version !== version;
   return {
     data: state.data,
+    liveError: live.error,
     error: loading ? "" : state.error,
     loading,
     query,

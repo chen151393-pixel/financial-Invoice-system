@@ -10,6 +10,8 @@
 """
 
 import json
+import logging
+import time
 import uuid
 from datetime import datetime, timezone
 
@@ -37,6 +39,7 @@ _SAME = (
     "amount",
     "confidence",
 )
+logger = logging.getLogger("ns_api")
 
 
 def _now():
@@ -59,6 +62,7 @@ def _unchanged(previous, expected):
 
 def generate(connection, invoice_ids, actor, *, refresh=False):
     """在调用方事务中生成建议，返回新增条数。"""
+    started = time.perf_counter()
     invoices = read_invoices(connection, invoice_ids)
     if not invoices:
         return 0
@@ -100,6 +104,8 @@ def generate(connection, invoice_ids, actor, *, refresh=False):
             and not any(row["status"] == "confirmed" for row in active.get(item["id"], []))
             and (refresh or not active.get(item["id"]))
         ]
+        if not items:
+            continue
         # 仅在本次持锁事务内复用召回上下文；不缓存跨请求结果，审核仍重新核对当前版本。
         if task_contexts is None:
             task_contexts = purchase_lines(connection, [row["purchase_line_id"] for row in task_lines])
@@ -177,6 +183,13 @@ def generate(connection, invoice_ids, actor, *, refresh=False):
                     now,
                 )
                 created += 1
+    # 这里只表示事务内方案已计算，不能当作提交成功；不记录票号、名称、金额或正文。
+    logger.info(
+        "matching_planned invoice_count=%d created_rows=%d duration_ms=%.1f",
+        len(invoices),
+        created,
+        (time.perf_counter() - started) * 1000,
+    )
     return created
 
 

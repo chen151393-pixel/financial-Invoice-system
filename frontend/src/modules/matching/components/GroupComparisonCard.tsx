@@ -49,7 +49,11 @@ export function GroupComparisonCard({
   const units = [...new Set(part.lines.map((line) => line.unit).filter(Boolean))].join("、");
   const noteRequired = mode === "confirm" && group.noteReasons.length > 0;
   return (
-    <Card className="matching-comparison" aria-label={`整单比对 ${orders}`}>
+    <Card
+      data-live-refresh-lock={mode !== null}
+      className="matching-comparison"
+      aria-label={`整单比对 ${orders}`}
+    >
       <CardHeader
         title={`${group.orders[0]?.supplier || "子采购单"} · ${orders}`}
         description={

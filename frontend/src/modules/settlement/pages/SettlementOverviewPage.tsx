@@ -1,3 +1,4 @@
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { SettlementProgressPanel } from "../components/SettlementProgressPanel";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -94,7 +95,7 @@ export function SettlementOverviewPage() {
     }),
     [params],
   );
-  const { state, reload, revision } = useSettlementOverview(query);
+  const { state, reload, revision, liveError } = useSettlementOverview(query);
   function update(next: OverviewQuery) {
     const values = new URLSearchParams();
     if (next.consignee) values.set("consignee", next.consignee);
@@ -106,6 +107,7 @@ export function SettlementOverviewPage() {
   }
   return (
     <div className="settlement-page settlement-overview-page">
+      <LiveRefreshNotice error={liveError} />
       {state.kind === "ready" &&
         state.result.totals.map((total) => <OverviewMetrics key={total.currency} total={total} />)}
       <OverviewFilters

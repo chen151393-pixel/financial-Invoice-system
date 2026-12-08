@@ -100,7 +100,7 @@ export function ManualAllocation({
   const current = ["results", "loading", "error"].includes(state.kind) ? null : chosen;
   return (
     <>
-      <Card aria-label="关联整张子采购单">
+      <Card data-live-refresh-lock={chosen !== null} aria-label="关联整张子采购单">
         <CardHeader
           title={`第 ${item.lineNo || "—"} 行 · 关联整张子采购单`}
           description={

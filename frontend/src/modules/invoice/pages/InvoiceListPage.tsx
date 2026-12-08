@@ -1,3 +1,5 @@
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { matchingInvoicePath } from "../../../app/paths";
@@ -133,57 +135,55 @@ export function InvoiceListPage() {
     return () => window.removeEventListener("pageshow", restore);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function loadTotals() {
-      try {
-        const response = await getInvoiceTotals(query, controller.signal);
-        if (active) setTotals(response);
-      } catch (reason) {
-        if (active) setTotalsError(reason instanceof Error ? reason.message : "金额统计读取失败");
-      } finally {
-        if (active) setTotalsLoading(false);
-      }
-    }
-    // 分布图与列表同一筛选条件（不含分页）
-    async function loadStats(filters: URLSearchParams) {
-      try {
-        const response = await getInvoiceStats(filters, controller.signal);
-        if (active) setStats(response);
-      } catch (reason) {
-        if (active) setStatsError(reason instanceof Error ? reason.message : "发票分布读取失败");
-      }
-    }
-    async function load() {
-      try {
-        void loadTotals();
-        const filters = new URLSearchParams();
-        for (const key of Object.keys(emptyFilters) as (keyof typeof emptyFilters)[])
-          if (query[key]) filters.set(key, query[key]);
-        void loadStats(filters);
-        // 列表、匹配状态张数与本页比对状态由比对模块一次返回（按匹配状态筛选需在比对模块组织）
-        const response = await queryInvoiceMatchList<InvoiceListResult>(query, controller.signal);
-        if (!active) return;
-        setData(response.list);
-        setMatching(Object.fromEntries(response.summaries.map((row) => [row.invoiceId, row])));
-        setMatchCounts(response.counts);
-        setNotice(response.notice);
-      } catch (reason) {
-        if (active) {
-          const message = reason instanceof Error ? reason.message : "读取发票失败";
-          setError(message);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [query]);
+  const paused = selected !== null || detailRefresh.blocked || detailRefresh.selected.length > 0;
+  const live = useLiveQuery({
+    queryKey: JSON.stringify(query),
+    paused,
+    read: (signal) => queryInvoiceMatchList<InvoiceListResult>(query, signal),
+    receive: (response) => {
+      setData(response.list);
+      setMatching(Object.fromEntries(response.summaries.map((row) => [row.invoiceId, row])));
+      setMatchCounts(response.counts);
+      setNotice(response.notice);
+      setLoading(false);
+      setError("");
+    },
+    fail: (reason) => {
+      setError(reason instanceof Error ? reason.message : "读取发票失败");
+      setLoading(false);
+    },
+  });
+  const totalLive = useLiveQuery({
+    queryKey: JSON.stringify(query),
+    paused,
+    interval: 15000,
+    read: (signal) => getInvoiceTotals(query, signal),
+    receive: (response) => {
+      setTotals(response);
+      setTotalsError("");
+      setTotalsLoading(false);
+    },
+    fail: (reason) => {
+      setTotalsError(reason instanceof Error ? reason.message : "金额统计读取失败");
+      setTotalsLoading(false);
+    },
+  });
+  const statsLive = useLiveQuery({
+    queryKey: JSON.stringify(query),
+    paused,
+    interval: 15000,
+    read: (signal) => {
+      const filters = new URLSearchParams();
+      for (const key of Object.keys(emptyFilters) as (keyof typeof emptyFilters)[])
+        if (query[key]) filters.set(key, query[key]);
+      return getInvoiceStats(filters, signal);
+    },
+    receive: (response) => {
+      setStats(response);
+      setStatsError("");
+    },
+    fail: (reason) => setStatsError(reason instanceof Error ? reason.message : "发票分布读取失败"),
+  });
 
   useEffect(() => {
     let active = true;
@@ -202,6 +202,7 @@ export function InvoiceListPage() {
   const openMatching = (id: string) => navigate(matchingInvoicePath(id));
   return (
     <div className="invoice-list">
+      <LiveRefreshNotice paused={live.paused} error={live.error || totalLive.error || statsLive.error} />
       <InvoiceSummary data={totals} loading={totalsLoading} error={totalsError} />
       <InvoiceCharts
         data={stats}

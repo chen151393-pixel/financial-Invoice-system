@@ -153,7 +153,9 @@ def test_source_refresh_racing_confirmation_never_leaves_stale_valid_receipt(ns,
     target = invoice_id(engine, "26000000000000007004")
     assert proposals(world, target)
     results = race(
-        lambda: save(ns, engine, bundle([purchase(amounts=("120.50", "20.00"))], [customs("870")])),
+        # 本用例断言整票没有有效确认，因此两条来源都必须发生变化。
+        # 只改第一条时，第二条依据未变，依规则仍可有效，不属于过期收票。
+        lambda: save(ns, engine, bundle([purchase(amounts=("120.50", "30.00"))], [customs("870")])),
         lambda: confirm_groups(world, target, USER),
     )
     assert results in (["ok", "ok"], [409, "ok"])
@@ -161,6 +163,27 @@ def test_source_refresh_racing_confirmation_never_leaves_stale_valid_receipt(ns,
     assert first["requires_review"] and first["received_amount"] == 0
     assert not rows(
         engine, "SELECT id FROM matching_allocations WHERE status='confirmed' AND verification_status='valid'"
+    )
+
+
+def test_source_change_preserves_only_unchanged_basis_receipt(ns, engine, world, reviewed):
+    import_invoices(world, [invoice("26000000000000007014", [INK, FLUID], remark="SUB-200")])
+    target = invoice_id(engine, "26000000000000007014")
+    confirm_groups(world, target, USER)
+    save(ns, engine, bundle([purchase(amounts=("120.50", "20.00"))], [customs("870")]))
+    saved = rows(engine, "SELECT * FROM matching_allocations ORDER BY purchase_line_id")
+    assert [row["verification_status"] for row in saved] == ["needs_review", "valid"]
+    first, second = rows(engine, "SELECT * FROM task_lines ORDER BY purchase_line_id")
+    assert first["requires_review"] and first["received_amount"] == 0
+    assert first["pending_amount"] == Decimal("100.50")
+    assert not second["requires_review"] and second["received_amount"] == Decimal("20.00")
+    assert not rows(
+        engine,
+        """
+        SELECT a.id FROM matching_allocations a
+        JOIN review_purchase_bases b ON b.id=a.purchase_basis_id
+        WHERE a.status='confirmed' AND a.verification_status='valid' AND b.status<>'active'
+    """,
     )
 
 

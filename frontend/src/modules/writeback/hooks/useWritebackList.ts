@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { listTasks } from "../api";
 import type { TaskList, TaskQuery, WritebackGroup } from "../types";
@@ -33,28 +34,17 @@ export function useWritebackList() {
   const requestKey = JSON.stringify([query, refresh]);
   const loading = result.key !== requestKey;
   const { data, error } = result;
-  useEffect(() => {
-    let active = true;
-    void listTasks(query).then(
-      (result) => {
-        if (active) {
-          setResult({ key: requestKey, data: result, error: "" });
-        }
-      },
-      (reason: unknown) => {
-        if (active) {
-          setResult((previous) => ({
-            ...previous,
-            key: requestKey,
-            error: reason instanceof Error ? reason.message : "任务加载失败",
-          }));
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [query, requestKey]);
+  const live = useLiveQuery({
+    queryKey: requestKey,
+    read: (signal) => listTasks(query, signal),
+    receive: (data) => setResult({ key: requestKey, data, error: "" }),
+    fail: (reason) =>
+      setResult((previous) => ({
+        ...previous,
+        key: requestKey,
+        error: reason instanceof Error ? reason.message : "任务加载失败",
+      })),
+  });
   function change(patch: Partial<TaskQuery>) {
     const next = { ...query, ...patch };
     const values = new URLSearchParams();
@@ -75,5 +65,5 @@ export function useWritebackList() {
   }
   const selected: WritebackGroup | "all" =
     query.group || data?.states?.find((state) => state.state === query.state)?.group || "all";
-  return { query, data, error, loading, change, reload, selected };
+  return { query, data, error, loading, change, reload, selected, liveError: live.error };
 }

@@ -1,5 +1,7 @@
 # 统一组件库（shared/components/ui）
 
+`LiveRefreshNotice`：复用 `Alert` 展示自动更新状态。传 `error` 时说明读取失败且保留上次数据；传 `paused` 时说明编辑或确认期间暂停；无异常时不占空间。不计算业务状态或请求接口。查询调度由 `shared/hooks/useLiveQuery.ts` 管理。
+
 `SearchSelect`：可搜索单选下拉，候选由调用方经后端查询，以 `{value, label}` 传入，不在组件内过滤业务数据；提供加载、空结果、失败与重试、清除、禁用状态。支持方向键、Enter 选择、Escape 收起和 Tab 离开；用于海关回执批次抬头与列表抬头筛选，样式集中在 `search-select.css`。
 
 ## 单值环形展示与分页计量单位（2026-10-28）

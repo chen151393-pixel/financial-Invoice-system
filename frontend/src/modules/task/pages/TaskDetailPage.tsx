@@ -1,3 +1,5 @@
+import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { paths } from "../../../app/paths";
@@ -96,24 +98,14 @@ export function TaskDetailPage({
     setState({ kind: "ready", data });
   }, [read]);
   const delivery = useDelivery(detail?.notificationTaskId || id, deliveryChanged, section === "notification");
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const data = await read(controller.signal);
-        if (active) setState({ kind: "ready", data });
-      } catch (error) {
-        if (active)
-          setState({ kind: "error", message: error instanceof Error ? error.message : "任务加载失败" });
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [read, refresh]);
+  const live = useLiveQuery({
+    queryKey: JSON.stringify([id, grouped, completed, refresh]),
+    paused: busy !== null || uploading,
+    read: (signal) => read(signal),
+    receive: (data) => setState({ kind: "ready", data }),
+    fail: (error) =>
+      setState({ kind: "error", message: error instanceof Error ? error.message : "任务加载失败" }),
+  });
 
   useEffect(() => {
     const sync = () => setChosen(hashSection());
@@ -216,6 +208,7 @@ export function TaskDetailPage({
   const superseded = data.sourceStatus === "superseded";
   return (
     <div className="it-page itd-page">
+      <LiveRefreshNotice paused={live.paused} error={live.error} />
       {data.task.predecessorTaskIds?.length > 0 && (
         <p className="itd-predecessors">
           前序任务：

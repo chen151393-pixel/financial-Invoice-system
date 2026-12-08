@@ -17,8 +17,8 @@ export const saveSupplierGroup = (value: GroupSave) => http<GroupBinding>(`${roo
 export const matchWecomGroups = (query: SupplierGroupMatchQuery, signal?: AbortSignal) =>
   http<WecomGroupPage>(`${root}/wecom/match`, "POST", query, signal);
 
-export const querySupplierProfiles = (query: SupplierProfileQuery) =>
-  http<SupplierProfileList>("/task/supplier-groups/profiles/query", "POST", query);
+export const querySupplierProfiles = (query: SupplierProfileQuery, signal?: AbortSignal) =>
+  http<SupplierProfileList>("/task/supplier-groups/profiles/query", "POST", query, signal);
 
 // 带当前版本保存；他人已修改时后端返回冲突，页面刷新后重试。
 export const saveSupplierNotify = (supplierId: string, enabled: boolean, revision: number) =>

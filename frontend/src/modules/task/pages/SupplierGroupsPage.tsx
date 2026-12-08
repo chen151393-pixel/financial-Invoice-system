@@ -1,3 +1,4 @@
+import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   Button,
@@ -23,10 +24,10 @@ import "./task.css";
 import "./supplier-groups.css";
 
 export function SupplierGroupsPage() {
-  const { query, state, change, reload } = useSupplierProfiles();
   const [editor, setEditor] = useState<SupplierProfile | null>(null);
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState<string | null>(null);
+  const { query, state, change, reload, liveError } = useSupplierProfiles(editor !== null || saving !== null);
   const trigger = useRef<HTMLElement | null>(null);
   const feedbackElement = useRef<HTMLParagraphElement>(null);
   const restoreFocus = useRef(false);
@@ -63,6 +64,7 @@ export function SupplierGroupsPage() {
   }
   return (
     <div className="it-page sg-page">
+      <LiveRefreshNotice error={liveError} />
       <SupplierTabs value="profiles" />
       {feedback && (
         <p ref={feedbackElement} tabIndex={-1} role="status" className="sg-feedback">

@@ -1,9 +1,12 @@
 import { http } from "../../shared/api/http";
 import type { ConfirmBody, InvoiceReadiness, ResolveBody, TaskDetail, TaskList, TaskQuery } from "./types";
 
-export const listTasks = (query: TaskQuery) =>
+export const listTasks = (query: TaskQuery, signal?: AbortSignal) =>
   http<TaskList>(
     `/writeback/tasks?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]))}`,
+    "GET",
+    undefined,
+    signal,
   );
 export const getTask = (id: string) => http<TaskDetail>(`/writeback/tasks/${encodeURIComponent(id)}`);
 export const refreshTask = (id: string, revision: number) =>

@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useLiveQuery } from "../../shared/hooks/useLiveQuery";
 import { queryCustomsImports } from "./customs-api";
 import type { CustomsImportJob } from "./customs-types";
 
@@ -8,39 +9,30 @@ export function useCustomsImports(onCompleted: () => void) {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const known = useRef(new Map<string, CustomsImportJob["status"]>());
-  const completed = useEffectEvent(onCompleted);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function load() {
-      try {
-        const { items } = await queryCustomsImports(controller.signal);
-        if (controller.signal.aborted) return;
-        const finished = items.some(
-          (job) => job.status === "completed" && known.current.get(job.id) !== "completed",
-        );
-        items.forEach((job) => known.current.set(job.id, job.status));
-        setJobs(items);
-        setError("");
-        if (finished) completed();
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        setError(error instanceof Error ? error.message : "导入进度读取失败，请刷新核实");
-      }
-      if (!controller.signal.aborted) timer = setTimeout(() => void load(), 2000);
-    }
-    void load();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [refresh]);
+  const live = useLiveQuery({
+    queryKey: String(refresh),
+    interval: jobs.some((job) => job.status === "pending" || job.status === "running") ? 2000 : 15000,
+    read: (signal) => queryCustomsImports(signal),
+    receive: ({ items }) => {
+      // 首次发现历史完成作业无需再触发第二轮列表请求。
+      const finished = items.some(
+        (job) =>
+          job.status === "completed" &&
+          known.current.has(job.id) &&
+          known.current.get(job.id) !== "completed",
+      );
+      items.forEach((job) => known.current.set(job.id, job.status));
+      setJobs(items);
+      setError("");
+      if (finished) onCompleted();
+    },
+    fail: (reason) => setError(reason instanceof Error ? reason.message : "导入进度读取失败，请刷新核实"),
+  });
 
   function queued(job: CustomsImportJob) {
     known.current.set(job.id, job.status);
     setJobs((current) => [job, ...current.filter((item) => item.id !== job.id)]);
     setRefresh((value) => value + 1);
   }
-  return { jobs, error, queued };
+  return { jobs, error: live.error || error, queued };
 }
