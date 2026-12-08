@@ -210,9 +210,17 @@
   color: var(--color-feedback);
 }
 .itd-history {
+  max-height: min(500px, 65vh);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
   margin: 0;
-  padding-left: 20px;
+  padding: 0 var(--space-small) 0 20px;
   font-size: 13px;
+}
+.itd-history:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 .itd-history li {
   padding: 0 0 20px 8px;

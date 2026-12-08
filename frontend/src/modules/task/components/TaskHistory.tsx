@@ -6,7 +6,12 @@ export function TaskHistory({ detail }: { detail: TaskDetail }) {
   return (
     <div className="itd-history-wrap">
       {detail.history.length === 0 && <EmptyState title="暂无流转记录" />}
-      <ol className="itd-history" reversed aria-label="流转记录，最新操作在前">
+      <ol
+        className="itd-history"
+        reversed
+        aria-label="流转记录，最新操作在前"
+        tabIndex={detail.history.length > 0 ? 0 : undefined}
+      >
         {detail.history.map((record) => (
           <li key={record.id} value={record.sequence}>
             <strong>{record.label}</strong>
