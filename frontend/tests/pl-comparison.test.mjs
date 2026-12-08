@@ -14,7 +14,6 @@ let server,
   CustomsRows,
   ReviewDialog,
   PurchaseDialog,
-  PlSourceComparison,
   FinanceSearchForm,
   ReviewStats,
   Pagination,
@@ -39,9 +38,6 @@ before(async () => {
   ));
   ({ ReviewDialog } = await server.ssrLoadModule("/src/modules/review/components/ReviewDialog.tsx"));
   ({ PurchaseDialog } = await server.ssrLoadModule("/src/modules/review/components/PurchaseDialog.tsx"));
-  ({ PlSourceComparison } = await server.ssrLoadModule(
-    "/src/modules/source/components/PlSourceComparison.tsx",
-  ));
   ({ viewPath } = await server.ssrLoadModule("/src/app/paths.ts"));
   ({ navigation } = await server.ssrLoadModule("/src/app/navigation.tsx"));
   ({ FinanceSearchForm } = await server.ssrLoadModule(
@@ -156,62 +152,23 @@ const customs = (value) =>
     }),
   );
 
-test("采购报关联查与财务核对有两个独立导航和路由", () => {
-  const items = navigation.flatMap((section) => section.items);
-  assert.equal(items.filter((item) => item.id === "pl").length, 1);
-  assert.equal(items.filter((item) => item.id === "finance").length, 1);
-  assert.equal(viewPath("pl"), "/pl-reconciliation");
+test("海关比对位于财务核对上方，采购报关联查已退役", () => {
+  const finance = navigation.find((section) => section.label === "财务");
+  assert.deepEqual(
+    finance.items.slice(0, 2).map(({ id, label }) => ({ id, label })),
+    [
+      { id: "customs-match", label: "海关比对" },
+      { id: "finance", label: "财务核对" },
+    ],
+  );
+  assert.equal(
+    navigation.flatMap((section) => section.items).some((item) => item.id === "pl"),
+    false,
+  );
+  assert.equal(viewPath("customs-match"), "/review/customs");
   assert.equal(viewPath("finance"), "/review");
 });
 
-test("只读联查保持NS行序、17列与精确金额，不渲染财务审核入口", () => {
-  const state = {
-    kind: "ready",
-    result: {
-      contractVersion: 3,
-      account: "synthetic",
-      readCompletedAt: "2026-09-23T01:00:00Z",
-      query: { pl: "CDTEST001" },
-      counts: { declarations: 1, customs: 1, purchase: 1 },
-      groups: [
-        {
-          id: "source-1",
-          title: "合成来源",
-          warnings: ["来源待核实"],
-          rows: [
-            {
-              id: "purchase:0",
-              side: "purchase",
-              cells: Array.from({ length: 17 }, (_, i) =>
-                i === 5 ? "SUB-TEST" : i === 14 ? "9007199254740993.01" : "",
-              ),
-              note: "NS原始顺序",
-              missingCells: [7],
-              currency: "CNY",
-            },
-            {
-              id: "customs:0",
-              side: "customs",
-              cells: Array.from({ length: 17 }, (_, i) => (i === 0 ? "DECLARATION-TEST" : "")),
-              note: "",
-              missingCells: [],
-              currency: "USD",
-            },
-          ],
-        },
-      ],
-    },
-  };
-  const html = renderToStaticMarkup(createElement(PlSourceComparison, { state, onRetry() {} }));
-  assert.equal((html.match(/scope="col"/g) || []).length, 17);
-  assert.ok(html.indexOf("SUB-TEST") < html.indexOf("DECLARATION-TEST"));
-  for (const text of ["9007199254740993.01", "CNY", "USD", "来源缺失", "NS原始顺序", "来源待核实"])
-    assert.ok(html.includes(text));
-  assert.doesNotMatch(html, /审核通过|待审核|aria-expanded/);
-  state.result.contractVersion = 1;
-  const legacy = renderToStaticMarkup(createElement(PlSourceComparison, { state, onRetry() {} }));
-  assert.equal((legacy.match(/scope="col"/g) || []).length, 15);
-});
 test("默认只展示报关单头，PL及公司同一行且审核按钮位于最高层", () => {
   const html = render();
   assert.match(html, /主报关单（NS 编号）/);

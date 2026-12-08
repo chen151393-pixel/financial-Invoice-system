@@ -1,4 +1,4 @@
-"""采购报关联查请求；输入问题由后端处理。"""
+"""NS 关联追溯查询条件；供来源同步内部使用。"""
 
 import re
 from datetime import date

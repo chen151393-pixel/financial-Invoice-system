@@ -2,9 +2,8 @@
 export const paths = {
   login: "/login",
   workbench: "/workbench",
-  pl: "/pl-reconciliation",
   review: "/review",
-  // 海关报关单比对（财务核对下的独立页面）
+  // 海关比对独立页面
   reviewCustoms: "/review/customs",
   // 结汇对账：收汇总览、报关应收汇、银行收汇明细、香港中转批次、直接收汇明细
   settlement: "/settlement",
@@ -99,7 +98,6 @@ export type View =
   | "invoices"
   | "match"
   | "sync"
-  | "pl"
   | "finance"
   | "customs-match"
   | "settlement"
@@ -114,7 +112,6 @@ const viewPaths: Record<View, string> = {
   invoices: paths.invoices,
   match: paths.matching,
   sync: paths.sync,
-  pl: paths.pl,
   finance: paths.review,
   "customs-match": paths.reviewCustoms,
   settlement: paths.settlementOverview,

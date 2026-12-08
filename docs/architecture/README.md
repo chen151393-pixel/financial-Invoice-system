@@ -96,7 +96,7 @@ source 的读取/保存能力及 review 的抬头选项等通过应用装配注�
 
 - business、reconciliation、audit 与旧迁移链已经退出代码，不再处于双实现过渡期。
 - 旧 NS 通用执行器与当前专用 writeback 区分。专用实现须保留认证、当前连接账套核对、写入开关、白名单、不可变方案、目标锁、审计及未知结果禁止盲重试的保护；不按旧删除清单移除它。
-- 前端旧地址以 paths.ts 的 legacyPaths 与路由登记为准。当前 `/pl-reconciliation`、`/sync/ns`、`/sync/lemon` 是正式入口。
+- 前端旧地址以 paths.ts 的 legacyPaths 与路由登记为准。当前 `/sync/ns`、`/sync/lemon` 是正式入口；采购报关联查页面与网站查询接口已退役，来源同步仍复用 NS 追溯能力。
 - 旧逐行匹配接口仍有既有测试与兼容契约；确认外部调用方、迁移回归验证并明确版本退出条件后才可退役。
 
 ## 7. 验证与部署边界

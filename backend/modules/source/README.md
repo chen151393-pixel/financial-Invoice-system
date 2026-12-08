@@ -33,7 +33,7 @@
 
 - 供应商账单只读查询：`POST /api/source/vendor-bills/query` 接收 `vendorId`（NS 供应商内部 ID）和 `purchaseOrderIds`（1–20 个不重复的母采购内部 ID），调用独立版本 3 RESTlet，按母单返回全部可见账单、金额、有效明细合计及中文问题提示。不再依赖 `VendorInvoice.getData`，不接受旧 `vendorCode`、`purchaseOrderNo` 参数。`vendor_bill_query_service.py` 不连接业务库、不生成分配或审核结论，始终返回 `writeback.allowed=false`。身份应分别取 `source_suppliers.ns_internal_id` 与 `source_parent_orders.ns_internal_id`，不能传本地主键或单号；policy 负责账套、分组完整性、账单身份及 Decimal 金额核验。接口、配置与抽样工具见[接入说明](../../../docs/ns-vendor-bill-query.md)。NS 只读查询已用帝奇母单通过端到端样本校验；远程脚本修订 `2026-10-28.3` 已合入，本次未核实线上修订号。
 
-- 采购报关联查：实时调用 NS 共用脚本，只读不入库（`POST /api/source/pl-comparison`）。
+- NS 逐行关联追溯：来源同步内部复用共用脚本及查询校验。采购报关联查网站页面及 `POST /api/source/pl-comparison` 已移除，不影响同步、财务核对和 NS 原 Suitelet。
 - 来源保存：同步页按页读取 NS，完整补齐基础明细、关联子采购和 PL 名称后，在一个短事务内保存；精确追溯缺失单独标记。2026-10-16 取消本地累计 300 条详情及单类关联记录限制，超过后继续分页读取；详情任务保持固定并发，整批全部读取成功后才入库。
 - 关联维护：报关单—子采购单关联、依据状态（`relation_status`）、展示内容摘要（`content_sha256`）。
 - 同步保存最后发布 `SourceChanged`（即使采购行列表为空也发布）。review 订阅方在同一事务登记账套重算请求；事务提交后由后台计算财务申报幅度和列表快照。按账套覆盖共享销售汇率、关联改挂和子采购变化；不会等待财务计算再结束 NS 保存。
@@ -46,13 +46,12 @@
 
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
-| controller | `pl_comparison_controller.py` | 采购报关联查接口 |
 | service | `storage_service.py` | 同步保存编排：账户锁、读取 NS、映射、写入 |
 | | `parent_reference_service.py` | 事务外核实 REST 缺失的母单引用，保留独立查询证据 |
 | | `link_service.py` | 保存后维护关联、依据状态、内容摘要；标记受影响但未同步的报关单 |
 | | `declaration_service.py` | 报关单完整内容读取、分页、审核用账户锁 |
 | | `ns_reader.py`、`relation_reader.py`、`relation_matcher.py` | 读取 NS 记录、关联依据、v3 整单关联（由 business 移入） |
-| | `pl_comparison_service.py`、`contract_service.py` | 采购报关联查、子采购合同只读取数与本地 Excel 生成 |
+| | `pl_comparison_service.py`、`contract_service.py` | 同步内部 NS 追溯校验、子采购合同只读取数与本地 Excel 生成 |
 | dao | `document_dao.py` | 单头 + 明细保存规则（子采购单、报关单共用） |
 | | `purchase_order_dao.py`、`customs_declaration_dao.py`、`customs_purchase_link_dao.py` | 各表查询与写入 |
 | | `supplier_dao.py`、`company_dao.py`、`parent_order_dao.py`、`raw_record_dao.py` | 主数据、母采购单头、原始数据（同步锁在 `core/named_lock.py`） |
@@ -179,7 +178,7 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 
 ## 公开接口（`public.py`）
 
-- `PlScriptService`、`SubpoContractSource`。
+- `SubpoContractSource`；`PlScriptService` 仅由本模块来源同步内部使用，不再通过门面暴露。
 - 报关单读取门面（第 4b 步加入，供 review 使用）：`DeclarationService`（索引、分页内容、账户锁 `locked`）、`snapshot`（锁内读取完整内容）、`digest`（重算内容摘要）。2026-10-22 起索引返回真实报关单号并可按供应商筛选；`suppliers(account)` 返回有效报关单关联的供应商选项。
 - 报关单准入（2026-10-22 加入）：`admission_issues(declaration_no, order_count)` 返回未出库原因列表，`admission_reason(issues)` 返回提示文案。2026-10-23 起拉取时即按此跳过（见下节）；review 保留同一判断，只用于拦截库中遗留的旧数据。
 - 归档用报关单头（2026-10-23 加入，供 task 使用）：`SourceDirectory.declarations(ids)` 返回 `{id: {record_no, declaration_no, created_at}}`，`created_at` 为 NS 创建时间（UTC）。
@@ -205,7 +204,7 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 
 ## 单位名称展示（2026-10-16）
 
-单位编号在响应展示层通过 source 门面读取既有 `unit_dictionary`（`unit_id`、`unit_name`、`enabled`）解析为名称，仅使用启用且名称非空的条目。中文／文本单位保持原值，缺表、未知编号、停用编号保留来源值；数据库连接或查询失败仍报错，不吞掉异常。适用于财务核对（含报关数量说明）、开票任务行、发票比对采购侧及采购报关联查单位列；发票原始单位与同步原始字段不替换。
+单位编号在响应展示层通过 source 门面读取既有 `unit_dictionary`（`unit_id`、`unit_name`、`enabled`）解析为名称，仅使用启用且名称非空的条目。中文／文本单位保持原值，缺表、未知编号、停用编号保留来源值；数据库连接或查询失败仍报错，不吞掉异常。适用于财务核对（含报关数量说明）、开票任务行、发票比对采购侧；发票原始单位与同步原始字段不替换。
 
 仅改变显示，不改变原始表、审核冻结单位、数量、单价、金额、内容摘要或比对结论；字典不是箱／件等数量换算规则。比对项显示名称时同时保留采购单位原值说明。来源目录 `describe` 新增 `units` 字典；现有展示字段仍返回字符串。验证见 `backend/tests/test_unit_display.py`。
 

@@ -5,7 +5,7 @@
 | 目录 | 实际用途 |
 | --- | --- |
 | frontend/src/app | router.tsx 路由与守卫、paths.ts 路径、navigation.tsx 正式菜单 |
-| frontend/src/modules | identity、source、sync、review、task、invoice、matching、settlement、writeback |
+| frontend/src/modules | identity、sync、review、task、invoice、matching、settlement、writeback |
 | frontend/src/shared/components/ui | 标准界面组件统一入口；布局和设计变量仍在 shared |
 | backend/app.py | 依赖、路由、事件订阅及后台生命周期装配 |
 | backend/core | 配置、连接、锁、事件、身份依赖、中间件及静态托管 |

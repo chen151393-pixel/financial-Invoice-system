@@ -189,11 +189,11 @@ npm.cmd run dev:api
 
 财务导入单一窗口导出的海关回执，按出口报关单号对应 NS 报关单的真实报关单号（不是 CD 号），比对明细行的品名、单位与数量，并保存回执中的境外收货人。NS 报关单没有境外收货人字段，因此该字段只来自回执、不参与比对。
 
-页面权限代码为 `customs-match`（独立于 `finance`）：`/api/review/customs-receipts` 下的接口由 identity 的 `api_page_policy` 按该页面授权。未保存配置的角色沿用升级前默认页面范围并自动包含本页；已保存过页面配置的角色需管理员在“人员与权限”中勾选“报关单比对”。
+页面权限代码为 `customs-match`（独立于 `finance`）：`/api/review/customs-receipts` 下的接口由 identity 的 `api_page_policy` 按该页面授权。未保存配置的角色沿用升级前默认页面范围并自动包含本页；已保存过页面配置的角色需管理员在“人员与权限”中勾选“海关比对”。
 
 ### 导入批次抬头（2026-12-08，迁移 0059）
 
-- `GET /api/review/customs-receipts/titles?search=` 只读查询当前系统绑定的柠檬云授权账套，支持名称或编号搜索，返回 `items[{id,name}]`；专业版、免费版共用现有授权查询。无需同步管理权限，但仍受报关单比对页面权限约束；不返回凭据，不切换同步账套。由应用装配注入 sync 的只读查询能力。
+- `GET /api/review/customs-receipts/titles?search=` 只读查询当前系统绑定的柠檬云授权账套，支持名称或编号搜索，返回 `items[{id,name}]`；专业版、免费版共用现有授权查询。无需同步管理权限，但仍受海关比对页面权限约束；不返回凭据，不切换同步账套。由应用装配注入 sync 的只读查询能力。
 - `POST .../import` 请求增加 `titleId`，新提交必须选择有效授权账套；名称由后端查询，不接受客户端自报。账套编号与名称快照随 `review_customs_import_jobs` 持久保存，后台重启继续使用提交时快照，不依赖上游再次可用。作业及导入结果增加 `titleId/titleName`。
 - 每张 `review_customs_receipts` 保存 `title_id/title_name`，列表响应增加 `titleId/titleName`；`POST .../query` 的 `titleId` 精确筛选同时作用于列表、分页、状态及差异统计、明细项数、已审核计数。空字符串表示全部抬头。
 - 旧回执和旧作业保持空抬头，不猜测归属。重新导入可给旧回执补抬头，新增回执版本并保留旧明细，原版本审核须重新核实；相同抬头、相同内容不换版。同号回执已归属不同抬头时整份文件原子拒绝，不能静默覆盖。当前仍按报关单号唯一。
@@ -286,7 +286,7 @@ npm.cmd run dev:api
 - 测试：`test_customs_receipts.py::test_auto_review_requires_one_to_one_rows_with_equal_totals`、`test_customs_approval.py::test_split_rows_and_total_mismatch_go_to_manual_review`。
 
 
-## 报关单比对按差异类型计数与筛选（2026-11-25，迁移 0056）
+## 海关比对按差异类型计数与筛选（2026-11-25，迁移 0056）
 
 问题：列表每行按当前 NS 来源实时比对，但概况卡与状态筛选读取导入或手动“重新匹配”时保存的结论。11-17 总价规则上线后、以及 NS 报关行修改后，若没有手动全部重新匹配，卡片会显示“有差异 0 张”而列表里已出现“总价不一致”。
 

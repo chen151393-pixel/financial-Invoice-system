@@ -92,7 +92,6 @@ modules/task/
   | 模块 | 路径 |
   | --- | --- |
   | identity | `/login`、`/settings/access`、`/settings/access/roles` |
-  | source | `/pl-reconciliation`（采购报关联查） |
   | review | `/review`、`/review/customs` |
   | task | `/tasks`、`/tasks/:id`、`/tasks/supplier/:id`、`/invoice-recovery`、`/suppliers` |
   | invoice | `/invoices`（导入在现有界面操作） |
@@ -102,7 +101,7 @@ modules/task/
   | writeback | `/writeback`、`/writeback/:id` |
 
 - 首页由身份可访问页面决定，优先总体工作台 `/workbench`，无权访问时进入后端身份允许的页面；不固定回到 `/review`。
-- 仍存在的旧路径见 `app/paths.ts` 的 legacyPaths 与实际路由。`/pl-reconciliation`、`/sync/ns`、`/sync/lemon` 是当前正式路径，不按旧方案重命名或删除。旧路径退役须核实调用方。
+- 仍存在的旧路径见 `app/paths.ts` 的 legacyPaths 与实际路由。`/sync/ns`、`/sync/lemon` 是当前正式路径。采购报关联查页面已退役，来源模块不再提供独立前端页面。旧路径退役须核实调用方。
 - 正式菜单不混入模拟功能。现有 `/tasks/workflow-demo` 是独立、受登录及页面权限约束且未加入正式导航的隔离原型，边界与退出条件见[原型说明](../../frontend/src/modules/task/demo/README.md)；不得把其数据适配器接入正式业务。
 
 ## 6. 数据请求与前后端边界

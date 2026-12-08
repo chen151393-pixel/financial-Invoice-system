@@ -121,4 +121,4 @@
 
 合并进项发票批量重新匹配后，`POST /api/matching/proposals/generate` 按“进项发票／发票比对”任一页面授权放行；无页面授权仍返回 403，不能借此访问整单确认等仅限比对页的接口。
 
-来源本地关联修复 `POST /api/source/relations/rebuild` 归入数据同步页面授权；采购报关联查页面仅提供查询，不因查看来源而取得重建关联入口。
+来源本地关联修复 `POST /api/source/relations/rebuild` 归入数据同步页面授权；采购报关联查页面和权限项已退役；历史角色配置中的 `pl` 不再授予页面访问权限。

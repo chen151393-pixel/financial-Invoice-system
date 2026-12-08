@@ -1,4 +1,4 @@
-/* 海关报关单比对页：只做排布，列表沿用财务核对的报关单主行样式（review.css）。 */
+/* 海关比对页：只做排布，列表沿用财务核对的报关单主行样式（review.css）。 */
 .cm-title-filter {
   flex: 1 1 220px;
   min-width: 180px;

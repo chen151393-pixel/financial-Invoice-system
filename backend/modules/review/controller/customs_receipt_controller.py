@@ -20,7 +20,7 @@ from ..vo.customs_receipt_vo import (
 
 
 def create_router(service, approval, imports=None):
-    router = APIRouter(prefix="/api/review/customs-receipts", tags=["海关报关单比对"])
+    router = APIRouter(prefix="/api/review/customs-receipts", tags=["海关比对"])
 
     @router.get("/titles", response_model=CustomsTitles)
     def titles(owner: Owner, search: str = Query("", max_length=120)):

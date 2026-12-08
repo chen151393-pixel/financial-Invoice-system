@@ -33,7 +33,6 @@ PREFIXES = (
     ("/api/invoices", ("invoices",)),
     ("/api/matching", ("match",)),
     ("/api/writeback", ("writeback",)),
-    ("/api/source/pl-comparison", ("pl",)),
     ("/api/source/vendor-bills", ("writeback",)),
     ("/api/sync", ("sync",)),
     ("/api/ns", ("sync",)),

@@ -19,7 +19,6 @@ from .service.customs_number_reader import declaration_refs_by_number as declara
 from .service.customs_number_reader import declarations_by_number
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
-from .service.pl_comparison_service import PlScriptService
 from .service.purchase_context import line_declarations, purchase_lines, supplier_line_ids
 from .service.workbench_reader import workbench_declarations, workbench_line_labels, workbench_purchases
 from .service.writeback_context import parent_sub_order_counts, writeback_context
@@ -38,8 +37,7 @@ __all__ = [
     "workbench_line_labels",
     "unit_names",
     "unit_label",
-    # 采购报关联查（实时 NS）与子采购合同
-    "PlScriptService",
+    # 子采购合同只读取数
     "SubpoContractSource",
     # 报关单读取（review）：DeclarationService 提供分页/索引/完整内容/审核锁；
     # snapshot、digest 供调用方在 DeclarationService.locked() 的同一连接中读取并核对摘要

@@ -28,7 +28,7 @@
 | 模块 | 后端说明 | 前端说明 | 专题规则或运维 |
 | --- | --- | --- | --- |
 | identity | [身份与权限](../backend/modules/identity/README.md) | [会话](../frontend/src/modules/identity/README.md) | [飞书身份权限方案与实施边界](feishu-identity-plan.md) |
-| source | [来源与合同](../backend/modules/source/README.md) | [来源查询](../frontend/src/modules/source/README.md) | [来源读取](finance-source-reader.md)、[PL 脚本接入](pl-script-integration.md) |
+| source | [来源与合同](../backend/modules/source/README.md) | 无独立页面（来源能力由同步与核对页面使用） | [来源读取](finance-source-reader.md)、[PL 脚本接入](pl-script-integration.md) |
 | sync | [同步与计划](../backend/modules/sync/README.md) | [同步工作区](../frontend/src/modules/sync/README.md) | [柠檬云后台任务](lemon-background-sync.md)、[NS 计划已实施/未实施范围](ns-customs-background-sync-plan.md) |
 | review | [财务核对与海关回执](../backend/modules/review/README.md) | [审核页面](../frontend/src/modules/review/README.md) | 本地已接入 0059 抬头功能，目标环境迁移与部署另行核实 |
 | task | [开票任务](../backend/modules/task/README.md) | [任务页面](../frontend/src/modules/task/README.md) | [进项发票资料](../backend/modules/task/invoice-files.md)、[指定合同补存工具](contract-recovery-20261126.md) |

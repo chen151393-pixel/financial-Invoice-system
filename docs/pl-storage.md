@@ -1,6 +1,6 @@
 # PL拉取、MySQL保存与页面操作
 
-> 历史记录：下文保存于 2026-09 的页面、六表、配置和测试说明已随 4e 退役，`/api/business/*` 不再挂载，旧测试与实现可从 Git 历史查看。当前 `/pl-reconciliation` 保留实时查询与导出，来源持久化由 [source](../backend/modules/source/README.md) 与 [sync](../backend/modules/sync/README.md) 实现；启动和迁移见[后端说明](python-backend.md)。
+> 历史记录：下文保存于 2026-09 的页面、六表、配置和测试说明已随 4e 退役，`/api/business/*` 不再挂载，旧测试与实现可从 Git 历史查看。采购报关联查网站页面及接口已于 2026-12-08 退役，NS 原 Suitelet 保留查询与导出，来源持久化由 [source](../backend/modules/source/README.md) 与 [sync](../backend/modules/sync/README.md) 实现；启动和迁移见[后端说明](python-backend.md)。
 
 当前已实现页面、后端完整读取／事务保存、本地查询和重复拉取去重。保存验收使用假NS与独立MySQL 8.4.9；2026-09-14 本机已配置真实沙箱映射，通过只读联查和存储字段转换检查，本次未保存真实NS单据。不会创建NS已保存搜索，也不会写回NS。
 

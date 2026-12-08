@@ -1,4 +1,4 @@
-"""调用NS既有业务规则并核验查询JSON完整性。"""
+"""来源同步内部调用 NS 既有追溯规则并核验查询 JSON 完整性。"""
 
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError

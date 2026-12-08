@@ -8,7 +8,8 @@ from backend.manage import SCHEMA_INI, _config
 from backend.modules.identity.dao import role_page_dao
 from backend.modules.identity.entity import audit
 from backend.modules.identity.policy.api_page_policy import required_pages
-from backend.modules.identity.policy.page_policy import PAGE_CODES
+from backend.modules.identity.policy.page_policy import PAGE_CODES, effective_pages, page_items
+from backend.modules.identity.service.role_page_service import role_item
 from backend.tests.identity.test_feishu_login import (
     FakeFeishu,
     admin_client,
@@ -34,6 +35,21 @@ def grant(admin, headers, role, pages, revision=0):
     return admin.put(
         f"/api/identity/role-pages/{role}", json={"pages": pages, "revision": revision}, headers=headers
     )
+
+
+def test_customs_page_name_order_and_retired_page_grants():
+    finance = [item for item in page_items() if item["group"] == "财务"]
+    assert [(item["code"], item["label"]) for item in finance[:2]] == [
+        ("customs-match", "海关比对"),
+        ("finance", "财务核对"),
+    ]
+    assert "pl" not in PAGE_CODES
+    assert effective_pages(["finance"], {"finance": {"pages": ["pl", "finance"]}}) == ["finance"]
+    assert effective_pages(["finance"], {"finance": {"pages": ["pl"]}}) == []
+    legacy = {"pages": ["pl", "finance"], "revision": 4}
+    current = role_item("finance", legacy)
+    assert current.pages == ["finance"] and current.revision == 4
+    assert legacy["pages"] == ["pl", "finance"]
 
 
 @pytest.mark.parametrize("page, allowed", [("invoice-followup", True), ("match", True), ("invoices", False)])
@@ -121,7 +137,7 @@ def test_request_reuses_current_identity_but_next_request_checks_revocation(syst
 def test_role_configuration_versions_audit_and_persistence(system, context):
     _, admin, _, headers = system
     overview = admin.get("/api/identity/role-pages").json()
-    assert len(overview["pages"]) == 13
+    assert len(overview["pages"]) == 12
     assert all(page["assignable"] for page in overview["pages"])
     assert overview["roles"][0]["editable"] is False
     saved = grant(admin, headers, "finance", ["finance", "finance"])
@@ -202,7 +218,7 @@ def test_admin_can_delegate_access_page_and_delegated_member_can_manage(system, 
     assert manager.get("/api/identity/users").status_code == 200
     assert manager.get("/api/identity/role-pages").status_code == 200
     # 能将同一页面继续授予其他角色，不能只做到菜单可见。
-    assert grant(manager, headers, "viewer", ["pl", "access"]).status_code == 200
+    assert grant(manager, headers, "viewer", ["finance", "access"]).status_code == 200
     detail = manager.get(endpoint).json()
     assert (
         manager.put(
@@ -244,7 +260,7 @@ def test_purchase_manager_available_configurable_and_assignable_to_members_and_d
     assert codes.index("purchase_manager") < codes.index("purchaser")
     directory = admin.get("/api/identity/access").json()
     assert {"code": "purchase_manager", "label": "采购主管"} in directory["roles"]
-    pages = ["workbench", "invoice-followup", "supplier-profiles", "pl", "writeback", "access"]
+    pages = ["workbench", "invoice-followup", "supplier-profiles", "writeback", "access"]
     configured = grant(admin, headers, "purchase_manager", pages)
     assert configured.status_code == 200 and configured.json()["pages"] == pages
     department = next(item for item in directory["departments"] if item["name"] == "采购部")
@@ -376,7 +392,7 @@ def test_source_relation_rebuild_requires_sync_page(system, context):
         "/api/source/relations/rebuild", json={"recordNo": "MISSING-TEST-ONLY"}, headers=headers
     )
     assert response.status_code == 200 and response.json() == {"results": []}
-    assert grant(admin, headers, "finance", ["pl"], 1).status_code == 200
+    assert grant(admin, headers, "finance", ["customs-match"], 1).status_code == 200
     assert (
         user.post(
             "/api/source/relations/rebuild", json={"recordNo": "MISSING-TEST-ONLY"}, headers=headers

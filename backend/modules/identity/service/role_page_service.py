@@ -17,7 +17,10 @@ def role_item(code, row):
     return RolePages(
         code=code,
         label=ROLES[code],
-        pages=default_pages(code) if row is None or code == "admin" else row["pages"],
+        # 已退役页面不再返回给配置表单，避免原配置携带旧代码导致无法保存。
+        pages=default_pages(code)
+        if row is None or code == "admin"
+        else [page for page in PAGE_CODES if page in row["pages"]],
         revision=row["revision"] if row else 0,
         editable=code != "admin",
     )

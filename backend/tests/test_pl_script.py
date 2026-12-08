@@ -343,27 +343,15 @@ def test_timeout_does_not_retry():
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_endpoint_authentication_and_validation_before_ns(context, version):
-    context.settings.account = "test-sb1"
+def test_retired_comparison_endpoint_is_not_registered_or_forwarded(context):
     calls = []
-
-    def query(body):
-        calls.append(copy.deepcopy(body))
-        return result(version)
-
-    context.ns.pl_script_query = query
-    with TestClient(create_app(context.settings, context.ns, context.engine)) as client:
-        path = "/api/source/pl-comparison"
-        assert client.post(path, json={"pl": "PL001"}).status_code == 401
+    context.ns.pl_script_query = lambda body: calls.append(body)
+    app = create_app(context.settings, context.ns, context.engine)
+    assert "/api/source/pl-comparison" not in app.openapi()["paths"]
+    with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {context.settings.service_key}"}
-        invalid = client.post(path, json={}, headers=headers)
-        assert invalid.status_code == 400
-        assert "至少填写一项" in invalid.json()["error"]
-        assert calls == []
-        response = client.post(path, json={"pl": "PL001"}, headers=headers)
-        assert response.status_code == 200
-        assert response.json()["contractVersion"] == version
-        assert len(response.json()["groups"][0]["rows"][0]["cells"]) == (15 if version == 1 else 17)
-        assert calls == [PlScriptQuery(pl="PL001").model_dump()]
-        assert context.ns.writes == []
+        response = client.post("/api/source/pl-comparison", json={"pl": "PL001"}, headers=headers)
+        # 仅剩站点 GET 兜底路由，旧 POST 地址按框架现有行为拒绝方法。
+        assert response.status_code == 405
+    assert calls == []
+    assert context.ns.writes == []

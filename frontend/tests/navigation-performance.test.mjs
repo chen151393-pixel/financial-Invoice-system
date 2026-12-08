@@ -6,17 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { createServer } from "vite";
 
-let server,
-  matching,
-  task,
-  board,
-  workbench,
-  review,
-  invoices,
-  source,
-  sync,
-  WorkspaceLoading,
-  SessionContext;
+let server, matching, task, board, workbench, review, invoices, sync, WorkspaceLoading, SessionContext;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -30,7 +20,6 @@ before(async () => {
   board = await server.ssrLoadModule("/src/modules/task/api/board.ts");
   review = await server.ssrLoadModule("/src/modules/review/api.ts");
   invoices = await server.ssrLoadModule("/src/modules/invoice/api/invoice.ts");
-  source = await server.ssrLoadModule("/src/modules/source/api.ts");
   sync = await server.ssrLoadModule("/src/modules/sync/api.ts");
   ({ WorkspaceLoading } = await server.ssrLoadModule("/src/app/WorkspaceLoading.tsx"));
   ({ SessionContext } = await server.ssrLoadModule("/src/modules/identity/session-context.ts"));
@@ -59,7 +48,6 @@ test("导航读取直接发业务请求并传递取消信号，401 不重复检�
     () => review.queryDeclarations({}, controller.signal),
     () => invoices.getInvoiceStats(new URLSearchParams(), controller.signal),
     () => invoices.getImportConfiguration(controller.signal),
-    () => source.queryPlSourceComparison({}, controller.signal),
     () => sync.getSources(controller.signal),
   ]) {
     requests.length = 0;

@@ -126,10 +126,9 @@ from .modules.settlement.service.overview_service import OverviewService as Sett
 from .modules.settlement.service.package_service import PackageService as SettlementPackageService
 from .modules.settlement.service.party_service import PartyService as SettlementPartyService
 from .modules.settlement.service.receivable_service import ReceivableService as SettlementReceivableService
-from .modules.source.controller.pl_comparison_controller import create_router as source_pl_router
 from .modules.source.controller.relation_rebuild_controller import create_router as source_relation_router
 from .modules.source.controller.vendor_bill_controller import create_router as vendor_bill_router
-from .modules.source.public import DeclarationService, PlScriptService, SourceChanged, SourceDirectory
+from .modules.source.public import DeclarationService, SourceChanged, SourceDirectory
 from .modules.source.public import SubpoContractSource as SourceContracts
 from .modules.source.service.relation_rebuild_service import RelationRebuildService
 from .modules.source.service.relation_rebuild_worker import RelationRebuildWorker
@@ -368,8 +367,6 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     plans = LemonPlanService(batches)
     app.include_router(lemon_batch_router(batches, plans))
     app.state.lemon_worker = LemonWorker(plans, LemonJobService(batches, lemon_service))
-    pl_comparison = PlScriptService(ns, engine)
-    app.include_router(source_pl_router(pl_comparison))
     app.include_router(vendor_bill_router(VendorBillQueryService(ns)))
     # source 保存来源，review 冻结依据，task 订阅审核通过生成任务。
     source_storage = SourceStorageService(ns, engine, events)

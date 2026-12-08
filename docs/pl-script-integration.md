@@ -1,5 +1,7 @@
 # 网站调用 NS 查询 JSON 接口
 
+> 当前状态（2026-12-08）：采购报关联查网站页面、`/pl-reconciliation` 路由及 `POST /api/source/pl-comparison` 已移除。NS 共用脚本与后端内部查询校验仍供来源同步使用，NS 原 Suitelet 保留；下文页面接入过程仅供历史追溯。
+
 ## 最新统一部署包（2026-10-15）
 
 当前累计更新请使用[PL联查最新部署包.zip](../outputs/pl-lookup-example/PL联查最新部署包.zip)，步骤与验收见[最新部署说明](../outputs/pl-lookup-example/PL联查最新部署说明.md)。完整包包含 `pl_decimal.js`、`pl_trace.js`、`pl_snapshot.js`、`pl_query_service.js`、`pl_excel.js`、`pl_client.js`，无需叠加旧增量包。已完整部署10月14日累计包的环境，本次只需覆盖 **`pl_trace.js`、`pl_query_service.js`**，无需改Suitelet、RESTlet、Excel、Client入口或配置。

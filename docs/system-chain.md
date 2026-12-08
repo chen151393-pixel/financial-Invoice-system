@@ -11,7 +11,6 @@
 | /login、/settings/access | /api/session、/api/identity | identity：飞书、应急管理员、人员角色和页面授权 |
 | /workbench | /api/matching/workbench/* | matching 汇总现有业务数据；不创建 dashboard 模块 |
 | /sync/ns | /api/sync/ns/* | sync 手动分页及每日定时计划，source 保存关联来源；非修改时间增量 |
-| /pl-reconciliation | /api/source/pl-comparison | source 实时只读查询与导出，不自动入库或审核 |
 | /review、/review/customs | /api/review/* | 财务审核、海关回执导入/比对、当前版本双审核 |
 | /tasks、/tasks/:id、/tasks/supplier/:id | /api/tasks/*、/api/task/board/*、/api/task/supplier-tasks/* | task：单任务、供应商合并任务、合同资料、通知与进度 |
 | /invoice-recovery | /api/task/recovery/* | task：按开票依据与已收事实查询应收看板 |

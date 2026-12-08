@@ -54,7 +54,7 @@ frontend/src/modules/matching/
 
 新路由接入后才移除旧入口；同一个功能不能同时维护两套页面和两套状态逻辑。
 
-采购报关联查保留 `/pl-reconciliation`，由 `frontend/src/app/PlWorkspacePage.tsx` 装配公共侧栏及 source 模块；首页和未知路径按身份可访问页面跳转，优先总体工作台，无权访问时进入允许的页面。页面按 NS 共用查询结果展示15/17列有序明细。独立“财务核对”使用 `/review` 和 `ReviewWorkspacePage.tsx`，展示报关主行、报关与采购同列对照及整单审核；两页使用不同接口与状态，不加载模拟数据。旧记录校对与写回、PL 单联查页面已删除；首页优先进入[总体工作台](invoice-workbench.md)，仍须满足页面授权。Excel 导出保留在 NS 原 Suitelet 页面。
+财务核对使用 `/review` 和 `ReviewWorkspacePage.tsx`，展示报关主行、报关与采购同列对照及整单审核；海关比对使用 `/review/customs`，位于侧栏财务核对上方。采购报关联查的导航、页面、路由与网站查询接口已退役，来源同步继续复用 NS 逐行关联追溯。首页和未知路径按身份可访问页面跳转，优先[总体工作台](invoice-workbench.md)，无页面权限时进入无权限页。Excel 导出保留在 NS 原 Suitelet 页面。
 
 ## 5. 统一交互
 
@@ -86,4 +86,4 @@ frontend/src/modules/matching/
 
 人员与权限包含两个独立地址：`/settings/access`（人员授权）、`/settings/access/roles`（角色管理）。两页复用下划线页签，成员编辑区展示后端计算的权限预览。所有业务路由按会话 `pages` 校验；首页、未知地址和未授权页面优先进入总体工作台，工作台未授权时使用其他可访问页面。`/access-denied` 仅在没有任何可访问页面时保留提示，其余账号自动返回首页，避免循环跳转。
 
-导航由 `frontend/src/app/navigation.tsx` 维护，正式路由由 `frontend/src/app/router.tsx` 登记，路径由 `frontend/src/app/paths.ts` 统一维护，共用 AppFrame 和 Sidebar。采购报关联查、财务核对及其他已接入页面标明真实来源；公共导航不展示虚构业务计数或身份。首页与旧 `/demo?view=...` 地址进入 `/workbench`；`/pl-reconciliation` 进入采购报关联查，财务核对独立进入 `/review`。旧独立 PL 外壳样式、演示顶部横幅和重复页头已移除。
+导航由 `frontend/src/app/navigation.tsx` 维护，正式路由由 `frontend/src/app/router.tsx` 登记，路径由 `frontend/src/app/paths.ts` 统一维护，共用 AppFrame 和 Sidebar。海关比对、财务核对及其他已接入页面标明真实来源；公共导航不展示虚构业务计数或身份。首页与旧 `/demo?view=...` 地址按授权优先进入 `/workbench`，不再登记已退役的采购报关联查地址。

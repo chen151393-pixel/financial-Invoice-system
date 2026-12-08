@@ -42,16 +42,16 @@ export const navigation: readonly SidebarGroup<View>[] = [
     label: "财务",
     items: [
       {
-        id: "finance",
-        label: "财务核对",
-        icon: <MenuIcon path="M9 11l3 3 8-8 M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11" />,
-      },
-      {
         id: "customs-match",
-        label: "报关单比对",
+        label: "海关比对",
         icon: (
           <MenuIcon path="M4 5h7v14H4z M13 5h7v14h-7z M6.5 9h2 M6.5 12h2 M15.5 9h2 M15.5 12h2 M15.5 15h2" />
         ),
+      },
+      {
+        id: "finance",
+        label: "财务核对",
+        icon: <MenuIcon path="M9 11l3 3 8-8 M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11" />,
       },
       {
         id: "invoices",
@@ -93,11 +93,6 @@ export const navigation: readonly SidebarGroup<View>[] = [
         id: "writeback",
         label: "NS 回写",
         icon: <MenuIcon path="M4 12h12 M12 6l6 6-6 6 M20 4v16" />,
-      },
-      {
-        id: "pl",
-        label: "采购报关联查",
-        icon: <MenuIcon path="M3 4h18v16H3z M3 9h18 M3 14h18 M9 4v16" />,
       },
     ],
   },

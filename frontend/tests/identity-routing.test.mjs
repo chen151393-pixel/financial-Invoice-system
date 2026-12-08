@@ -259,7 +259,7 @@ test("页面守卫信任后端页面列表，不因角色名称或缺失字段�
   assert.match(withUser(["finance"], child), /受保护的财务数据/);
   assert.doesNotMatch(withUser(["invoices"], child), /受保护的财务数据/);
   assert.doesNotMatch(withUser(undefined, child), /受保护的财务数据/);
-  assert.equal(pagePaths.homePath(["pl"]), "/pl-reconciliation");
+  assert.equal(pagePaths.homePath(["pl"]), "/access-denied");
   assert.equal(pagePaths.homePath(["finance", "invoices"]), "/review");
   assert.equal(pagePaths.homePath([]), "/access-denied");
 });
@@ -300,8 +300,8 @@ test("已停留在无权限地址的账号自动回首页，无页面权限时�
     to: "/workbench",
     replace: true,
   });
-  assert.deepEqual(renderDestination(["pl"], AccessDeniedPage).redirect, {
-    to: "/pl-reconciliation",
+  assert.deepEqual(renderDestination(["customs-match"], AccessDeniedPage).redirect, {
+    to: "/review/customs",
     replace: true,
   });
   const noPages = renderDestination([], AccessDeniedPage);
