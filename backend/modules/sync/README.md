@@ -64,7 +64,7 @@
 
 ## 文件职责
 
-controller/ns_controller.py接收 NS 请求；service/connection_service.py生成连接状态并调用 NS 认证；dto/source_dto.py校验分页；pull_service.py负责读取单据及校验上游响应，通过应用工厂注入的 source 模块 `StorageService.sync_page` 完成保存。没有持久同步队列。
+controller/ns_controller.py接收 NS 请求；service/connection_service.py生成连接状态并调用 NS 认证；dto/source_dto.py校验分页；pull_service.py负责读取单据及校验上游响应，通过应用工厂注入的 source 模块 `StorageService.sync_page` 完成保存。这里的手动整段翻页仍由页面推进，不能在关闭页面后自动续发所有后续页；已提交页有持久记录，定时计划则由前述后台消费者推进。
 
 ## 公开入口
 

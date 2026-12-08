@@ -1,5 +1,7 @@
 # 子采购订单、报关单与发票存储执行方案
 
+适用范围：历史记录，仅供追溯，不作为当前开发指令。旧六表、双库与页面计划由[数据库约束](../architecture/database.md)、[source](../../backend/modules/source/README.md)、[task](../../backend/modules/task/README.md)及[系统链路](../system-chain.md)替代。
+
 更新日期：2026-09-14。已交付独立 MySQL 建表 SQL、独立业务库连接配置和只读检查接口；正式本地MySQL已连接。采购报关按PL保存、本地查询及页面操作已实现，并使用假NS与隔离MySQL验收；真实字段映射仍待配置。外部发票接入及固定15列跨行汇总尚待实现。未迁移或修改现有应用数据库。
 
 ## 1. 当前范围

@@ -1,57 +1,66 @@
 # 系统整体链路与实现关系
 
-2026-10-15：当前分支使用 source → review → task → invoice/matching 新链路；4d A—D 已实现，4e 删除了旧实现。代码完成不代表目标环境已部署迁移、配置 NS 或完成真实数据验收。
+本页按当前本地工作区说明页面、接口和事件如何连接；业务细则回到[模块文档](README.md)，架构约束见[当前架构](architecture/README.md)。代码接入不表示目标环境部署或真实联调完成，历史方案和阶段验收不覆盖本页。
 
-| 页面 | 接口 | 归属与持久化 |
+## 页面与接口
+
+页面真实路径以 frontend/src/app/paths.ts 与 router.tsx 为准，接口以所属 Controller 为准。表格列主要入口，不是完整 API 清单。
+
+| 页面 | 接口入口 | 归属与真实边界 |
 | --- | --- | --- |
-| `/sync/ns` | `/api/ns/sync/{kind}/pull-save` | sync 编排 source；`source_*` 保存来源与原始证据 |
-| `/pl-reconciliation` | `/api/source/pl-comparison` | source 实时只读查询，不自动保存或审批 |
-| `/review` | `/api/review/declarations/query`、`/{id}/approve` | review 保存报关审核和全局开票依据 |
-| `/tasks`、`/tasks/:id` | `/api/tasks/*` | task 保存任务、合同、通知与状态历史 |
-| `/sync/lemon`、`/invoices` | `/api/sync/lemon/*`、`/api/invoices/import/*`、`/api/invoices` | 绑定、选账套手动拉票、Excel 导入、原始数据、不可变版本 |
-| `/matching`、`/matching/:invoiceId` | `/api/matching/*` | matching 建议、确认、取消、复核、原子替换 |
+| /login、/settings/access | /api/session、/api/identity | identity：飞书、应急管理员、人员角色和页面授权 |
+| /workbench | /api/matching/workbench/* | matching 汇总现有业务数据；不创建 dashboard 模块 |
+| /sync/ns | /api/sync/ns/* | sync 手动分页及每日定时计划，source 保存关联来源；非修改时间增量 |
+| /pl-reconciliation | /api/source/pl-comparison | source 实时只读查询与导出，不自动入库或审核 |
+| /review、/review/customs | /api/review/* | 财务审核、海关回执导入/比对、当前版本双审核 |
+| /tasks、/tasks/:id、/tasks/supplier/:id | /api/tasks/*、/api/task/board/*、/api/task/supplier-tasks/* | task：单任务、供应商合并任务、合同资料、通知与进度 |
+| /invoice-recovery | /api/task/recovery/* | task：按开票依据与已收事实查询应收看板 |
+| /suppliers 及子页面 | /api/tasks/supplier-groups、/api/tasks/external-groups、/api/task/supplier-owners | task：供应商档案、外部群与人员关联 |
+| /sync、/sync/lemon 及批次详情 | /api/sync/* | sync：柠檬云授权账套、后台批次、日期分片及每日计划 |
+| /invoices | /api/invoices/* | invoice：Excel/API 来源、不可变版本、明细和附件 |
+| /matching、/matching/:invoiceId | /api/matching/* | matching：整单建议、人工关联、确认、取消及复核；人工审核不是 NS 写入 |
+| /settlement/* | /api/settlement/* | settlement：收汇总览、银行流水、中转/直接收汇和资料包 |
+| /writeback、/writeback/:id | /api/writeback/* | 专用回写任务、查询、冻结方案、预览确认、执行及结果核实 |
 
-旧前端 `/finance-reconciliation` 和 `/invoice-followup` 保留跳转；旧 `/api/reconciliation/*` 已删除。没有正式 dashboard/exception 模块或演示成功入口。
+旧页面跳转与兼容接口以实际登记为准。/tasks/workflow-demo 是未加入正式导航的隔离原型，不代表业务成功，见[原型边界](../frontend/src/modules/task/demo/README.md)。
+
+## 事件与事务
 
 ```mermaid
 flowchart LR
-  NS[NS 来源] --> S[source 保存]
-  S -->|SourceChanged| R[review 标记依据失效]
-  R --> C[海关当前版本也审核通过]
-  C -->|InvoiceReady| T[task 生成后继]
-  R -->|ReviewApproved / PurchaseBasisInvalidated| M[matching 台账]
-  E[Excel 文件] --> I[invoice 版本]
-  L[柠檬云专业版票头及商品明细] --> SY[sync 事务外读取]
-  SY -->|LemonInvoicesFetched| I
+  NS[NS 来源] --> SY[sync 事务外读取]
+  SY --> S[source 保存来源]
+  S -->|SourceChanged| R[review 失效与重审]
+  C[海关当前回执] --> R
+  R -->|InvoiceReady 双审核| T[task 生成任务或后继]
+  R -->|ReviewApproved / InvoiceReady| M[matching 重算建议]
+  L[柠檬云两版明细 / Excel] --> I[invoice 版本]
   I -->|InvoiceChanged / InvoicesImported| M
-  M -->|AllocationChanged 绝对合计| T
+  M -->|AllocationChanged| T
+  M -->|InvoiceMatchingChanged| W[writeback 入队]
+  C -->|CustomsReceiptsSaved| SE[settlement 客户名称]
 ```
 
-订阅顺序显式登记在 `backend/app.py:create_events`，双审核放行先生成任务再重算；所有订阅复用发布方事务，任一步失败整体回滚。跨模块读经 `public.py`，不读写对方私有 DAO。
+sync 的柠檬云读取通过 LemonInvoicesFetched → invoice 保存 → LemonInvoicesStored 回填同步结果。事件在同一连接和事务内同步执行，订阅顺序固定在 backend/app.py:create_events；双审核先生成任务再重算，任一步失败回滚。外部下载、通知提交和 NS 写入不放进数据库事务。
 
-采购依据冻结主体、币种、数量、单位、金额和原始引用。多张报关单引用同一采购行时复用依据与任务额度；来源关键内容变化则待复核，重审后生成后继任务，包括已经完成的任务。兼容旧分配可以承接，收票数额来自台账，不复制旧任务缓存。
+任务有效收票由持久分配和版本状态决定，AllocationChanged 提供绝对合计，不靠前端金额运算或重复累加。发票换版、作废/红冲、来源变化和依据失效保留原审计及待复核占用，重新核实后再计入有效收票。整单关联与差异结束见[匹配规则](matching-whole-order-rules.md)。
 
-发票当前字段是版本投影。相同内容重复导入不增加版本；同来源变更追加版本，原确认保留并进入复核。明细重排不改变逻辑身份；身份歧义或缺少明细时保留旧行并禁止确认。作废/红冲立即撤销有效收票资格，原占用保留到取消或替换。
+## 外部能力的启用边界
 
-分配保留发票口径和采购口径数量，不同单位由后端按证据换算；发票自身数量金额不可超用。超开只提示，不能自动结束任务。按差异结束是 task 的独立决定，绑定依据和账本摘要，后续取消/失效/换版后撤销适用性。
+- NS：手动已提交页在后台持久处理，后续手动翻页仍由页面推进；定时回扫由计划与后台消费者推进。按 CD 的逐单补拉等未实现范围见[设计与实施边界](ns-customs-background-sync-plan.md)。
+- 柠檬云：专业版和免费版已有明细读取；明细不完整时显示原因并禁止据缺失数据确认。附件自动获取尚未接入。后台任务与计划见[运行说明](lemon-background-sync.md)。
+- 合同与资料：外部只读取数、文件写入共享盘和短事务登记分别处理；失败不伪造成功，原文件身份与摘要保护继续生效。
+- 企微通知：已接入群发提交、目标群回执、幂等与未知结果核实；提交不等于已发送，仍需群主确认。企微 RPA 为独立保留成果，没有因清理而并入正式通知链路。
+- NS 回写：专用实现已有执行能力，只有开关、脚本配置、白名单、身份与锁条件满足才可执行；未知或部分写入保留锁并走核实流程。部署记录与未验收边界见[说明](ns-writeback-prepare.md)。
 
-资料准备、通知草稿和人工发送登记继续使用真实合同文件与持久记录。外部下载在事务外完成，登记与推进前复核来源；失败重试沿用首次文件身份，不能覆盖历史。企微群发已接入不可变预览、上传合同、创建群发、目标群回执与未知结果核实；提交不代表已发送，需群主在企微确认。部署与启用条件见[企微通知方案第 13 节](wecom-supplier-notification-plan.md#13-第一阶段实现与部署2026-10-19)。
+数据库只有 backend/migrations 一条升级入口。启动后台消费者可能处理已经启用且到期的计划，不把正常启动描述为绝无外部调用；目录或文档整理本身不启动服务、不执行迁移、同步或写入。
 
-所有关联写先取得数据库级账本命名锁，随后取得账户锁及行锁。当前写操作串行化，保证一致性优先；长来源读取期间可能令其他写操作等待或返回 409。正常启动不执行同步、迁移或缓存修复。必要时管理员运行 `python -m backend.manage rebuild-ledger`，从持久分配重新计算缓存；该命令不会核实待复核记录。
+## 当前待衔接事项
 
-唯一迁移链为 `backend/migrations`。`0005`—`0009` 保留既有 v2 数据并回填证据；无法还原的历史标记待复核。旧业务表、旧版本表及 NS 回写锁留在数据库，清理须管理员另行处理。部署与验证见[Python 后端](python-backend.md)。
-
-下一阶段是第 5 步持久调度和 open2 真实明细接入；自动通知、权限角色、NS 回写另行设计。本次不触发真实 NS 写入。
-
-2026-10-16 补充：柠檬云已支持管理员选账套按开票日期手动拉取进项票头，通过 sync→invoice→sync 事件链原子保存票头、不可变版本和同步结果。API 明细仍待补齐，不生成逐行匹配建议；完整 Excel 通道继续运行。定时同步仍未实施，部署与边界见[柠檬云接入说明](lemon-invoice-sync-plan.md)。
-
-2026-10-19 商品明细补充：专业版已接入只读详情并沿用 invoice/matching 版本与事件链；完整明细生成待审核建议，人工通过后更新任务。默认版 open2 仍只读票头。重新按原账套日期拉取可补全既有票头，不重复创建发票。此次无表迁移，真实明细接口和远端部署仍需在已绑定环境验收。
-
-
-## 2026-10-19：柠檬云后台同步已接入
-
-`/sync` 读取持久批次，`/sync/lemon` 提交全授权账套任务/每日计划，`/sync/batches/:requestId` 展示账套分片结果。sync 后台通过原 invoice 事件链保存及生成待审核建议，新增计划表，日期分片直接记为带批次编号的拉票记录（`0025` 起）；没有引入第二套发票校验。旧段落所述定时未接入状态已被本节更新，NS 定时与修改时间增量游标仍待实现。生产迁移与启用步骤见[后台同步](lemon-background-sync.md)。
-
-## 2026-10-28 回写准备阶段 A/B
-
-整票完整审核后，matching 在最终事务内发布整票事件，writeback 持久入队并冻结审核快照；后台或人工只读查询 NS 候选账单，核实归属与金额后冻结方案。发票或分配变化使旧任务失效。方案冻结时同时冻结写入请求与回写预览；账单累计与明细不一致时须人工确认预览。写入开关、写入脚本和供应商白名单都满足后，后台或人工写入 NS；结果不明或部分写入时保留账单锁，只能人工核实。NS 写入脚本尚未部署验收，详见[部署与验收说明](ns-writeback-prepare.md)。
+| 事项 | 已有实现与后续边界 |
+| --- | --- |
+| 合同与匹配行口径 | source 合同改按已审核海关行，matching 仍按 NS 子采购品名/单位合并。尚未完成跨两者的整体验收，不将两者写成同一分组算法；见[模块说明](../backend/modules/matching/README.md) |
+| task/matching 双向读取 | task 为展示发票文件读取 matching 门面；matching 又读取 task 开放任务行。需按架构约束收口，当前不得继续扩散双向依赖 |
+| 海关回执抬头 | 本地 test 已接入 0059 迁移、sync 授权账套选项和 review 前后端功能；目标数据库是否升级未核实 |
+| 兼容逐行匹配接口 | 仍有旧测试和兼容契约，按现行退出条件处理，不能直接删除测试或借旧入口恢复已替代业务 |
+| 目标环境与真实数据验收 | NS 脚本修订、计划启用、真实共享盘、企微目标群、MySQL 并发和真实回写分别核实；历史通过记录不是本次验收 |

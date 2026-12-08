@@ -1,81 +1,70 @@
 # 文档索引
 
-2026-10-19 更新：柠檬云全账套后台任务及每日计划已实现，NS 定时仍待接入；当前部署与边界见[后台同步说明](lemon-background-sync.md)。下述带日期的验收结论保留历史口径。
+本页只维护阅读入口和文档适用范围。当前架构、业务规则、代码实现和部署事实分别维护，不以历史方案或旧测试结论覆盖当前行为。当前本地工作区包含未提交改动，目标环境是否部署须另行核实。
 
-2026-10-28 新增[NS 报关单后台同步设计](ns-customs-background-sync-plan.md)：手动补拉、定时计划、逐单失败日志与恢复规则，当前为设计方案，尚未实施。
+## 默认阅读顺序
 
-目标架构与开发规则以[架构设计 v2](architecture/README.md)为准（分步实施中）；现状先读[项目目录与架构地图](project-structure.md)了解文件放在哪里，再读[系统链路](system-chain.md)了解页面、服务、数据和业务缺口。本文只维护导航，模块规则不在此复制。
+先读 [AGENTS.md](../AGENTS.md) 和[根 README](../README.md)，按任务查看[当前架构](architecture/README.md)、对应模块 README 及其链接的规则。仅前端界面修改读取 design.md 与前端设计规范；仅后端改动无需加载视觉资料。
 
-2026-10-15：当前工作区已实现[数据库设计](architecture/database.md)第 10 节的 A—D 补强，迁移链至 `0015`（`0010`—`0015` 为各模块中文备注迁移）；open2 与定时同步待接入，目标库部署状态须另行核对。现有表和逐字段中文解释见[当前表设计与字段字典](mysql/current-data-dictionary.md)。匹配依据是审核冻结的子采购行，旧“按报关行开票”章节仅作历史。
+历史资料与标记为“历史”的章节只在追溯、兼容、回归或用户要求时阅读，不是新功能的默认输入。文件名带 plan 不等于全篇未实施，按文首和模块说明区分已接入与待实施。
 
-## 当前实现与开发规范
+## 当前架构与开发规范
 
 | 文档 | 用途 |
 | --- | --- |
-| [架构设计 v2](architecture/README.md) | 目标模块、数据库收口、删除清单、实施顺序 |
-| [数据库设计](architecture/database.md) | 初版 24 张表与已追加的两张版本表、币种和状态规则、补强顺序及验收 |
-| [表与迁移对照](mysql/schema-map.md) | 自动生成：按模块列出全部表的中文说明、新建与修改迁移、字典链接，以及每个迁移涉及的表；`npm.cmd run db:map` 更新 |
-| [当前表设计与字段字典](mysql/current-data-dictionary.md) | 当前 26 张业务表、422 个字段的中文含义、类型、可空性、默认值、关联与实现边界 |
-| [后端规则](architecture/backend-rules.md)、[前端规则](architecture/frontend-rules.md) | 分层目录、模块解耦、公共能力复用、文件大小 |
-| [项目 README](../README.md) | 当前能力、安装、启动与检查命令 |
-| [目录与架构地图](project-structure.md) | 实际目录、模块归属、双库边界、兼容入口保留原因 |
-| [文件忽略与清理清单](ignored-files.md) | 无需提交的产物、本地数据保留边界与源码保留依据 |
-| [系统整体链路与实现关系](system-chain.md) | 页面 → 接口 → Service → 表，当前缺口与衔接顺序 |
-| [后端目录说明](../backend/README.md) | Python 组织和兼容导入 |
-| [Python 后端配置](python-backend.md) | 环境变量、认证、HTTPS、数据库和任务恢复 |
-| [Docker 部署](docker-deploy.md) | Linux ECS 上的镜像构建、数据库迁移和 SSH 隧道访问 |
-| [AI 协作规范](../AGENTS.md) | 开发流程、分层边界、清理与验收要求 |
-| [设计基准](../design.md)、[前端统一规范](frontend-conventions.md) | 视觉交互与前端工程约定 |
+| [当前架构](architecture/README.md) | 模块职责、跨模块读取与事件、数据库边界及待收口事项 |
+| [后端规则](architecture/backend-rules.md)、[前端规则](architecture/frontend-rules.md) | 当前分层、复用、接口与路由要求 |
+| [数据库设计](architecture/database.md) | 数据约束、版本/事务契约与明确标记的基线历史 |
+| [表与迁移对照](mysql/schema-map.md) | 自动生成的当前表归属、迁移版本和字段字典入口；不代表目标库已升级 |
+| [字段字典](mysql/current-data-dictionary.md) | 当前实体字段的中文含义、类型和实现边界；不在索引复制表数/字段数 |
+| [目录地图](project-structure.md) | 正式目录、入口与统一业务 MySQL 边界 |
+| [系统链路](system-chain.md) | 页面 → API → 模块、事件次序及尚待衔接事项 |
+| [后端目录](../backend/README.md)、[后端配置](python-backend.md)、[Docker 部署](docker-deploy.md) | 运行、配置、升级与恢复 |
+| [设计基准](../design.md)、[前端统一规范](frontend-conventions.md)、[UI 组件库](ui-components.md) | 视觉、界面工程和标准组件实际入口 |
+| [文件忽略与清理](ignored-files.md) | 可再生产物与配置/数据的保留边界 |
 
-## 业务模块
+## 当前模块与业务规则
 
-| 模块 | 后端文档 | 前端文档 |
-| --- | --- | --- |
-| 身份 | [identity](../backend/modules/identity/README.md) | [会话 API](../frontend/src/modules/identity/README.md) |
-| NS 来源 | [source](../backend/modules/source/README.md) | [source 前端](../frontend/src/modules/source/README.md) |
-| 同步 | [sync](../backend/modules/sync/README.md) | [同步工作区](../frontend/src/modules/sync/README.md) |
-| 发票 | [invoice](../backend/modules/invoice/README.md) | [导入与列表](../frontend/src/modules/invoice/README.md) |
-| 匹配 | [matching](../backend/modules/matching/README.md) | [匹配工作区](../frontend/src/modules/matching/README.md) |
-| 财务审核 | [review](../backend/modules/review/README.md) | [财务核对](../frontend/src/modules/review/README.md) |
-| 开票任务 | [task](../backend/modules/task/README.md) | [开票跟进](../frontend/src/modules/task/README.md) |
+| 模块 | 后端说明 | 前端说明 | 专题规则或运维 |
+| --- | --- | --- | --- |
+| identity | [身份与权限](../backend/modules/identity/README.md) | [会话](../frontend/src/modules/identity/README.md) | [飞书身份权限方案与实施边界](feishu-identity-plan.md) |
+| source | [来源与合同](../backend/modules/source/README.md) | [来源查询](../frontend/src/modules/source/README.md) | [来源读取](finance-source-reader.md)、[PL 脚本接入](pl-script-integration.md) |
+| sync | [同步与计划](../backend/modules/sync/README.md) | [同步工作区](../frontend/src/modules/sync/README.md) | [柠檬云后台任务](lemon-background-sync.md)、[NS 计划已实施/未实施范围](ns-customs-background-sync-plan.md) |
+| review | [财务核对与海关回执](../backend/modules/review/README.md) | [审核页面](../frontend/src/modules/review/README.md) | 本地已接入 0059 抬头功能，目标环境迁移与部署另行核实 |
+| task | [开票任务](../backend/modules/task/README.md) | [任务页面](../frontend/src/modules/task/README.md) | [进项发票资料](../backend/modules/task/invoice-files.md)、[指定合同补存工具](contract-recovery-20261126.md) |
+| invoice | [发票导入与版本](../backend/modules/invoice/README.md) | [发票台账](../frontend/src/modules/invoice/README.md) | [柠檬云接入](lemon-invoice-sync-plan.md) |
+| matching | [整单匹配与兼容边界](../backend/modules/matching/README.md) | [比对页面](../frontend/src/modules/matching/README.md) | [当前整单匹配规则](matching-whole-order-rules.md)：一票多单、一单一票；旧逐行契约另列兼容范围 |
+| settlement | [收汇、结汇与资料](../backend/modules/settlement/README.md) | [收汇页面](../frontend/src/modules/settlement/README.md) | 收汇总览、银行流水、香港中转与直接收汇以模块说明为准 |
+| writeback | [专用 NS 回写](../backend/modules/writeback/README.md) | [回写页面](../frontend/src/modules/writeback/README.md) | [部署与验证](ns-writeback-prepare.md)；不能按旧执行器删除清单处理 |
 
-## 集成与数据
+## 当前集成与专题
 
-| 文档 | 用途与状态 |
+| 文档 | 适用范围 |
 | --- | --- |
-| [NS 适配器](../backend/integrations/netsuite/README.md) | M2M 与 HTTP 适配层 |
-| [供应商账单只读查询](ns-vendor-bill-query.md) | 版本 3 按母采购内部 ID 批量查询的后端接口与样本核对工具；NS 部署及联调待完成 |
-| [PL 共用脚本接入](pl-script-integration.md)、[最新部署说明](../outputs/pl-lookup-example/PL联查最新部署说明.md) | 共用查询服务累计部署清单，含采购行真实报关单号补齐 |
-| [财务来源读取](finance-source-reader.md) | 报关原始行、Packing、采购关系及同步完整性 |
-| [字段映射](netsuite-pl-lookup.json) | NS 来源读取的字段配置依据 |
-| [PL 来源保存](pl-storage.md) | 既有本地保存用例与边界 |
-| [NS 权限](netsuite-vendor-invoice-permissions.md) | 记录访问权限专题 |
-| [NS 回写部署与验证](ns-writeback-prepare.md) | 已实现整票审核入队、候选查询、方案确认、回写预览与写入；写入脚本待 NS 部署和首笔验收 |
-| [NS 供应商账单回写方案](ns-vendor-bill-writeback-plan.md)、[按母单查询账单](ns-vendor-bill-query-api.md) | 后续写入方案与第 0 期统计；只读查询 RESTlet 已部署（线上修订号须部署时核实） |
-| [MySQL 资料入口](mysql/README.md) | 当前迁移导读与历史基础建表说明 |
-| [八张来源表](mysql/eight-table-relations.md) | 母采购、子采购、报关和发票来源关系 |
-| [报关关联结果表](mysql/customs-reconciliation-results.md) | 当前独立依据与关联结果表 |
-| [发票 Excel 扩展](mysql/invoice-excel-design.md) | 发票来源两表的扩展设计及 SQL 依据 |
+| [NS 适配器](../backend/integrations/netsuite/README.md)、[权限说明](netsuite-vendor-invoice-permissions.md) | NS 认证、请求与记录权限 |
+| [供应商账单只读查询](ns-vendor-bill-query.md)、[查询契约](ns-vendor-bill-query-api.md) | 查询接口、字段与部署记录；线上修订须另行核实 |
+| [NS 回写方案](ns-invoice-writeback-plan.md)、[账单回写方案](ns-vendor-bill-writeback-plan.md) | 设计依据；当前已接入和未验收边界以 writeback README/部署说明为准 |
+| [字段映射](netsuite-pl-lookup.json)、[财务来源接口](finance-source-api.md)、[PL 保存](pl-storage.md) | 来源字段、关联与既有保存用例 |
+| [柠檬云账号绑定](lemon-account-binding.md)、[接入与运维](lemon-invoice-sync-plan.md) | 现有绑定、两版账套、手动取票和版本保存 |
+| [免费版接入方案](lemon-free-edition-plan.md) | 已接入账套合并与免费版商品明细；第 1 节保留实施前差距，第 5 节为明细接入边界 |
+| [企微通知](wecom-supplier-notification-plan.md) | 群发提交与回执；群主确认、幂等和未知结果保护 |
+| [企微 RPA 方案](wecom-rpa-channel-plan.md) | 独立方案与保留成果；未因工作树清理并入正式通知链路 |
+| [总体工作台](invoice-workbench.md)、[发票状态筛选](invoice-match-status-filter.md) | 已有页面统计口径与操作 |
+| [MySQL 资料入口](mysql/README.md) | 当前迁移入口与历史 SQL 的区分 |
 
-SQL 文件位于 `mysql/`，不是统一自动迁移入口。4e 后仅使用 `backend/migrations/`，由 `db:upgrade` 初始化或向前升级；旧双链已退出代码。已有库不能重跑历史初始化脚本或因方案修订删除 v2 台账。
+docs/mysql 中早期六表、八表及增量 SQL 是设计资料，不是统一升级入口。表结构变更只进 backend/migrations；已有 v2 数据与历史审计不按旧“测试数据不迁移”说明清空。
 
-## 设计方案与历史资料
+## 历史与替代关系
 
-| 文档 | 阅读方式 |
+| 历史资料 | 当前替代入口 |
 | --- | --- |
-| [架构方案](history/architecture-plan.md) | 分层原则及早期目标；目标目录、worker、接口草案不等于已实现 |
-| [发票与子采购单整单匹配规则](matching-whole-order-rules.md) | 2026-10-30 已实施：一票对一张或多张完整子采购单，一张子采购单只由一张发票开具，发票少按差异结束（业务确认） |
-| [发票与已审核子采购行匹配方案](lemon-invoice-matching-plan.md) | 第 0 节为当前修订规则，其余明确标记为历史；版本与换算补强待实施 |
-| [柠檬云进项发票接入与运维](lemon-invoice-sync-plan.md) | 已实现正式用户 Token、账套选择、手动拉票、版本保存；部署步骤与明细/正式联调边界 |
-| [11 月试用上线执行方案](launch-plan-2026-11.md) | 2026-10 会议需求对照现状、改动关联点、待确认问题与 P0/P1/P2 任务排期（待评审） |
-| [柠檬云免费版账套接入方案](lemon-free-edition-plan.md) | 免费版只读核实；open2 拉票修正、两版账套合并、购买方取账套名称已实施；免费版商品明细待调研 |
-| [柠檬云后台拉票与每日计划](lemon-background-sync.md) | 全部授权账套队列、持久任务、日期分片、每日回扫、失败重试和迁移部署 |
-| [企业微信供应商开票通知接入方案](wecom-supplier-notification-plan.md) | 第一阶段已接入：合同与通知提交、群主确认、目标群回执、幂等与异常恢复；真实定向验收待完成 |
-| [完整业务数据库设计](mysql/purchase-customs-invoice-schema-design.md) | 既有字段核实与目标设计，区别已存在表和计划表 |
-| [单据存储执行方案](history/document-storage-execution-plan.md) | 阶段性存储方案；按当前模块实现核对 |
-| [PL 关联设计审查](history/pl-join-design-review.md) | 关联依据的设计评审背景 |
-| [早期 Suitelet 方案](history/ns-suitelet-realtime-plan.md) | 历史设计，当前接入以共用脚本说明为准 |
-| [参考项目评审](history/reference-project-review.md) | 外部项目的参考分析，不是本项目目录或实现 |
-| [历史实施记录](history/implementation-notes.md) | 从根 README 移入的功能、数据补拉与验收记录，保留原语境 |
+| [早期架构方案](history/architecture-plan.md)、[v2 迁移与验收](history/architecture-v2-transition.md) | 当前架构、后端/前端规则及各模块 README |
+| [原逐行匹配方案](lemon-invoice-matching-plan.md)、[逐行/部分开票历史](history/matching-line-allocation.md) | matching README 与当前整单规则；不恢复一单多票或旧请求体 |
+| [11 月试用排期](launch-plan-2026-11.md) | 根 README 的当前能力与各模块实际边界；旧日期不是当前交付承诺 |
+| [数据库增量方案](history/database-incremental.md) | 当前数据库约束、生成图、实体与迁移 |
+| [存储执行方案](history/document-storage-execution-plan.md)、[PL 关联审查](history/pl-join-design-review.md) | source/review/task 模块及当前来源接口 |
+| [Suitelet 早期方案](history/ns-suitelet-realtime-plan.md)、[PL 旧页面](history/pl-lookup.md) | PL 脚本接入与 source 模块 |
+| [参考项目审查](history/reference-project-review.md) | 当前架构；参考项目不决定本项目技术栈或目录 |
+| [历史实施记录](history/implementation-notes.md)、[本地清理记录](history/local-cleanup-inventory-20261208.md) | 保留时点与操作证据，不作为当前业务规则和测试结果 |
 
-新增文档按用途放置：当前实现与专题说明放 `docs/`，业务规则优先更新所属模块 README，数据库资料放 `docs/mysql/`，阶段记录放 `docs/history/`。避免在根 README 持续追加阶段日志或复制另一份架构规范。
+新增业务规则优先更新所属模块及其唯一专题正文，索引只链接；阶段日志放 history。已有多处重复陈述时保留一个当前入口，其余注明替代关系。

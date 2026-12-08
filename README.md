@@ -6,23 +6,23 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 
 | 需要了解什么 | 入口 |
 | --- | --- |
-| 目标架构与开发规则（分步实施中） | [架构设计 v2](docs/architecture/README.md) |
+| 当前架构与模块边界 | [架构设计](docs/architecture/README.md) |
 | 目录归属、启动入口、配置和依赖 | [项目目录与架构地图](docs/project-structure.md) |
 | 页面 → 接口 → Service → 数据表及未衔接部分 | [系统整体链路与实现关系](docs/system-chain.md) |
 | 配置、部署、数据库、方案和模块文档 | [文档索引](docs/README.md) |
 | Linux ECS Docker 部署 | [Docker 部署说明](docs/docker-deploy.md) |
-| 编码约束与分层规则 | [协作规范](AGENTS.md)、[架构方案](docs/history/architecture-plan.md) |
+| 编码约束与分层规则 | [协作规范](AGENTS.md)、[后端规则](docs/architecture/backend-rules.md)、[前端规则](docs/architecture/frontend-rules.md) |
 | 界面与前端工程规范 | [设计基准](design.md)、[前端统一规范](docs/frontend-conventions.md) |
 | 历次功能、数据补拉和验收记录 | [历史实施记录](docs/history/implementation-notes.md) |
 
 ## 当前能力与边界
 
-以下描述代码接入情况；不表示目标环境已完成迁移、NS 脚本部署或真实联调。
+以下描述当前本地工作区的代码接入情况，包含尚未提交的改动；不表示目标环境已完成迁移、NS 脚本部署或真实联调。业务规则先读所属模块 README，历史方案不覆盖当前规则。
 
 | 入口 | 当前实现 | 主要边界 |
 | --- | --- | --- |
 | `/login`、`/settings/access`、`/settings/access/roles` | 飞书登录与应急管理员登录；人员角色授权、页面权限配置、菜单与接口访问校验 | 会话保存在单进程内存中；页面访问与具体业务操作权限分开，部署前须执行 `0041_identity_role_pages` 迁移 |
-| `/sync/ns` | NS 分页读取；子采购和报关可补齐来源并保存 | 没有持久定时同步队列；依赖来源接口及字段配置 |
+| `/sync/ns` | NS 手动分页读取、持久保存记录及每日定时回扫计划 | 手动整段翻页仍由页面推进；按创建日期回扫，修改时间增量游标未启用；计划启用与真实范围验收另行核实，见 [sync](backend/modules/sync/README.md) |
 | `/workbench`（默认首页） | [总体工作台](docs/invoice-workbench.md)：关键指标、业务流程分布、待办处理、供应商待收金额与已开票趋势 | 仅汇总已入库数据，口径见页面说明；超期暂不展示 |
 | `/settlement/overview` | [收汇总览](backend/modules/settlement/README.md#收汇总览2026-11-19)：应收、客户实收、未收金额及香港中转 / 直接收汇拆分，按币种和收货人查询 | 累计已登记数据；香港汇回不重复计入客户实收，手续费单列，不代表订单收齐或结汇状态 |
 | `/pl-reconciliation` | 通过 NS 共用脚本实时查询采购报关依据 | 只读对照，页面查询不自动入库或审核 |
@@ -32,9 +32,9 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 | `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，附件尚未接入 |
 | `/matching`、`/matching/:invoiceId` | 比对建议审核队列、逐项比对、人工通过 / 驳回 / 取消、人工分配、版本复核与原子替换；通过后自动更新任务收票进度 | 子采购币种待核实时不能通过；不写 NS |
 
-审核、匹配、人工通知登记是不同状态。旧 NS 通用回写执行器已移至 `archive/writeback` 分支；旧库的 `ns_previews`、`ns_target_locks`、`ns_audit` 表和数据继续保留。主线现已实现专用[回写准备阶段 A/B](docs/ns-writeback-prepare.md)：整票审核入队、只读查询、不可变账单分配方案；尚无 NS 写入能力。当前缺口和建议衔接顺序统一维护在[系统链路](docs/system-chain.md)，各模块规则见[文档索引](docs/README.md)。
+审核、匹配、人工通知登记是不同状态。旧 NS 通用执行器已退出当前代码；当前专用 [writeback](backend/modules/writeback/README.md) 已接入整票审核入队、只读查询、不可变方案、回写预览、写入及结果核实。写入受总开关、脚本配置、供应商白名单和持久目标锁控制；代码接入不代表 NS 脚本已部署或真实写入已验收，见[部署与验证](docs/ns-writeback-prepare.md)。旧库 `ns_previews`、`ns_target_locks`、`ns_audit` 的清理须管理员另行核实。当前链路与待衔接事项见[系统链路](docs/system-chain.md)，各模块入口见[文档索引](docs/README.md)。
 
-供应商账单只读查询第一阶段已在本地实现：`POST /api/source/vendor-bills/query` 按 NS 供应商内部 ID（`vendorId`）和母采购内部 ID 列表（`purchaseOrderIds`，最多 20 个）查询，契约版本为 3，按母单返回全部可见账单、金额及明细一致性。不依赖现网平台查询函数；NS 新 RESTlet 的部署与真实对照尚未完成，不保存分配、不改变审核或写入 NS，配置及核对工具见[接入说明](docs/ns-vendor-bill-query.md)。
+供应商账单只读查询 `POST /api/source/vendor-bills/query` 按 NS 供应商内部 ID（`vendorId`）和母采购内部 ID 列表（`purchaseOrderIds`，最多 20 个）查询，契约版本为 3，返回账单、金额及明细一致性。此查询入口不保存分配、不改变审核、不写 NS。历史部署记录见[接入说明](docs/ns-vendor-bill-query.md)与[回写部署说明](docs/ns-writeback-prepare.md)，目标环境脚本修订与真实对照须另行核实。
 
 ## 目录速览
 

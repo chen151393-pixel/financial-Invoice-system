@@ -1,5 +1,7 @@
 # matching 模块：发票比对
 
+当前新建议与人工关联采用[整单规则](../../../docs/matching-whole-order-rules.md)：一票可对应多张完整子采购单，一张子采购单只能由一张发票开具。下文旧逐行比对、分次收票标签及历史章节只解释兼容入口和已有数据，不开放新的一单多票业务。
+
 ## 任务资料的进项发票文件只读门面（2026-12-07）
 
 `public.invoice_file_scope(connection, purchase_line_ids, declaration_ids)` 按当前有效的已通过分配读取关联进项发票及文件归档事实，供 task 在同一连接中组合详情。待审核、取消、待复核、失效分配和作废/红冲票不返回；按发票与报关单各保留一份文件，使用已有上传记录，不与 NS 下载的报关发票混用。详情字段与上传入口见[任务资料说明](../task/invoice-files.md)。
@@ -22,6 +24,8 @@
 - 不改已通过分配，不发布 `AllocationChanged`，不调用 NS，无迁移。被驳回的发票可重新生成建议或人工关联其他子采购单。验证 `test_matching_taken_proposals.py`。
 
 ## 按 NS 子采购合同合并行定位发票行（2026-11-09）
+
+实现边界：本节描述 matching 当前的 NS 子采购品名/单位分组。source 当前本地合同已调整为按已审核海关行组织，两者还没有完成口径衔接与整体验收；不能把新合同的行直接视为本节分组结果。当前 source 规则见[合同说明](../source/README.md)。
 
 - 发票按 NS 子采购合同开具，合同把报关品名（区分大小写）与单位相同的子采购明细合并为一行，单价 = 合计 ÷ 数量。`policy/contract_row_policy.py` 按同一口径合并，`order_group_policy.order_parts` 以合同行合计定位发票行，解决发票多行同名（如两行都是 PVC膜）时得分并列、整单被阻断的问题。
 - 数量足额、金额只差不超过 0.01 元的尾差视为开足，不要求说明、不按差异结束。
@@ -61,12 +65,7 @@
 
 ## 手动整单关联（2026-10-29）
 
-人工关联的最小单位改为整张子采购单；可部分开票。
-
-- `POST /api/matching/manual-orders/candidates/query`（`invoiceId`、`invoiceItemId`、`keyword`，沿用 `CandidateQuery`）：有效任务行按子采购单号、母单号、供应商、品名、报关单号筛选后按子采购单归并，读取整单全部有效来源行及其任务行（含已开完的行）。返回每张单的合计剩余应开（单位或币种不同时为空）、发票行对全部可分配明细剩余应开的整单比对与置信度、`block`、`lines`（未开完的明细）。按置信度、备注命中、单号排序。`keyword` 为空时 `rows` 只含置信度最高、可选且置信度大于 0 的一张（没有则为空），`total` 为全部候选张数，供页面默认展示；`keyword` 非空时至少 3 个字符（否则 400），最多返回 20 张。整单资格与自动建议共用 `order_group_policy.order_shares`：任一明细不在有效应开范围、依据变化、已按差异结束或进度不一致时整单不可选；已开完的明细不列出。
-- `POST /api/matching/manual-orders`（`requestId`、`invoiceId`、`invoiceItemId`、`purchaseOrderId`、`invoiceVersionId`、`lines[{purchaseLineId, quantity, amount}]`、`note`、可选 `replaceAllocationId` + `replaceReason`）：`lines` 必须恰好覆盖该单当前全部可分配明细，数量与金额可为 0（本票不开）但须成对，至少一行大于 0。服务在账本锁内重新读取，取消被替换的原关联（须为本票已确认记录），写入整组分配（`checks.group.manual`，置信度为空，页面显示“人工关联”），随即按整单审核规则逐条通过（`group_view_service.approve_rows`）。存在不一致项或超出剩余应开时须填写说明；超出发票行容量、同行已有待审核建议、明细不一致等返回 409；任一失败整体回滚。重复提交按派生请求编号与请求指纹返回原结果，不同内容复用编号返回 409。
-- 旧逐行接口 `POST /candidates/query`、`POST /allocations`、`POST /allocations/{id}/replace` 详情页已不再调用，保留给既有测试与可能的外部调用方；确认无调用方后删除。无数据库迁移，不触发 NS 写入。
-- 验证：`backend/tests/test_matching_manual_order.py`（整单候选与明细、部分开票整组保存并通过及幂等、须覆盖全部明细、发票行容量与超开说明回滚、待审核建议阻止）。
+历史实现，已由上文的一单一票规则替代。原参数与页面说明移至[逐行与部分开票历史](../../../docs/history/matching-line-allocation.md)，不能用于当前新关联。
 
 ## 置信度优先建议（2026-10-29 补充）
 
@@ -80,32 +79,11 @@
 
 ## 整单匹配规则（2026-10-29，替代逐行建议）
 
-一个发票行对应一张或多张**完整**子采购单，不拆分子采购明细行；审核整组通过或驳回。
-
-1. **召回**：备注命中子单或母单时，只在命中的子采购单（母单取其全部子单）中组合；都未命中才按供应商模糊匹配召回。
-2. **整单资格**：子采购单全部有效明细都有当前开票任务与审核依据、币种明确、未按差异结束，且每行品名唯一对应一条发票行、单位相同（按单位字典名称）。
-3. **组合**（`policy/order_group_policy.py`）：所选子采购单的剩余应开数量与含税合计须与发票行**完全相等**；先求覆盖整张发票的唯一组合，不成立时逐行求只涉及该行的唯一组合。没有组合、组合不唯一（如两张单金额相同可互换）、部分开票、超开或单位不同时**不自动建议**，由人工在详情页手动关联中处理（详情页的“整张子采购单匹配”表单已于 2026-10-29 移除，后端接口保留）。
-4. **比对项**（`policy/group_comparison_policy.py`，权重 `GROUP_WEIGHTS` 在 `comparison_policy.py`）：子采购单号 15、销售方与供应商 15、购买方 5、品名 15、单位 10、数量合计 15、合计金额（含税）15、税额 10。
-   - **供应商模糊匹配**（`supplier_result`）：去掉括号内容、“股份有限公司/有限责任公司/有限公司/公司”后缀和开头地名（省级简称、常见城市及“省/市/区/县”结尾的行政区名）后，相同或互相包含为一致；否则相似度 ≥ 0.6 为部分一致（须填写说明），更低为不一致。逐行比对与召回使用同一规则。
-   - **税额**：子采购税额 = 各税率的含税合计 × 税率 ÷（1 + 税率），按税率四舍五入到分，与票面税额相差不超过 0.05 元为一致。税率来自 NS 子采购明细税码（source `tax_rate`），未同步时显示“未校验”、不要求说明。
-   - **合计金额**：发票行价税合计对该行对应子采购明细的含税合计，容差 0.01 元；多行发票按各行对应范围汇总，不在每行重复整张采购单总额。原申报价项已移除，不再重复展示金额核对。
-5. **存储与审核**：组内每条子采购明细仍单独记一条分配（任务按行计算收票进度），`checks.group` 保存组 ID 与子采购单 ID。`POST /api/matching/groups/{groupId}/confirm`（`invoiceId`、可选 `invoiceVersionId`、`note`）在同一账本事务内逐条通过，任一条失败全部回滚；需说明时说明作用于全组；同一操作重复提交返回原结果。`POST /api/matching/groups/{groupId}/reject` 整组驳回。组内记录不能单独通过或驳回（409）；批量通过按组处理，组内任一条不满足条件时整组跳过。
-6. **视图**：`GET /api/matching/invoices/{id}` 新增 `groups`（`orders`、各发票行 `checks/confidence/quantity/amount/lines`、`noteReasons`、`confirm/reject` 能力、`allocationIds`），按当前来源实时重算。另返回 `linkedGroups`，仅包含组内全部已确认、依据有效且有整单应开快照的关联；复用整单展示结构，`confirm/reject` 均不可用。已关联详情沿用审核时保存的比对项、置信度及 `orderShare` 应开数量金额，不按收票后的剩余量重算。少开时同时保留实际关联数量金额，不能将分配量冒充整单应开。
-
-   2026-10-30：`linked_comparison_service.py` 提供已关联整单只读视图，`group_comparison_view.py` 复用待审与已关联的展示投影。部分取消、待复核、来源缺失或旧记录缺少整单证据时不组装完整已关联整单，前端逐条展示原分配详情。读取不写库，不修改审核与任务进度，无迁移、不调用 NS。验证见 `test_matching_linked_details.py`。
-7. **换算**：页面不再填写换算分子、分母与换算证据，默认 1 / 1；单位不同时以审核说明作为数量口径依据（单位不一致本身要求说明）。接口仍接受换算参数供既有调用方使用。
-8. **迁移影响**：已有的逐行或拆分建议保留，点“重新生成建议”时由整单建议替代；已逐条通过的分配不动，如需改为整单，请先删除这些关联再重新生成。无需 matching 表结构迁移；source 新增迁移 `0038`（子采购明细税率）。
-
-验证：`test_matching.py`、`test_matching_order_priority.py`（召回范围、供应商模糊规则、组合唯一性）、`test_matching_whole_order.py`。
+历史实现，已由上文的一单一票规则替代。原参数与页面说明移至[逐行与部分开票历史](../../../docs/history/matching-line-allocation.md)，不能用于当前新关联。
 
 ## 整张子采购单匹配（2026-10-28）
 
-- 详情页主入口以整张子采购单为候选，按备注中的子单或母单优先排列；显示供应商、采购公司、账套、完整明细数与剩余应开合计。不同单位或币种不强行相加。原逐行分配保留在“逐行分配与历史记录”，用于部分开票及差异处理。
-- `POST /api/matching/order-candidates/query`：`invoiceId`、`keyword`、`page/pageSize`、`conversionNumerator/Denominator`；返回分页候选、`fingerprint`、`confirm.allowed/reason`、风险提示及逐行 `allocations` 预览。`source.public.purchase_order_lines` 校验整单全部有效来源行均有当前审核依据，不能将部分任务行当作整单。
-- `POST /api/matching/orders/confirm`：`requestId`、`invoiceId`、`purchaseOrderId`、`fingerprint`、可选 `invoiceVersionId`、换算因子与证据、审核说明 `note`。服务在账本锁内重新生成预览并校验摘要，复用原分配审批逻辑，全部明细在同一事务提交；任一失败全部回滚。重复请求须操作者、参数和证据完全一致，不重复占用。已有确认分配的发票不能再整单分配。
-- 保留票面原始行：单行汇总票按采购各行剩余数量和金额生成多条分配；每个发票行的数量、金额均须精确守恒。多行票只接受品名唯一对应，同名发票行存在歧义、混合未识别品名或合计不符时阻止整单确认，转逐行核实。不同单位仍需真实换算证据，不用金额相等代替单位校验。
-- （已由 2026-10-29 整单匹配规则替代）单行汇总票存在唯一可完整分配整单时，自动建议拆到该单实际明细；重新生成替换旧待审建议并保留历史。无法形成完整整单方案时保留原逐行建议供核实，不自动确认。整单确认会在同一事务驳回该票原待审建议，并追加确认分配。
-- 关键实现：`order_matching_policy.py`、`order_candidate_service.py`、`order_confirmation_service.py`、`order_proposal_service.py`；验证：`test_matching_whole_order.py`。无需数据库迁移，不执行 NS 写入。旧逐行接口仍由折叠区及已有调用方使用，待部分分配入口迁移后再删除，当前不移除。
+历史实现，已由上文的一单一票规则替代。原参数与页面说明移至[逐行与部分开票历史](../../../docs/history/matching-line-allocation.md)，不能用于当前新关联。
 
 ## 整票审核队列（2026-10-28）
 
@@ -140,7 +118,7 @@
 
 | 层 | 文件 | 说明 |
 | --- | --- | --- |
-| controller | `matching_controller.py` | `/api/matching`：`GET /invoices/{id}`、`POST /queue`、`POST /summaries`、`POST /candidates/query`、`POST /allocations/{id}/confirm`、`/reject`、`/cancel`、`POST /allocations`（人工新建）、`POST /allocations/confirm-batch`、`POST /proposals/generate` |
+| controller | `matching_controller.py` | 新关联使用 `/manual-orders`、`/orders/confirm` 和 `/groups/{id}/confirm`；以下逐行入口含兼容契约，非当前新业务默认入口。`/api/matching`：`GET /invoices/{id}`、`POST /queue`、`POST /summaries`、`POST /candidates/query`、`POST /allocations/{id}/confirm`、`/reject`、`/cancel`、`POST /allocations`（人工新建）、`POST /allocations/confirm-batch`、`POST /proposals/generate` |
 | service | `proposal_service.py` | 生成建议；`on_invoices_imported` 订阅函数 |
 | | `allocation_service.py` | 审核动作、加锁、发布事件 |
 | | `matching_query_service.py` | 发票比对视图、审核队列、列表摘要、人工分配候选 |
@@ -164,7 +142,7 @@
 **逐行比对项与置信度**（人工候选与逐条分配使用；整单建议见文首。权重：采购订单号 15、供应商名称 15、购买方 10、品名 15、单位 15、数量 15、含税金额 15；备注命中子单或母单均计订单满分）
 
 - 一致得满分，一方包含另一方得一半；置信度 80 以上高、50–79 中、50 以下低。
-- 品名比对前去掉发票品名开头的税收分类（如 `*化学品*`），对应子采购行的品名（`declaration_name`，为空时使用 `item_name`）；本次分配数量、金额不超过剩余应开时支持分次收票，不因未收齐而降分；收齐金额容差 0.01 元。
+- 品名比对前去掉发票品名开头的税收分类（如 `*化学品*`），对应子采购行的品名（`declaration_name`，为空时使用 `item_name`）；旧逐行兼容检查按本次分配与剩余额度评估；其中分次收票标签仅解释历史分配或旧接口，不是当前整单业务准入规则。整单尾差与资格按当前规则处理。
 - 子采购单位为空记为不一致（注明"子采购单位缺失"）。
 
 **不能通过**（返回 409）
@@ -269,7 +247,7 @@ MySQL 的 `SUM(CASE ...)` 返回 Decimal，待审核建议非空时曾导致队�
 
 ## 含税合计与“只看异常”（2026-10-29）
 
-- 发票比对统一显示“合计金额”（接口 key 仍为 `amount`），使用发票价税合计与对应子采购明细含税金额。原 `price` 申报价项移除；报关金额、销售汇率与发票不含税金额不再参与发票匹配校验，财务核对的申报幅度规则仍保留。逐行部分开票沿用剩余额度判定；整单建议按所选明细合计核对。
+- 发票比对统一显示“合计金额”（接口 key 仍为 `amount`），使用发票价税合计与对应子采购明细含税金额。原 `price` 申报价项移除；报关金额、销售汇率与发票不含税金额不再参与发票匹配校验，财务核对的申报幅度规则仍保留。剩余额度判定保留给旧逐行兼容及历史解释；新整单建议按完整子采购单的当前规则核对，不据此开放部分开票。
 - 备注按完整单号依次匹配子采购单、母采购单、**子采购单明确关联的销售订单**。销售单号来自 source 同账套关联；识别“销售订单 #”显示前缀及全角字符，不把长单号、其他子单或金额相同视为命中。说明展示命中的订单类型与单号。
 - 本例备注 `VIE260529-01` 命中子采购的关联销售订单；`7,523.89 + 978.11 = 8,502.00` 与采购含税金额一致。单号没有已同步关联时仍提示不一致，需补同步或人工核实。
 - 比对队列 `anomaly`：all / abnormal（需要说明或当前不能通过）/ normal。按异常筛选时逐条计算比对项，单次最多核对 3000 条（超过时返回 `notice` 提示缩小范围），分档计数按筛选结果统计。金额差异仍须说明；历史建议快照的 `price` 项在工作台异常统计中忽略。

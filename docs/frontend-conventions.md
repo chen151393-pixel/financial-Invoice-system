@@ -4,7 +4,7 @@
 
 ## 1. 基准与职责
 
-保留现有中文企业后台的导航与业务布局。当前所有页面复用 shared/components/AppFrame.tsx 与 app-frame.css；原型与演示页面已删除，公共框架和导航不依赖演示数据。
+保留现有中文企业后台的导航与业务布局。正式业务页面复用 shared/components/AppFrame.tsx 与 app-frame.css，登录页独立；旧 app/、worker/ 原型已删除。现有 tasks/workflow-demo 为受权限约束、未加入正式导航的隔离原型，公共框架和正式数据不依赖其模拟结果。
 
 前端只负责表现和交互，所有校验、计算、业务权限、分页和统计来自后端。中文标签、字段错误与状态展示保持一致。重构阶段保持已接受的视觉基准；需要整站改版时作为独立任务处理。
 
@@ -35,7 +35,7 @@
 | Feedback | 成功、失败和处理中反馈，绑定实际响应 |
 | Sidebar（已提取） | 菜单分组、图标、选中态、徽标、品牌及页脚；菜单项可带子页面列表（`children`）；菜单由调用方传入 |
 
-`frontend/src/shared/components/Sidebar.tsx` 与同目录 `sidebar.css` 提供统一侧栏。调用方传 `groups`、`activeId`、`onNavigate`、`brand` 和可选 `footer`，不向组件塞入业务数据查询、角色判断或模拟连接状态。菜单项内容较多需要分页面时（2026-11-17，首个为结汇对账），在 `navigation.tsx` 给该项配置 `children`，子页面路径登记在 `paths.ts` 的 `subViewPaths`，页面通过 `activeChildId` 标出当前子页面；子页面沿用所属菜单项的页面权限，窄屏只显示简称。当前由演示入口的八个模块复用，正式 PL 核对页也复用该侧栏。
+`frontend/src/shared/components/Sidebar.tsx` 与同目录 `sidebar.css` 提供统一侧栏。调用方传 `groups`、`activeId`、`onNavigate`、`brand` 和可选 `footer`，不向组件塞入业务数据查询、角色判断或模拟连接状态。菜单项内容较多需要分页面时（2026-11-17，首个为结汇对账），在 `navigation.tsx` 给该项配置 `children`，子页面路径登记在 `paths.ts` 的 `subViewPaths`，页面通过 `activeChildId` 标出当前子页面；子页面沿用所属菜单项的页面权限，窄屏只显示简称。当前正式业务工作区复用该侧栏，菜单按身份权限提供；隔离任务原型不加入正式导航。
 
 组件公共参数用清晰的类型声明；避免增加几十个布尔开关把表格、卡片、表单硬塞进一个组件。业务特有的 CandidateList、InvoicePaper 等放回模块。
 
@@ -54,7 +54,7 @@ frontend/src/modules/matching/
 
 新路由接入后才移除旧入口；同一个功能不能同时维护两套页面和两套状态逻辑。
 
-采购报关联查保留 `/pl-reconciliation`，由 `frontend/src/app/PlWorkspacePage.tsx` 装配公共侧栏及 source 模块；默认首页和未知路径（含旧 `/demo` 地址）进入总体工作台 `/workbench`。页面按 NS 共用查询结果展示15/17列有序明细。独立“财务核对”使用 `/review` 和 `ReviewWorkspacePage.tsx`，展示报关主行、报关与采购同列对照及整单审核；两页使用不同接口与状态，不加载模拟数据。旧记录校对与写回、PL 单联查页面已删除；首页进入[总体工作台](invoice-workbench.md)。Excel 导出保留在 NS 原 Suitelet 页面。
+采购报关联查保留 `/pl-reconciliation`，由 `frontend/src/app/PlWorkspacePage.tsx` 装配公共侧栏及 source 模块；首页和未知路径按身份可访问页面跳转，优先总体工作台，无权访问时进入允许的页面。页面按 NS 共用查询结果展示15/17列有序明细。独立“财务核对”使用 `/review` 和 `ReviewWorkspacePage.tsx`，展示报关主行、报关与采购同列对照及整单审核；两页使用不同接口与状态，不加载模拟数据。旧记录校对与写回、PL 单联查页面已删除；首页优先进入[总体工作台](invoice-workbench.md)，仍须满足页面授权。Excel 导出保留在 NS 原 Suitelet 页面。
 
 ## 5. 统一交互
 

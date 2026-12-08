@@ -1,5 +1,7 @@
 # 报关关联依据与当前结果表
 
+适用范围：历史数据库资料。本文属于已退役 business 模块及旧 customs_reconciliation_results 表设计；当前来源关联在 source，海关回执与审核在 review，不再创建该旧表或旧模块。当前替代入口为[生成的表与迁移对照](schema-map.md)、[数据库约束](../architecture/database.md)及[模块文档](../README.md)。
+
 所属模块：`business`。表名：`customs_reconciliation_results`。增量版本：`0005_customs_relations`，前置版本 `0004_invoice_allocations`。
 
 一张报关单保存一条当前核对记录，重复拉取更新同一条记录。原始报关子行、Packing、母子采购来源关系及NS脚本计算的逐行结果集中保存在此表。多行数组仍使用JSON，当前不另建逐行分配表；数量、金额保持来源十进制字符串，不能转浮点。

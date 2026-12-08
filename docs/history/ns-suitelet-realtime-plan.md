@@ -1,5 +1,7 @@
 # NS 内部「PL 单联查」搜索页面执行方案
 
+适用范围：历史记录，仅供追溯，不作为当前开发指令。当前接入见[PL 脚本说明](../pl-script-integration.md)及[source](../../backend/modules/source/README.md)，旧部署步骤不表示目标环境仍适用。
+
 日期：2026-09-14。状态：设计方案；后续已新增本地 SuiteScript 源码及模拟测试，见 [脚本及部署说明](../../SuiteScripts/pl_lookup/README.md)。尚未在 NS 创建搜索、上传脚本或部署，未修改现有业务接口。下文保留设计与验收要求，实际已实现范围和限制以脚本说明为准。
 
 ## 1. 要交付的功能

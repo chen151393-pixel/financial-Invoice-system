@@ -33,7 +33,7 @@ backend/
 | 已有代码 | 用途 | 规则 |
 | --- | --- | --- |
 | `core/config.py` | 读取配置 `load_settings()` | 新配置项加在这里，不在模块里直接读环境变量 |
-| `core/database.py` | 创建引擎 | 第 3 步收口后是唯一的数据库入口 |
+| `core/database.py` | 创建引擎 | 当前唯一的业务数据库入口 |
 | `core/schema.py` | `identifier()`、`document`、`table_options` | 新表的字符串主键、长文本、MySQL 表选项都用它 |
 | `core/errors.py` | `ApiError(status, message)` | 所有业务错误都抛它，不自定义异常响应格式 |
 | `core/dto.py` | `StrictModel`（禁止多余字段、严格类型） | 所有请求 DTO 继承它 |
@@ -47,9 +47,7 @@ backend/
 | `integrations/wecom.py` | 企微群查询 | 同上 |
 | `integrations/contract_archive.py` | 合同共享盘 | 同上 |
 
-计划新增的公共能力（实施时再建，不预建）：
-
-- `core/scheduler.py`：定时调用 Service 的运行器（第 9 节）。
+后台运行器已经在 `sync/service/scheduled_worker.py` 等文件中实现，见第 9 节；不按旧方案另建 `core/scheduler.py`。
 
 ## 4. 模块内部结构
 
@@ -84,7 +82,7 @@ modules/task/
 
 - 只建用得到的层目录；简单模块可以没有 `mapper/`、`policy/`。
 - 同一业务对象在各层的文件名一致：`task_dao.py`、`task_service.py`、`task_controller.py`。看文件名就能找到同一对象的所有代码。
-- 现有扁平文件（如 `reconciliation/group_dao.py`、`task_dao.py`）在第 4 步按此结构移动，内容不变。
+- 旧模块迁移已经完成，不再从已删除的 reconciliation 等目录恢复代码。现有模块内文件按本次业务对象渐进整理，不为目录形式重写无关功能。
 
 ### 4.1 各层职责
 
@@ -112,22 +110,10 @@ modules/task/
 ### 5.2 事件（写入其他模块的唯一方式）
 
 ```python
-# review/public.py —— 发布方定义事件契约
-@dataclass(frozen=True)
-class ReviewApproved:
-    account: str
-    declaration_id: str
-    snapshot_id: str
-    revision: int
-    purchase_lines: tuple[ApprovedPurchaseLine, ...]
-
-# review/service/review_service.py —— 在自己的事务中发布
-with self.engine.begin() as connection:
-    review_dao.approve(connection, ...)
-    self.events.publish(connection, ReviewApproved(...))
-
-# app.py —— 只在这里登记订阅
-events.subscribe(ReviewApproved, task_services.task.on_review_approved)
+# app.py:create_events 中的实际订阅顺序；事件契约在 review/public.py。
+# InvoiceReady 表示当前财务与海关两项审核均通过。
+events.subscribe(InvoiceReady, on_review_approved)
+events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events=events))
 ```
 
 - 订阅方在发布方的事务中同步执行，使用传入的 `connection`；任何一方失败，整个事务回滚。
@@ -135,11 +121,11 @@ events.subscribe(ReviewApproved, task_services.task.on_review_approved)
 - 发布方不知道谁在订阅；新增订阅不需要修改发布方。
 - 事件名用过去式：`ReviewApproved`、`AllocationChanged`、`SourceChanged`。
 
-**2026-10-15 已实施补强**：版本、失效传播和事件次序以[数据库设计第 10.7 节](database.md#107-门面事件与事务契约)为准。`ReviewApproved` 在同一事务中由 task 先生成 / 换版，再由 matching 重算并发布 `AllocationChanged`；顺序在 app 显式登记与测试。已实现 `InvoiceChanging` 的发票换版前锁定、`InvoiceChanged` 的分配失效传播，以及 `SourceChanged` → `PurchaseBasisInvalidated` 的来源与审核依据失效传播。task 消费的是带当前依据 ID、账本摘要的绝对合计，不读取 matching 私有表，也不重复累加事件。
+**2026-10-15 已实施补强**：版本、失效传播和事件次序以[数据库设计第 10.7 节](database.md#107-门面事件与事务契约)为准。`ReviewApproved` 表示财务审核事实；`InvoiceReady` 双审核放行后在同一事务中由 task 先生成 / 换版，再由 matching 重算；顺序在 app 显式登记与测试。已实现 `InvoiceChanging` 的发票换版前锁定、`InvoiceChanged` 的分配失效传播，以及 `SourceChanged` → `PurchaseBasisInvalidated` 的来源与审核依据失效传播。task 消费的是带当前依据 ID、账本摘要的绝对合计，不读取 matching 私有表，也不重复累加事件。
 
 ### 5.3 检查
 
-`tests/test_architecture.py` 静态检查：只导入 `public.py`、无循环依赖、DAO 只访问本模块表、`core/` 和 `integrations/` 不导入 `modules/`。新增模块或依赖方向时同步更新检查表。
+`tests/test_architecture.py` 静态检查跨模块导入、文件依赖循环，以及 `core/` 和 `integrations/` 对业务模块的依赖。DAO 表归属、动态调用、事务与业务读写方向仍须审查，不能把静态检查通过等同于这些约束全部满足。当前已知衔接事项见[架构设计](README.md)第 3.1 节。
 
 ## 6. 文件大小
 
@@ -167,7 +153,7 @@ events.subscribe(ReviewApproved, task_services.task.on_review_approved)
 表结构以[数据库设计](database.md)为准。
 
 - 一个数据库（业务 MySQL）、一个引擎。每张表只属于一个模块，归属见[架构设计](README.md)第 5.1 节；只有所属模块的 DAO 可以读写。
-- **表名以模块名开头**：`source_`、`review_`、`task_`、`invoice_`、`matching_`、`sync_`。
+- **表名以模块名开头**：包括 `identity_`、`source_`、`review_`、`task_`、`invoice_`、`matching_`、`sync_`、`settlement_`、`writeback_`；具体表与主键以实体和迁移为准。
 - 主键 `BIGINT UNSIGNED AUTO_INCREMENT`；时间 `DATETIME(6)` 存 UTC；每张表有 `created_at`、`updated_at`。
 - 金额、数量用 `DECIMAL`，Python 中用 `Decimal`，禁止 `float`；接口中以十进制字符串传递。
 - 模块内建外键；**跨模块只保存 ID，不建外键**。
@@ -179,9 +165,9 @@ events.subscribe(ReviewApproved, task_services.task.on_review_approved)
 
 ## 9. 定时任务
 
-- `core/scheduler.py` 只负责按配置周期调用 `sync` 模块的 Service，不包含业务逻辑。
+- 定时计划与持久批次归 `sync`；复用 `service/scheduled_worker.py`、`ns_plan_worker.py` 和既有 Service，不新增另一套调度或保存规则。装配与启停在 `app.py`。
 - 同一任务同一时间只运行一个实例（数据库锁）。
-- 每次运行写入 `sync_runs`（开始、结束、结果、条数、错误）；增量位置写入 `sync_cursors`。
+- 计划、批次、分页与日期分片写入 sync 所属表，实际归属见模块 README。NS 当前按创建日期窗口回扫，`sync_cursors` 修改时间增量游标尚未启用，不能把建有游标表写成已实现增量同步。
 - 页面上的"立即同步"调用同一个 Service。
 
 ## 10. 接口
@@ -190,25 +176,26 @@ events.subscribe(ReviewApproved, task_services.task.on_review_approved)
 
   | 模块 | 前缀 |
   | --- | --- |
-  | identity | `/api/session`（保持现状） |
+  | identity | `/api/session`、`/api/identity` |
   | source | `/api/source` |
   | sync | `/api/sync` |
   | review | `/api/review` |
-  | task | `/api/tasks`（供应商群：`/api/tasks/supplier-groups`） |
+  | task | `/api/tasks`；现有合并任务、应收看板和人员关联使用 `/api/task/*`，具体以 Controller 和模块 README 为准 |
   | invoice | `/api/invoices` |
   | matching | `/api/matching` |
   | settlement | `/api/settlement` |
+  | writeback | `/api/writeback` |
 
 - 查询用 `GET`，条件复杂时用 `POST /<资源>/query`；动作用 `POST /<资源>/{id}/<动作>`。
 - 只返回 VO；金额、数量是十进制字符串；可执行操作返回 `{ allowed, reason }`。
 - 列表返回 `{ items, total, page, pageSize }`，分页、筛选、统计都在后端。
 - 错误统一为 `{ "error": "中文说明" }`（沿用 `core/middleware.py` 现有格式），需要字段级提示时增加 `fieldErrors`。
-- 没有前端或脚本调用的接口不保留。
+- 接口退役前核实前端、脚本、外部调用和测试，记录退出条件。matching 的旧逐行接口仍有兼容及测试调用，不因正式页面已切换就直接删除。
 - 改路径时，旧路径在一个版本内保留并转发到新实现，之后删除。
 
 ## 11. 身份
 
-2026-10-16 接入 `identity` 单管理员账号密码登录；本机和远程浏览器统一认证，本机免密入口不再签发会话。多账号和角色暂不设计。路由通过 `Owner` 取得当前身份；数据仍按现有 `owner`/`tenant` 字段存取，不改写历史数据。
+当前 identity 已接入飞书登录、人员部门同步、角色与页面授权，并保留应急管理员账号密码登录。路由通过 `Owner` 取得身份，每次请求重新验证身份及页面权限；具体业务操作权限仍在所属模块校验。页面授权不代替操作条件，也不信任前端提交的角色。身份与历史数据范围见[identity 模块](../../backend/modules/identity/README.md)。
 
 ## 12. 状态机
 

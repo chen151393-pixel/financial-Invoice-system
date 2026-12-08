@@ -1,5 +1,7 @@
 # PL 单联查
 
+适用范围：历史记录，仅供追溯，不作为当前开发指令。旧页面操作由[source 当前页面说明](../../frontend/src/modules/source/README.md)及[PL 脚本接入](../pl-script-integration.md)替代。
+
 > 当前前端：旧“记录校对与写回”和“PL 单联查”页面已移除，下文涉及这些页面的操作仅为历史说明。后端接口与配置继续保留；当前页面 `/pl-reconciliation` 只提供实时查询和导出。
 
 后续用户确认的固定 15 列上下拼表样式见 [存储执行方案第6.1节](document-storage-execution-plan.md#61-用户确认的拼表版式待实现)。当前页面仍为通用来源明细列表，未实现跨行单价与采购汇总规则。

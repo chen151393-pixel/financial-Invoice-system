@@ -19,8 +19,8 @@ frontend/
 └── src/
     ├── main.tsx            挂载应用、引入全局样式，不写其他代码
     ├── app/
-    │   ├── router.tsx      唯一的路由表：汇总各模块 routes.tsx
-    │   ├── navigation.ts   菜单（只列正式页面）
+    │   ├── router.tsx      当前统一路由装配与守卫
+    │   ├── navigation.tsx  正式菜单
     │   └── paths.ts        全部页面路径常量；跨模块跳转只用这里
     ├── modules/<module>/   业务模块（见第 4 节）
     └── shared/             公共能力（见第 3 节）
@@ -30,19 +30,18 @@ frontend/
 
 ## 3. 公共能力：优先复用
 
-新增公共代码前，先确认下表中没有可用的实现。只有**至少两个模块实际使用**时才提取到 `shared/`，不预建空组件。
+新增公共代码前先确认现有实现。业务公共能力在至少两个模块使用时才提取；标准界面组件统一由 `shared/components/ui` 承载，按实际需求补齐，不在业务页面复制实现，也不预建整套空组件。
 
 | 已有代码 | 用途 |
 | --- | --- |
 | `shared/api/http.ts` | 唯一的请求函数 `http()` 和 `HttpError`；不另建请求客户端 |
-| `shared/components/AppFrame.tsx` | 页面外壳，所有页面都用它 |
-| `shared/components/Sidebar.tsx` | 侧栏，菜单由 `app/navigation.ts` 传入 |
-| `shared/components/Button.tsx` | 按钮，不在模块里另写按钮样式 |
-| `shared/components/Pagination.tsx` | 分页 |
+| `shared/components/AppFrame.tsx` | 正式业务页面外壳；登录页独立 |
+| `shared/components/Sidebar.tsx` | 侧栏，菜单由 `app/navigation.tsx` 提供 |
+| `shared/components/ui/index.ts` | 界面组件统一入口，包含卡片、指标、表格、查询栏、徽标、对话框、状态与图表，并重导出已有 Button/Pagination |
 | `shared/styles/tokens.css` | 颜色、字体、间距、圆角变量 |
 | `shared/styles/base.css` | 唯一的基础样式重置 |
 
-计划提取（出现第二处使用时再建）：`PageHeader`、`DataTable`、`StatusBadge`、`Modal`、`LoadingState`、`EmptyState`、`ErrorState`、`AmountText`、`useRequest`（请求状态与取消）、`useQueryParams`（URL 查询参数）。
+已有组件与实际名称以 [UI 组件文档](../ui-components.md)和 `ui/index.ts` 为准，不再按旧“计划提取”清单重建 DataTable、Dialog、Badge 或状态组件。模块特有 Hook 留在模块内，确有重复再提取。
 
 ## 4. 模块内部结构
 
@@ -71,7 +70,7 @@ modules/task/
 ```
 
 - 只建用得到的目录。
-- 现有扁平文件（如 `reconciliation/api.ts`、`group-api.ts`、`task-types.ts`）在第 4 步按此结构移动。
+- 当前模块仍有 `api.ts`、`*-api.ts`、`*-types.ts` 和 useXxx.ts 等组织形式；先复用实际入口，按本次功能需要渐进整理，不从已删除的 reconciliation 恢复旧目录，也不建立同职责文件。
 
 ### 4.1 各类文件职责
 
@@ -85,24 +84,26 @@ modules/task/
 
 ## 5. 路由与导航
 
-- 使用 `react-router`。各模块在 `routes.tsx` 中导出路由，`app/router.tsx` 汇总；其他地方不能用 `location.pathname` 判断显示哪个页面。
+- 使用 `react-router`，当前在 `app/router.tsx` 统一登记和装配路由；需要拆分时按实际模块提取，不预建空 routes.tsx。业务页面不能通过手工判断 location.pathname 替代路由。
 - 路径常量集中在 `app/paths.ts`，跨模块跳转只用这些常量。
 - 每个新增功能对应的独立页面必须登记语义明确的路由，支持直接访问和刷新；不能仅用组件状态在其他页面地址下切换。登录页独立使用纯 `/login`，不附加 next 等查询参数；未登录或会话失效时由守卫跳转，原地址保存在路由状态中，登录成功后返回站内原地址；直接打开登录页则进入默认首页。
 - 页面路径：
 
   | 模块 | 路径 |
   | --- | --- |
-  | identity | `/login`（账号密码登录） |
-  | source | `/source/pl`（采购报关联查） |
-  | review | `/review`（财务核对） |
-  | task | `/tasks`、`/tasks/:id`、`/suppliers` |
-  | invoice | `/invoices`、`/invoices/import` |
+  | identity | `/login`、`/settings/access`、`/settings/access/roles` |
+  | source | `/pl-reconciliation`（采购报关联查） |
+  | review | `/review`、`/review/customs` |
+  | task | `/tasks`、`/tasks/:id`、`/tasks/supplier/:id`、`/invoice-recovery`、`/suppliers` |
+  | invoice | `/invoices`（导入在现有界面操作） |
   | matching | `/matching`、`/matching/:invoiceId` |
-  | sync | `/sync` |
+  | sync | `/sync`、`/sync/ns`、`/sync/lemon` 及批次详情 |
+  | settlement | `/settlement/*` |
+  | writeback | `/writeback`、`/writeback/:id` |
 
-- 首页跳转到 `/review`。
-- 旧路径（`/pl-reconciliation`、`/finance-reconciliation`、`/invoice-followup`、`/invoice-followup/supplier-groups`、`/sync/ns`、`/sync/lemon`）在一个版本内重定向到新路径，之后删除。
-- 菜单只列正式页面；不保留演示页、示例页、模拟数据。
+- 首页由身份可访问页面决定，优先总体工作台 `/workbench`，无权访问时进入后端身份允许的页面；不固定回到 `/review`。
+- 仍存在的旧路径见 `app/paths.ts` 的 legacyPaths 与实际路由。`/pl-reconciliation`、`/sync/ns`、`/sync/lemon` 是当前正式路径，不按旧方案重命名或删除。旧路径退役须核实调用方。
+- 正式菜单不混入模拟功能。现有 `/tasks/workflow-demo` 是独立、受登录及页面权限约束且未加入正式导航的隔离原型，边界与退出条件见[原型说明](../../frontend/src/modules/task/demo/README.md)；不得把其数据适配器接入正式业务。
 
 ## 6. 数据请求与前后端边界
 

@@ -1,5 +1,7 @@
 # 发票对账平台：Python 模块化与分层设计方案
 
+适用范围：历史记录，仅供追溯，不作为当前开发指令。当前结构与开发规则由[当前架构](../architecture/README.md)、[后端规则](../architecture/backend-rules.md)及[前端规则](../architecture/frontend-rules.md)替代。
+
 阅读当前工程目录请先看[项目目录与架构地图](../project-structure.md)，其他资料见[文档索引](../README.md)。本文的目标目录与接口草案不作为当前文件清单或部署入口。
 
 设计日期：2026-09-13。本文保留当时的分层方案和阶段规划；截至 2026-09-24，发票导入、匹配、同步保存、财务审核及开票任务已有实现，不能再将 P1—P4 统称为未开发。当前数据库连接、实际接口、模块依赖和未衔接部分见[系统整体链路与实现关系](../system-chain.md)。下文“现状”按原设计日期理解，目标目录、`/api/v1/*`、独立 worker 和统一事务等仍须以实际代码核实。
@@ -505,12 +507,12 @@ Codex 的项目指令可通过 AGENTS.md 提供；新任务可以先让它简要
 
 - [项目说明](../../README.md)
 - [现有 Python 后端说明](../python-backend.md)
-- [现有前端入口](../../web/main.tsx)
-- [原型页面](../../app/page.tsx)
+- 历史前端入口 `web/main.tsx`（已退役；当前入口为 frontend/src/main.tsx）
+- 历史原型 `app/page.tsx`（已退役）
 - [后端接口与应用工厂](../../backend/app.py)
-- [现有写入流程](../../backend/workflow.py)
-- [数据库定义](../../backend/database.py)
-- [NS 适配器](../../backend/netsuite.py)
-- [现有流程测试](../../backend/tests/test_workflow.py)
+- 历史写入流程 `backend/workflow.py`（已退役，当前专用回写见 writeback 模块）
+- 历史数据库定义 `backend/database.py`（已退役，当前为 core/database.py 与各模块实体）
+- 历史 NS 适配器 `backend/netsuite.py`（已退役，当前为 integrations/netsuite/）
+- 历史流程测试 `backend/tests/test_workflow.py`（已退役，当前测试按模块组织）
 
 本方案中的 P0 目录和检查已落地；P1—P4 已有部分实现，但审核证据匹配、任务收票、业务回写、持久调度等尚未形成完整闭环。以[当前链路总览](../system-chain.md)、实际注册代码和各模块 README 区分当前实现与未来能力，不按早期阶段标题判断上线状态。
