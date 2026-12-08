@@ -30,6 +30,16 @@ def conditions(query, dialect):
                 )
             )
         )
+    if query.documentNo:
+        result.append(
+            or_(
+                *(
+                    text_field(path, dialect).contains(term, autoescape=True)
+                    for term in search_terms(query.documentNo)
+                    for path in ("$.recordNumber", "$.declaration")
+                )
+            )
+        )
     if query.recordNo:
         record = text_field("$.recordNumber", dialect)
         result.append(or_(*(record.contains(term, autoescape=True) for term in search_terms(query.recordNo))))

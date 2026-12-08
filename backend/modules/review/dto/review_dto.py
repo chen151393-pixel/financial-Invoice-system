@@ -15,6 +15,8 @@ class DeclarationListQuery(StrictModel):
     supplierName: SearchText = ""
     # 报关单主行申报抬头，按名称包含匹配；多个名称用逗号分隔
     declarantName: SearchText = ""
+    # 合并搜索框：任一输入可匹配 CD 号或真实报关单号，分字段参数保留兼容。
+    documentNo: SearchText = ""
     recordNo: SearchText = ""
     # 真实海关报关单号（NS custrecord_swc_realno），与 CD 编号不同；多条用逗号分隔，部分匹配
     declarationNo: SearchText = ""

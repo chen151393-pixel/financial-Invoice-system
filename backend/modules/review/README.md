@@ -160,6 +160,12 @@ npm.cmd run dev:api
 
 复用当前快照 JSON，在数据库中按逐行状态筛选、计数后分页，不依赖旧快照混合分类的 `margin_alert` 列。响应按已有逐行结果归类 `marginAlert`、`unitMismatch`、`quantityMismatch`，兼容未保存新标记的旧快照；不重算金额，不改变自动审核条件。叠加现有查询条件，过期或计算失败的快照仍排除，主行分类标记一并清空。无需迁移、补算或重新拉取 NS；重启更新后的后端并刷新页面即可使用。回归见 `test_review_unit_filter.py`（SQLite 与可选隔离 MySQL）。
 
+## CD 号与真实报关单号合并搜索（2026-12-08）
+
+财务核对列表使用一个“CD 号 / 报关单号”输入框，`POST /api/review/declarations/query` 接收 `documentNo`：每个词同时在快照的 `recordNumber`（CD 号）与 `declaration`（真实报关单号）中部分匹配，任一字段命中即返回。同框支持混合多条编号，沿用批量输入校验和普通字符转义；一张单据命中多个词或两个字段时不重复计数。其他搜索条件、分页和概况统计仍在数据库中统一处理，不读取实时 NS、无需迁移。
+
+旧 `recordNo`、`declarationNo` 参数保留各自字段的原有过滤含义，多个旧参数仍同时满足。`exactDeclarationNo` 继续精确限制从海关页面跳转的目标；前端回显到合并框，修改单号或清空时解除精确限制。验证见 `test_review_document_search.py`（SQLite 及可选隔离 MySQL）、前端 `pl-comparison.test.mjs`。
+
 ## 真实报关单号筛选（2026-11-09）
 
 `POST /api/review/declarations/query` 新增 `declarationNo`，按快照中的真实海关报关单号（NS `custrecord_swc_realno`，响应字段 `declaration`）部分匹配，与 CD 编号 `recordNo` 是不同字段。多条输入、去重、上限与 `%`、`_` 按普通字符的规则同下文；与其他框同时满足。只读快照，不查询实时来源，无迁移。验证见 `test_review_calculations.py::test_split_bulk_search_uses_snapshot_fields_and_filtered_counts`。

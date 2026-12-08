@@ -35,8 +35,12 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
     supplierId: "",
     supplierName: searchParams.get("supplierName") || "",
     declarantName: searchParams.get("declarantName") || "",
-    recordNo: searchParams.get("recordNo") || searchParams.get("keyword") || "",
-    declarationNo: exactDeclarationNo || searchParams.get("declarationNo") || "",
+    documentNo:
+      exactDeclarationNo ||
+      searchParams.get("documentNo") ||
+      [searchParams.get("recordNo"), searchParams.get("declarationNo"), searchParams.get("keyword")]
+        .filter(Boolean)
+        .join(","),
     exactDeclarationNo,
     purchaseOrderNo: searchParams.get("purchaseOrderNo") || "",
     createdFrom: searchParams.get("createdFrom") || "",
@@ -161,8 +165,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
           initial={{
             supplierName: query.supplierName || "",
             declarantName: query.declarantName || "",
-            recordNo: query.recordNo || "",
-            declarationNo: query.declarationNo || "",
+            documentNo: query.documentNo || "",
             purchaseOrderNo: query.purchaseOrderNo || "",
             createdFrom: query.createdFrom || "",
             createdTo: query.createdTo || "",
@@ -176,7 +179,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
               supplierId: "",
               page: 1,
               exactDeclarationNo:
-                criteria.declarationNo === current.exactDeclarationNo ? current.exactDeclarationNo : "",
+                criteria.documentNo === current.exactDeclarationNo ? current.exactDeclarationNo : "",
             }));
           }}
         />

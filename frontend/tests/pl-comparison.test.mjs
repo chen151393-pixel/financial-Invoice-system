@@ -15,6 +15,7 @@ let server,
   ReviewDialog,
   PurchaseDialog,
   FinanceSearchForm,
+  ReviewPage,
   ReviewStats,
   Pagination,
   viewPath,
@@ -43,6 +44,7 @@ before(async () => {
   ({ FinanceSearchForm } = await server.ssrLoadModule(
     "/src/modules/review/components/FinanceSearchForm.tsx",
   ));
+  ({ ReviewPage } = await server.ssrLoadModule("/src/modules/review/pages/ReviewPage.tsx"));
   ({ ReviewStats } = await server.ssrLoadModule("/src/modules/review/components/ReviewStats.tsx"));
   ({ Pagination } = await server.ssrLoadModule("/src/shared/components/Pagination.tsx"));
 });
@@ -510,7 +512,7 @@ test("订单口径、缺失金额和缺失单位不冒充报关口径或零值",
   assert.doesNotMatch(html, /本次数量|本次采购金额/);
 });
 
-test("财务搜索包含申报抬头等五个批量输入框，上方显示标签", () => {
+test("财务搜索合并 CD 与真实报关单号，共四个批量输入框", () => {
   const html = renderToStaticMarkup(
     createElement(FinanceSearchForm, {
       suppliers: [{ id: "77", name: "合成供应商" }],
@@ -518,15 +520,16 @@ test("财务搜索包含申报抬头等五个批量输入框，上方显示标�
       onSearch() {},
     }),
   );
-  assert.equal((html.match(/type="search"/g) || []).length, 5);
+  assert.equal((html.match(/type="search"/g) || []).length, 4);
   assert.equal((html.match(/type="date"/g) || []).length, 2);
-  assert.match(html, /name="declarationNo"/);
+  assert.match(html, /name="documentNo"/);
+  assert.doesNotMatch(html, /name="(?:recordNo|declarationNo)"/);
   assert.match(html, /name="declarantName"/);
   assert.match(html, /报关单创建日期 从/);
   assert.match(html, /name="createdFrom"/);
   assert.match(html, /name="createdTo"/);
   // 2026-11-09 起查询栏与进项发票列表一致，标签显示在输入框上方
-  for (const label of ["供应商", "申报抬头", "CD 号", "报关单号", "子采购单号"]) {
+  for (const label of ["供应商", "申报抬头", "CD 号 / 报关单号", "子采购单号"]) {
     assert.ok(html.includes(`<span>${label}</span>`));
   }
   assert.doesNotMatch(html, /ui-sr-only/);
@@ -535,6 +538,36 @@ test("财务搜索包含申报抬头等五个批量输入框，上方显示标�
   assert.match(html, /多条用逗号分隔/);
   assert.doesNotMatch(html, /<select|查找报关与采购单据/);
   assert.doesNotMatch(html, /查询方式|重置示例/);
+});
+
+test("合并单号框回显现有 CD、真实报关单号和精确跳转条件", () => {
+  for (const [search, value] of [
+    ["documentNo=CD870%2CREAL871", "CD870,REAL871"],
+    ["recordNo=CD870", "CD870"],
+    ["declarationNo=REAL871", "REAL871"],
+    ["keyword=CD872", "CD872"],
+    ["exactDeclarationNo=REAL870&documentNo=CD871", "REAL870"],
+  ]) {
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, { initialEntries: [`/review?${search}`] }, createElement(ReviewPage)),
+    );
+    assert.match(html, new RegExp(`name="documentNo"[^>]*value="${value}"`));
+  }
+});
+
+test("合并单号原样提交一个查询参数，清空后解除筛选", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ groups: [] });
+  });
+  const { queryDeclarations } = await server.ssrLoadModule("/src/modules/review/api.ts");
+  await queryDeclarations({ documentNo: "CD870，REAL871", page: 1 });
+  await queryDeclarations({ documentNo: "", page: 1 });
+  assert.equal(calls[0].documentNo, "CD870，REAL871");
+  assert.equal(calls[0].recordNo, undefined);
+  assert.equal(calls[0].declarationNo, undefined);
+  assert.equal(calls[1].documentNo, "");
 });
 
 test("财务日期筛选原样传给后端，清空后提交 null 恢复不限", async (t) => {

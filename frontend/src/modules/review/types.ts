@@ -147,6 +147,8 @@ export interface DeclarationListQuery {
   createdTo?: string;
   supplierName?: string;
   declarantName?: string;
+  // 同一输入匹配 CD 号或真实报关单号；旧分字段参数保留兼容调用。
+  documentNo?: string;
   recordNo?: string;
   // 真实报关单号，与 CD 号不同
   declarationNo?: string;
