@@ -54,6 +54,8 @@ frontend/src/modules/matching/
 
 新路由接入后才移除旧入口；同一个功能不能同时维护两套页面和两套状态逻辑。
 
+2026-12-08：应用装配层 `app/WorkspaceFrame.tsx` 给公共侧栏注入可选 `onPrefetch`。鼠标进入或键盘聚焦已展示菜单时，`app/workspace-preload.ts` 只预热目标页代码；任务/结汇父子包并行下载，重复意图合并，失败可重试，省流量和极慢网络跳过。共享组件只转发意图，不导入路由或读取业务数据；新增正式菜单项时同步维护预取映射及类型检查。缓存、测量和上线边界见[性能说明](performance-and-reliability.md)。
+
 财务核对使用 `/review` 和 `ReviewWorkspacePage.tsx`，展示报关主行、报关与采购同列对照及整单审核；海关比对使用 `/review/customs`，位于侧栏财务核对上方。采购报关联查的导航、页面、路由与网站查询接口已退役，来源同步继续复用 NS 逐行关联追溯。首页和未知路径按身份可访问页面跳转，优先[总体工作台](invoice-workbench.md)，无页面权限时进入无权限页。Excel 导出保留在 NS 原 Suitelet 页面。
 
 ## 5. 统一交互

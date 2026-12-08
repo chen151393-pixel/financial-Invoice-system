@@ -31,6 +31,7 @@ interface SidebarProps<Id extends string> {
   groups: readonly SidebarGroup<Id>[];
   activeId: Id;
   onNavigate: (id: Id) => void;
+  onPrefetch?: (id: string) => void;
   /** 当前子页面；未传 onNavigateChild 时不展示子列表 */
   activeChildId?: string;
   onNavigateChild?: (id: string) => void;
@@ -51,6 +52,7 @@ export function Sidebar<Id extends string>({
   groups,
   activeId,
   onNavigate,
+  onPrefetch,
   activeChildId,
   onNavigateChild,
   brand,
@@ -100,6 +102,8 @@ export function Sidebar<Id extends string>({
                     data-active-group={active && hasChildren ? "" : undefined}
                     aria-label={item.badge ? `${item.label}，${item.badge} 项` : item.label}
                     title={item.label}
+                    onPointerEnter={() => onPrefetch?.(item.id)}
+                    onFocus={() => onPrefetch?.(item.id)}
                     onClick={() => {
                       if (hasChildren) {
                         setExpandedItem((currentItem) => (currentItem === item.id ? null : item.id));
@@ -142,6 +146,8 @@ export function Sidebar<Id extends string>({
                           aria-current={active && child.id === activeChildId ? "page" : undefined}
                           aria-label={child.label}
                           title={child.label}
+                          onPointerEnter={() => onPrefetch?.(child.id)}
+                          onFocus={() => onPrefetch?.(child.id)}
                           onClick={() => onNavigateChild?.(child.id)}
                         >
                           <span className="app-sidebar__child-text">{child.label}</span>

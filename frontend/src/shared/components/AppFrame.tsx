@@ -10,6 +10,7 @@ export function AppFrame<Id extends string>({
   groups,
   activeId,
   onNavigate,
+  onPrefetch,
   activeChildId,
   onNavigateChild,
   title,
@@ -22,6 +23,8 @@ export function AppFrame<Id extends string>({
   groups: readonly SidebarGroup<Id>[];
   activeId: Id;
   onNavigate: (id: Id) => void;
+  /** 鼠标或键盘导航意图；由应用装配层决定是否预热代码。 */
+  onPrefetch?: (id: string) => void;
   /** 侧栏子页面：当前项与点击回调，均由应用装配层提供 */
   activeChildId?: string;
   onNavigateChild?: (id: string) => void;
@@ -39,6 +42,7 @@ export function AppFrame<Id extends string>({
         groups={groups}
         activeId={activeId}
         onNavigate={onNavigate}
+        onPrefetch={onPrefetch}
         activeChildId={activeChildId}
         onNavigateChild={onNavigateChild}
         brand={{ mark: "N", title: "发票对账平台", subtitle: "FINANCE HUB" }}

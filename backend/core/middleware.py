@@ -52,11 +52,21 @@ class RequestGuard:
                         (time.monotonic() - started_at) * 1000,
                     )
                 headers = list(message.get("headers", []))
-                headers = [(key, value) for key, value in headers if key != b"referrer-policy"]
+                headers = [
+                    (key, value)
+                    for key, value in headers
+                    if key not in (b"referrer-policy", b"cache-control")
+                ]
                 referrer_policy = dict(message.get("headers", [])).get(b"referrer-policy", b"same-origin")
+                cache_control = (
+                    b"public, max-age=31536000, immutable"
+                    if status in (200, 206, 304)
+                    and scope.get("state", {}).get("public_versioned_asset") is True
+                    else b"no-store"
+                )
                 headers.extend(
                     [
-                        (b"cache-control", b"no-store"),
+                        (b"cache-control", cache_control),
                         (b"x-content-type-options", b"nosniff"),
                         (b"referrer-policy", referrer_policy),
                         (
@@ -65,6 +75,10 @@ class RequestGuard:
                         ),
                     ]
                 )
+                if scope["path"].startswith("/api/"):
+                    # 只公开应用处理耗时，不包含查询条件、身份、SQL 或业务数据。
+                    duration = (time.monotonic() - started_at) * 1000
+                    headers.append((b"server-timing", f"app;dur={duration:.1f}".encode("ascii")))
                 if self.secure:
                     headers.append((b"strict-transport-security", b"max-age=31536000"))
                 message = {**message, "headers": headers}

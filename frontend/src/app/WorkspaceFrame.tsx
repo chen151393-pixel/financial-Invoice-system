@@ -3,6 +3,7 @@ import { AppFrame as Frame } from "../shared/components/AppFrame";
 import { SessionMenu } from "../modules/identity/SessionMenu";
 import { useSession } from "../modules/identity/session-context";
 import { subViewPath } from "./paths";
+import { prefetchWorkspace } from "./workspace-preload";
 
 /**
  * 在应用装配层注入身份操作，公共框架不依赖业务模块。
@@ -19,6 +20,7 @@ export function AppFrame<Id extends string>(props: Parameters<typeof Frame<Id>>[
     <Frame
       {...props}
       groups={groups}
+      onPrefetch={(id) => void prefetchWorkspace(id)}
       onNavigateChild={(id) => {
         const path = subViewPath(id);
         if (path) void navigate(path);
