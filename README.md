@@ -17,7 +17,7 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 
 ## 当前能力与边界
 
-以下描述当前本地工作区的代码接入情况，包含尚未提交的改动；不表示目标环境已完成迁移、NS 脚本部署或真实联调。业务规则先读所属模块 README，历史方案不覆盖当前规则。
+以下描述当前本地 `test` 基线的代码接入情况；不表示目标环境已完成迁移、NS 脚本部署或真实联调。后续未提交改动以 Git 状态为准。业务规则先读所属模块 README，历史方案不覆盖当前规则。
 
 | 入口 | 当前实现 | 主要边界 |
 | --- | --- | --- |
@@ -73,6 +73,8 @@ npm.cmd start
 按配置的 `PORT` / `APP_ORIGIN` 访问后端托管页面，首页进入总体工作台；未改默认配置时可打开[本地系统](http://localhost:3000)。打开页面后使用配置的工作台账号密码登录，右上角可退出；会话有效期 8 小时，后端重启后需重新登录。按 `Ctrl+C` 停止服务。Linux/macOS 使用 `npm` 和 `.venv/bin/python`，详细步骤见后端文档。
 
 `npm.cmd run db:upgrade` 只执行 `backend/migrations` 新迁移链，支持空库初始化及已有新表升级；无需历史六表。`0005`—`0009` 保存版本、回填既有 v2 记录；缺少可还原证据的历史占用进入待复核。旧库表和数据不删除、不迁移，`db:business:upgrade` 是同一命令的兼容入口。查表与迁移的对应关系见[表与迁移对照](docs/mysql/schema-map.md)，新增迁移后用 `npm.cmd run db:map` 重新生成。
+
+若启动提示数据库版本不匹配，先运行 `npm.cmd run db:upgrade`，成功后重新启动。该命令默认使用项目 `.venv`；直接运行 `python -m backend.manage upgrade` 可能调用未安装项目依赖的全局 Python，出现 `No module named 'alembic'`。也可明确使用 `.\.venv\Scripts\python.exe -m backend.manage upgrade`，无需向全局 Python 重复安装依赖。
 
 ## 开发启动
 

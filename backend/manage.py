@@ -40,7 +40,7 @@ def verify_database(engine):
     """启动只核验版本；不自动建表、清除状态或释放业务锁。"""
     with engine.connect() as connection:
         if _version(connection, "schema_version") != schema_head():
-            raise RuntimeError("数据库版本不匹配，请运行 python -m backend.manage upgrade")
+            raise RuntimeError("数据库版本不匹配，请在项目根目录运行 npm.cmd run db:upgrade")
 
 
 def upgrade_schema(database_url, sql=False):
