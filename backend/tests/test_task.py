@@ -10,6 +10,7 @@ import pytest
 from backend.app import create_app, create_events
 from backend.core.errors import ApiError
 from backend.integrations.contract_archive import ContractArchive
+from backend.modules.matching.public import invoice_file_scope
 from backend.modules.review.dto.review_dto import ApproveRequest, DeclarationListQuery
 from backend.modules.review.public import ApprovedLine, ReviewApproved
 from backend.modules.source.public import DeclarationService, SourceDirectory
@@ -90,7 +91,13 @@ def app_services(engine, tmp_path):
     events = create_events()
     directory = SourceDirectory(engine)
     contracts = FakeContracts()
-    tasks = TaskService(engine, directory, contracts, ContractArchive(tmp_path / "share"))
+    tasks = TaskService(
+        engine,
+        directory,
+        contracts,
+        ContractArchive(tmp_path / "share"),
+        invoice_files_reader=invoice_file_scope,
+    )
     (tmp_path / "share").mkdir()
     return {
         "review": ReviewService(engine, DeclarationService(engine), events),

@@ -1,12 +1,14 @@
 """NS 合同取数口径与用户 XLSX 模板字段；金额与数量只使用 Decimal。"""
 
 import re
-from datetime import date
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 from backend.core.errors import ApiError
 
+from .contract_line_policy import CENT, build_items, money
 from .currency_policy import currency_code
 
 STAMPS = {
@@ -14,29 +16,12 @@ STAMPS = {
     "上海绎视数码科技有限公司": "007上海绎视数码科技有限公司-合同专用章.png",
     "上海绎色数码科技有限公司": "002上海绎色数码科技有限公司-合同专用章.png",
 }
-CENT = Decimal("0.01")
 
 
 def text(value):
     if isinstance(value, dict):
         return str(value.get("refName") or "")
     return "" if value is None else str(value)
-
-
-def number(value):
-    if isinstance(value, (float, bool)) or value is None or value == "":
-        raise ApiError(409, "合同明细数量或含税金额缺失、精度无效，未生成合同")
-    try:
-        parsed = Decimal(value)
-        if not parsed.is_finite() or parsed.copy_abs() >= Decimal("1e13"):
-            raise InvalidOperation
-        return parsed
-    except (InvalidOperation, ValueError, TypeError):
-        raise ApiError(409, "合同明细数量或含税金额无效，未生成合同") from None
-
-
-def money(value):
-    return format(value.quantize(CENT, rounding=ROUND_HALF_UP), ".2f")
 
 
 def amount_upper(value):
@@ -89,9 +74,9 @@ def day(value):
     return parsed.isoformat(), "星期" + "一二三四五六日"[parsed.weekday()]
 
 
-def view(data):
+def view(data, *, generation_day: date | None = None):
     head, parent = data["head"], data["parent"]
-    export_contract_no = text(data.get("export_contract_no")).strip()
+    export_contract_no = text((data.get("contract_context") or {}).get("export_contract_no")).strip()
     if not export_contract_no:
         raise ApiError(409, "海关编号对应的出口合同号缺失，未生成采购合同")
     # 原模板固定写“总计人民币”，不能把外币或未知币种金额填入人民币合同。
@@ -102,92 +87,37 @@ def view(data):
     company = text(parent.get("class")) or text(head.get("custrecord_swc_subpo_class"))
     if company not in STAMPS:
         raise ApiError(409, "该公司尚无已核实的 NS 合同模板及印章，未生成合同")
-    units, specifications = {}, {}
-    names = {text(row.get("name")) for row in data["lines"]}
-    for row in data["units"]:
-        name, unit = text(row.get("name")), text(row.get("unit"))
-        if name not in names:
-            continue
-        if name in units and units[name] != unit:
-            raise ApiError(409, "同一报关品名存在不同单位，不能按品名合并生成合同")
-        units[name] = unit
-        item_id, specification = text(row.get("item_id")), text(row.get("specification"))
-        if item_id and specification:
-            specifications.setdefault((name, item_id), set()).add(specification)
-    grouped = {}
-    with localcontext() as context:
-        context.prec = 40
-        for row in data["lines"]:
-            name = text(row.get("name"))
-            if not name or not units.get(name):
-                raise ApiError(409, "子采购明细缺少对应报关品名或单位，未生成合同")
-            item = grouped.setdefault(
-                name,
-                {
-                    "declareName": name,
-                    "unit": units[name],
-                    "quantity": Decimal(0),
-                    "amount": Decimal(0),
-                    "models": set(),
-                    "model_unknown": False,
-                },
-            )
-            item["quantity"] += number(row.get("quantity"))
-            item["amount"] += number(row.get("amount"))
-            models = specifications.get((name, text(row.get("item_id"))), set())
-            if len(models) == 1:
-                item["models"].update(models)
-            else:
-                item["model_unknown"] = True
-        if not grouped:
-            raise ApiError(409, "子采购合同没有有效明细")
-        total = sum((item["amount"] for item in grouped.values()), Decimal(0))
-        if total.copy_abs() >= Decimal("1e13"):
-            raise ApiError(409, "合同合计超出原 NS 大写金额支持范围，未生成合同")
-        items = []
-        # NS 原脚本先遍历报关行再填入子采购数量，保留该合同品名顺序。
-        ordered = [grouped[name] for name in units if name in grouped]
-        for index, item in enumerate(ordered, 1):
-            items.append(
-                {
-                    **item,
-                    "number": str(index),
-                    "specification": "" if item["model_unknown"] else "、".join(sorted(item["models"])),
-                    "packaging": "",
-                    "quantity": format(item["quantity"].normalize(), "f"),
-                    "amount": money(item["amount"]),
-                    "unitPrice": money(item["amount"] / item["quantity"]) if item["quantity"] else "0.00",
-                }
-            )
-        due, week = day(parent.get("dueDate"))
-        ordered, _ = day(parent.get("tranDate"))
-        return {
-            "company": company,
-            "stampFilename": STAMPS[company],
-            "name": text(head.get("name")),
-            "purchaseNumber": "、".join(data.get("parent_numbers") or [text(parent.get("tranId"))]),
-            "soNum": export_contract_no,
-            "vendorNum": text(head.get("custrecord_swc_subpo_vendor")),
-            "gongfdm": text(parent.get("custbody333335")),
-            "totalAmount": money(total),
-            "totalAmountChinese": amount_upper(total),
-            "duedate": due,
-            "week": week,
-            "Address": re.sub(r"(?i)<br\s*/?>", "\n", text(parent.get("billAddress"))),
-            "contacts": text(parent.get("custbody333336")),
-            "phone": text(parent.get("custbody333337")),
-            "fax": text(parent.get("custbody333350")),
-            "trandate": ordered,
-            "buyerAddress": "上海市普陀区桃浦镇真南路 1199 弄-8 号楼（T8）-18 层"
-            if company == "上海绎色数码科技有限公司"
-            else "上海市普陀区祁连山南路2891弄100号C1",
-            "buyerContact": "陈慧莉" if company == "上海绎色数码科技有限公司" else "陈小姐 17749760912",
-            "buyerPhone": "15121103364"
-            if company == "上海绎色数码科技有限公司"
-            else "021-64950449 / 64971220",
-            "buyerFax": "" if company == "上海绎色数码科技有限公司" else "021-64950449 / 64971220",
-            "itemArr": items,
-        }
+    items = build_items(data)
+    total = sum((Decimal(item["amount"]) for item in items), Decimal(0))
+    if total.copy_abs() >= Decimal("1e13"):
+        raise ApiError(409, "合同合计超出原 NS 大写金额支持范围，未生成合同")
+    due, week = day(parent.get("dueDate"))
+    generated = generation_day or datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    return {
+        "company": company,
+        "stampFilename": STAMPS[company],
+        "name": text(head.get("name")),
+        "purchaseNumber": "、".join(data.get("parent_numbers") or [text(parent.get("tranId"))]),
+        "soNum": export_contract_no,
+        "vendorNum": text(head.get("custrecord_swc_subpo_vendor")),
+        "gongfdm": text(parent.get("custbody333335")),
+        "totalAmount": money(total),
+        "totalAmountChinese": amount_upper(total),
+        "duedate": due,
+        "week": week,
+        "Address": re.sub(r"(?i)<br\s*/?>", "\n", text(parent.get("billAddress"))),
+        "contacts": text(parent.get("custbody333336")),
+        "phone": text(parent.get("custbody333337")),
+        "fax": text(parent.get("custbody333350")),
+        "trandate": generated.isoformat(),
+        "buyerAddress": "上海市普陀区桃浦镇真南路 1199 弄-8 号楼（T8）-18 层"
+        if company == "上海绎色数码科技有限公司"
+        else "上海市普陀区祁连山南路2891弄100号C1",
+        "buyerContact": "陈慧莉" if company == "上海绎色数码科技有限公司" else "陈小姐 17749760912",
+        "buyerPhone": "15121103364" if company == "上海绎色数码科技有限公司" else "021-64950449 / 64971220",
+        "buyerFax": "" if company == "上海绎色数码科技有限公司" else "021-64950449 / 64971220",
+        "itemArr": items,
+    }
 
 
 def stamp_url(account, value, file_id):

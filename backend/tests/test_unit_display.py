@@ -7,6 +7,7 @@ import pytest
 from backend.app import create_events
 from backend.core.config import Settings
 from backend.modules.matching.mapper.allocation_mapper import check_views, purchase_side
+from backend.modules.matching.public import invoice_file_scope
 from backend.modules.matching.service.matching_query_service import MatchingQueryService
 from backend.modules.review.dto.review_dto import ApproveRequest, DeclarationListQuery
 from backend.modules.source.dto.pl_comparison import PlScriptQuery
@@ -106,7 +107,9 @@ def test_review_task_matching_display_preserves_evidence(engine, ns, dictionary)
     assert all(line["unit"] == "1" for line in frozen)
     assert all(line["unit"] == "1" for line in rows(engine, "SELECT unit FROM task_lines"))
     task_id = rows(engine, "SELECT id FROM task_tasks")[0]["id"]
-    detail = TaskService(engine, SourceDirectory(engine)).detail(task_id)
+    detail = TaskService(engine, SourceDirectory(engine), invoice_files_reader=invoice_file_scope).detail(
+        task_id
+    )
     assert all(line.unit == "台" for line in detail.lines)
     with engine.connect() as connection:
         context, tasks = MatchingQueryService._context(
@@ -124,7 +127,10 @@ def test_review_task_matching_display_preserves_evidence(engine, ns, dictionary)
     assert rows(engine, "SELECT * FROM source_purchase_order_lines") == before
     assert rows(engine, "SELECT unit,quantity,amount FROM review_lines") == frozen
     assert all(
-        line.unit == "设备台" for line in TaskService(engine, SourceDirectory(engine)).detail(task_id).lines
+        line.unit == "设备台"
+        for line in TaskService(engine, SourceDirectory(engine), invoice_files_reader=invoice_file_scope)
+        .detail(task_id)
+        .lines
     )
 
 

@@ -45,7 +45,12 @@ from .modules.matching.controller.invoice_file_controller import JSON_BODY_LIMIT
 from .modules.matching.controller.invoice_file_controller import create_router as invoice_file_router
 from .modules.matching.controller.matching_controller import create_router as matching_router
 from .modules.matching.controller.workbench_controller import create_router as workbench_router
-from .modules.matching.public import AllocationChanged, InvoiceMatchingChanged, LinesClosedByDifference
+from .modules.matching.public import (
+    AllocationChanged,
+    InvoiceMatchingChanged,
+    LinesClosedByDifference,
+    invoice_file_scope,
+)
 from .modules.matching.service import ledger_service
 from .modules.matching.service.allocation_service import AllocationService
 from .modules.matching.service.invoice_file_service import InvoiceFileService
@@ -525,8 +530,10 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     archive = ContractArchive(settings.subpo_archive_root)
-    contracts = SourceContracts(contract_ns, ContractContextReader(engine).numbers)
-    task_queries = TaskService(engine, directory, contracts, archive, settings)
+    contracts = SourceContracts(contract_ns, ContractContextReader(engine).read)
+    task_queries = TaskService(
+        engine, directory, contracts, archive, settings, invoice_files_reader=invoice_file_scope
+    )
     supplier_tasks = SupplierTaskService(task_queries)
     app.include_router(supplier_task_router(supplier_tasks, SupplierNotificationService(supplier_tasks)))
     app.include_router(supplier_owner_router(SupplierOwnerService(engine)))

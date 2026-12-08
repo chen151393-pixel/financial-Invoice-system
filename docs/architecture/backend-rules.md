@@ -125,7 +125,7 @@ events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events
 
 ### 5.3 检查
 
-`tests/test_architecture.py` 静态检查跨模块导入、文件依赖循环，以及 `core/` 和 `integrations/` 对业务模块的依赖。DAO 表归属、动态调用、事务与业务读写方向仍须审查，不能把静态检查通过等同于这些约束全部满足。当前已知衔接事项见[架构设计](README.md)第 3.1 节。
+`tests/test_architecture.py` 静态检查跨模块导入、文件与业务模块依赖循环，以及 `core/` 和 `integrations/` 对业务模块的依赖。DAO 表归属、动态调用和事务仍须审查，不能把静态检查通过等同于这些约束全部满足。模块连接方式见[架构设计](README.md)第 3.1 节。
 
 ## 6. 文件大小
 

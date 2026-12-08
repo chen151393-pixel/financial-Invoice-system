@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 
 MODULES = Path(__file__).resolve().parents[1] / "modules"
-# 后端规则第 4 节：新模块按层分目录；旧模块仍以文件名表示层。
+# 后端规则第 4 节：按模块和业务对象组织分层目录。
 LAYERS = {"controller", "service", "dao", "entity", "dto", "vo", "mapper", "policy"}
 
 
@@ -30,6 +30,7 @@ def test_module_layers_and_no_cycles():
         "backend.modules." + ".".join(path.relative_to(MODULES).with_suffix("").parts): path for path in files
     }
     graph = {name: set() for name in modules}
+    module_graph = {path.relative_to(MODULES).parts[0]: set() for path in files}
     errors = []
     for name, path in modules.items():
         parts = path.relative_to(MODULES).parts
@@ -41,6 +42,8 @@ def test_module_layers_and_no_cycles():
             if dependency.startswith("backend.modules.") and len(target) > 3:
                 if target[2] != owner and target[3] != "public":
                     errors.append(f"{location} 不得访问其他模块私有实现: {dependency}")
+                if target[2] != owner and target[2] in module_graph:
+                    module_graph[owner].add(target[2])
             if layer == "controller" and (
                 dependency.startswith(("sqlalchemy", "backend.integrations"))
                 or any(part in target for part in ("dao", "entity"))
@@ -63,20 +66,21 @@ def test_module_layers_and_no_cycles():
                 graph[name].add(dependency)
     assert not errors, "\n".join(sorted(set(errors)))
 
-    visited, visiting = set(), []
+    for dependencies, label in ((graph, "文件"), (module_graph, "业务模块")):
+        visited, visiting = set(), []
 
-    def visit(name):
-        assert name not in visiting, "模块循环依赖: " + " -> ".join([*visiting, name])
-        if name in visited:
-            return
-        visiting.append(name)
-        for dependency in graph[name]:
-            visit(dependency)
-        visiting.pop()
-        visited.add(name)
+        def visit(name):
+            assert name not in visiting, label + "循环依赖: " + " -> ".join([*visiting, name])
+            if name in visited:
+                return
+            visiting.append(name)
+            for dependency in dependencies[name]:
+                visit(dependency)
+            visiting.pop()
+            visited.add(name)
 
-    for name in graph:
-        visit(name)
+        for name in dependencies:
+            visit(name)
 
 
 def test_core_and_integrations_do_not_depend_on_business_modules():

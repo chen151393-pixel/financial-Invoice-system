@@ -1,10 +1,14 @@
 # review 模块：财务核对
 
+子采购合同只读门面（2026-12-07）：`contract_customs_context(connection, declaration_no, source_sha256=...)` 在同一条查询中核实当前回执版本、内容摘要、NS 来源身份及来源摘要对应的海关审核记录，再返回实际海关商品名称、规格型号（缺失留空）、成交数量、成交单位、出口合同号及逐行比对身份。不提供海关销售金额或 NS 规格型号；task 通过公开门面核对 source 来源身份后供 source 生成合同。无回执返回 `None`；回执换版尚未重审或来源审核已失效时拒绝，不伪造空合同成功。原双审核放行、回执导入及审核状态不变。
+
 海关回执保存完成时发布 `CustomsReceiptsSaved`（境外收货人原名、保存时间），结汇模块在同一事务中登记客户名称；不代表审核通过。同步导入与后台导入复用 `save_parsed`，事件总线由应用装配注入；订阅方失败时回执与名称整体回滚。
 
 架构 v2 第 4b 步新建。财务按 source 模块已保存的报关单与关联子采购明细整单审核；审核通过后保存审核记录，冻结开票口径的审核行，并发布 `ReviewApproved` 事件。表结构见[数据库设计](../../../docs/architecture/database.md)（`review_records`、`review_lines`）。
 
 4d 已增加 `review_purchase_bases`、只读门面 `current_bases` / `basis_versions` 和 `PurchaseBasisInvalidated`。按全局子采购行冻结依据，同内容复用，来源关键变化重审；所有受影响报关记录进入待审核。
+
+应收看板只读门面（2026-11-27）：`review_approval_times(connection, review_ids)` 按指定审核记录 ID 批量返回 `{review_id: approved_at}`（UTC datetime），包含仍被任务引用的历史版本；空列表返回空字典，缺失记录不伪造时间。task 通过 `public.py` 读取，按对应审核版本的北京时间月份统计开票回收，不依赖审核放行或任务创建时间。
 
 2026-11-26 查询优化：`current_bases(connection, line_ids, sources=...)` 可复用调用方在同一连接读取的来源；`lock=True` 始终重新加锁读取来源，不信任展示快照。海关列表通过 `approval_views` 批量读取当前来源与审核历史，仍逐张使用同一比对、摘要、令牌和准入规则；提交仍在写锁内调用单张 `approval_view` 重读验证，不沿用列表结论。
 

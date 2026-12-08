@@ -60,7 +60,7 @@ sync 的柠檬云读取通过 LemonInvoicesFetched → invoice 保存 → LemonI
 | 事项 | 已有实现与后续边界 |
 | --- | --- |
 | 合同与匹配行口径 | source 合同改按已审核海关行，matching 仍按 NS 子采购品名/单位合并。尚未完成跨两者的整体验收，不将两者写成同一分组算法；见[模块说明](../backend/modules/matching/README.md) |
-| task/matching 双向读取 | task 为展示发票文件读取 matching 门面；matching 又读取 task 开放任务行。需按架构约束收口，当前不得继续扩散双向依赖 |
+| 发票文件查询的装配 | 已改为 app.py 注入现有 matching 门面，task 不直接导入 matching；与现有 matching → task 开放行读取保持单向模块依赖，查询复用同一连接 |
 | 海关回执抬头 | 本地 test 已接入 0059 迁移、sync 授权账套选项和 review 前后端功能；目标数据库是否升级未核实 |
 | 兼容逐行匹配接口 | 仍有旧测试和兼容契约，按现行退出条件处理，不能直接删除测试或借旧入口恢复已替代业务 |
 | 目标环境与真实数据验收 | NS 脚本修订、计划启用、真实共享盘、企微目标群、MySQL 并发和真实回写分别核实；历史通过记录不是本次验收 |

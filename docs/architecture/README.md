@@ -1,6 +1,6 @@
 # 当前系统架构
 
-适用当前本地 `test` 工作区，2026-12-08 按实际入口与模块说明核对，包含尚未提交的功能改动。这里规定模块边界和连接方式；业务细则由所属模块维护，代码接入、目标环境迁移、部署和真实联调分别核实。
+适用当前本地 `test` 基线，2026-12-08 按实际入口与模块说明核对。这里规定模块边界和连接方式；业务细则由所属模块维护，代码接入、目标环境迁移、部署和真实联调分别核实。后续未提交改动以 Git 状态为准。
 
 ## 0. 文档职责与有效范围
 
@@ -68,7 +68,7 @@ NS 定时计划和柠檬云后台同步已在本地接入；计划启用、上�
 - 跨模块写入通过事件，订阅方复用发布方 Connection 与事务；订阅关系只登记在 backend/app.py:create_events。外部调用不进入这些数据库事务。
 - 双审核 InvoiceReady 先生成任务，再重算匹配；AllocationChanged 更新 task 的有效收票进度。InvoiceChanging/InvoiceChanged、SourceChanged/PurchaseBasisInvalidated 处理换版及失效；具体契约见[数据库设计第 10.7 节](database.md#107-门面事件与事务契约)。
 - CustomsReceiptsSaved 在同一事务中通知 settlement 登记客户名称；InvoiceMatchingChanged 通知 writeback 入队。sync 通过既有发票事件链保存，不创建第二套导入和匹配规则。
-- 新增读取关系不得形成循环。当前 task/service/task_detail_reader.py 为展示已关联发票文件读取 matching.public.invoice_file_scope，而 matching 也读取 task.public.open_lines，已形成模块双向读取；这是待收口事项，不是新增双向依赖的许可。task 的收票进度仍由事件更新。本次文档整理不调整实现。
+- 新增读取关系不得形成循环。已关联发票文件查询由 app.py 把 matching.public.invoice_file_scope 注入 task，task/service/task_detail_reader.py 复用当前 Connection 调用，不直接导入 matching；matching 读取 task.public.open_lines 的方向保持不变。task 收票进度仍由事件更新。架构检查同时验证文件与业务模块依赖无环。
 
 source 的读取/保存能力及 review 的抬头选项等通过应用装配注入，不因文档中的流程箭头而允许跨模块私有调用。完整调用入口见[系统链路](../system-chain.md)，不把流程图当作所有 import 的清单。
 

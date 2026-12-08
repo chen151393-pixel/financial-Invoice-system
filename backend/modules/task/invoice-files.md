@@ -23,3 +23,7 @@ task 经 matching 的 `public.invoice_file_scope` 读取有效分配及文件事
 ## 验证
 
 `backend/tests/test_task_invoice_files.py` 覆盖真实隔离上传前后的详情、当前任务范围、供应商合并、失效分配、作废票、跨报关单保留及 HTTP 响应；`frontend/tests/task-documents.test.mjs` 覆盖折叠清单、归档信息、未知/空状态和原回签区域。
+
+## 查询装配
+
+发票与归档事实仍由 matching 的只读门面提供；app.py 将该查询函数显式注入 TaskService，详情装载器在原只读 Connection 中使用，task 不直接导入 matching。单任务和供应商合并详情共用该装配，未配置查询能力时不以空文件列表冒充真实结果。

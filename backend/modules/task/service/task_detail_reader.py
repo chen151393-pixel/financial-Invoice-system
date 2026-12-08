@@ -3,7 +3,6 @@
 from collections import defaultdict
 
 from backend.modules.identity.public import actor_names
-from backend.modules.matching.public import invoice_file_scope
 
 from ..dao import (
     contract_job_dao,
@@ -20,7 +19,7 @@ from ..policy.delivery_policy import ACTIVE
 from .basis_guard import CHANGED, changed_task_ids
 
 
-def read_details(connection, rows):
+def read_details(connection, rows, *, invoice_files_reader):
     ids = [row["id"] for row in rows]
     lines = task_line_dao.by_tasks(connection, ids)
     documents = document_dao.by_tasks(connection, ids)
@@ -38,7 +37,7 @@ def read_details(connection, rows):
     contacts = notification_dao.latest_sent_by_tasks(connection, ids)
     deliveries, blocked, scopes = notification_delivery_dao.detail_by_tasks(connection, ids, ACTIVE)
     events = event_dao.by_tasks(connection, ids)
-    invoice_files = invoice_file_scope(
+    invoice_files = invoice_files_reader(
         connection,
         sorted({line["purchase_line_id"] for line in lines}),
         sorted({row["customs_declaration_id"] for row in rows}),

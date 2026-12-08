@@ -21,10 +21,62 @@ def workbook(content):
     return load_workbook(BytesIO(content))
 
 
+def contract_context(data, export_no="EXPORT-870"):
+    """独立海关回执与行级关联，不能把 NS 型号当海关型号。"""
+    source = {
+        "orders": [{"id": 1, "ns_internal_id": "548"}],
+        "purchase_lines": [],
+        "customs_lines": [],
+        "links": [],
+    }
+    result = {"export_contract_no": export_no, "source": source, "customs_lines": [], "groups": []}
+    for index, unit in enumerate(data["units"], 1):
+        purchases = [row for row in data["lines"] if row["name"] == unit["name"]]
+        if not purchases:
+            continue
+        quantity = sum((Decimal(row["quantity"]) for row in purchases), Decimal(0))
+        ns_id = int(unit["id"])
+        source["customs_lines"].append(
+            {"id": ns_id, "declaration_name": unit["name"], "declared_quantity": quantity}
+        )
+        result["customs_lines"].append(
+            {
+                "item_no": f"{index:02}",
+                "name": unit["name"],
+                "specification": "",
+                "quantity": quantity,
+                "unit": unit["unit"],
+            }
+        )
+        result["groups"].append(
+            {
+                "items": [f"{index:02}"],
+                "ns_lines": [
+                    {"id": ns_id, "name": unit["name"], "quantity": str(quantity), "unit": unit["unit"]}
+                ],
+            }
+        )
+        for row in purchases:
+            source["purchase_lines"].append(
+                {
+                    "id": int(row["id"]),
+                    "purchase_order_id": 1,
+                    "source_line_key": row["id"],
+                    "declaration_name": row["name"],
+                    "declared_quantity": row["quantity"],
+                    "amount": row["amount"],
+                }
+            )
+            source["links"].append(
+                {"purchase_order_id": 1, "purchase_line_id": int(row["id"]), "customs_line_id": ns_id}
+            )
+    return result
+
+
 @pytest.fixture
 def raw():
-    return {
-        "export_contract_no": "EXPORT-870",
+    data = {
+        "ns_id": "548",
         "head": {
             "id": "548",
             "name": "SUB-1",
@@ -55,6 +107,8 @@ def raw():
         ],
         "stamps": [{"id": "721", "url": "/core/media/media.nl?id=721&c=5939865"}],
     }
+    data["contract_context"] = contract_context(data)
+    return data
 
 
 def connection(raw, *, failure=None):
@@ -114,7 +168,7 @@ def connection(raw, *, failure=None):
 def test_existing_rest_and_suiteql_produce_template_xlsx_without_ns_writes(raw):
     ns, calls = connection(raw)
     try:
-        result = SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+        result = SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
             "SUB-1", "供应商<&>", "CD870"
         )
         assert result["ns_id"] == "548" and result["extension"] == ".xlsx" and result["format"] == "xlsx"
@@ -135,14 +189,15 @@ def test_grouping_uses_decimal_original_amounts_and_all_interleaved_rows(raw):
     data = deepcopy(raw)
     data["lines"][0].update(quantity=Decimal("0.1"), amount=Decimal("0.1"))
     data["lines"][2].update(quantity=Decimal("0.2"), amount=Decimal("0.2"))
+    data["contract_context"] = contract_context(data)
     result = view(data)
     assert result["itemArr"][0]["quantity"] == "0.3" and result["itemArr"][0]["amount"] == "0.30"
     assert result["itemArr"][0]["unitPrice"] == "1.00" and result["totalAmount"] == "30.30"
     assert result["itemArr"][1]["number"] == "2"
 
 
-def test_rows_keep_ns_declaration_order_and_fax_uses_its_own_field(raw):
-    raw["units"].reverse()
+def test_rows_keep_actual_customs_order_and_fax_uses_its_own_field(raw):
+    raw["contract_context"]["customs_lines"].reverse()
     raw["parent"].update(custbody333337="PHONE-ONLY", custbody333350="FAX-ONLY")
     fields = view(raw)
     assert [row["declareName"] for row in fields["itemArr"]] == ["商品乙", "商品甲<&>"]
@@ -174,6 +229,7 @@ def test_missing_or_inexact_financial_values_do_not_generate_contract(raw, field
 def test_untrusted_text_cannot_become_a_formula_and_row_numbers_are_distinct(raw):
     raw["lines"][0]["name"] = raw["lines"][2]["name"] = '=HYPERLINK("https://invalid","<商品>")'
     raw["units"][0]["name"] = raw["lines"][0]["name"]
+    raw["contract_context"] = contract_context(raw)
     values = view(raw)
     sheet = workbook(render(values)).active
     assert sheet["B5"].value == raw["lines"][0]["name"] and sheet["B5"].data_type == "s"
@@ -215,9 +271,11 @@ def test_identity_completeness_and_stamp_errors_never_return_a_contract(raw, mut
     elif mutation == "empty_lines":
         raw["lines"] = []
     elif mutation == "ambiguous_unit":
-        raw["units"].append({"id": "12", "name": "商品甲<&>", "unit": "箱"})
+        context = raw["contract_context"]
+        context["customs_lines"].append({**context["customs_lines"][0], "item_no": "03", "unit": "箱"})
+        context["groups"][0]["items"].append("03")
     elif mutation == "missing_unit":
-        raw["units"][0]["unit"] = ""
+        raw["contract_context"]["customs_lines"][0]["unit"] = ""
     elif mutation == "bad_stamp":
         raw["parent"]["class"]["refName"] = "上海毅鑫实业有限公司"
         raw["stamps"][0]["url"] = "https://other.invalid/stamp.png"
@@ -227,7 +285,7 @@ def test_identity_completeness_and_stamp_errors_never_return_a_contract(raw, mut
     ns, calls = connection(raw)
     try:
         with pytest.raises(ApiError):
-            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+            SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
                 "SUB-1", "供应商<&>", "CD870"
             )
         if mutation in {"head_id", "supplier", "declaration"}:
@@ -240,7 +298,7 @@ def test_query_failure_is_not_retried_or_replaced_by_pdf(raw):
     ns, calls = connection(raw, failure=403)
     try:
         with pytest.raises(ApiError, match="HTTP 403"):
-            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+            SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
                 "SUB-1", "供应商<&>", "CD870"
             )
         assert len(calls) == 3
@@ -253,7 +311,7 @@ def test_truly_missing_parent_is_verified_with_existing_parent_reference_query(r
     ns, calls = connection(raw)
     try:
         with pytest.raises(ApiError, match="币种未核实"):
-            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+            SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
                 "SUB-1", "供应商<&>", "CD870"
             )
         assert not any("/purchaseOrder/" in request.url.path for request in calls)

@@ -24,6 +24,7 @@ from backend.modules.matching.dto.matching_dto import (
     RejectBody,
     SummaryBody,
 )
+from backend.modules.matching.public import invoice_file_scope
 from backend.modules.matching.service.allocation_service import AllocationService
 from backend.modules.matching.service.matching_query_service import MatchingQueryService
 from backend.modules.matching.service.proposal_service import ProposalService
@@ -56,7 +57,7 @@ def world(engine):
         "queries": queries,
         "allocations": AllocationService(engine, events, queries),
         "proposals": ProposalService(engine),
-        "tasks": TaskService(engine, SourceDirectory(engine)),
+        "tasks": TaskService(engine, SourceDirectory(engine), invoice_files_reader=invoice_file_scope),
     }
 
 

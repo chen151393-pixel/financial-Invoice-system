@@ -38,7 +38,7 @@ def test_multiple_parent_numbers_are_unique_and_scoped_to_contract_goods(raw):
 
     def exports(*args):
         received.append(args)
-        return "CUSTOMS-EXPORT-1、CUSTOMS-EXPORT-2"
+        return {**raw["contract_context"], "export_contract_no": "CUSTOMS-EXPORT-1、CUSTOMS-EXPORT-2"}
 
     try:
         result = SubpoContractSource(ns, exports).download("SUB-1", "供应商<&>", "CD870")
@@ -66,7 +66,7 @@ def test_parent_identity_and_business_scope_are_checked(raw, change):
         second["id"] = "202"
     ns, _ = connection(raw)
     try:
-        source = SubpoContractSource(ns, lambda *args: "CUSTOMS-EXPORT")
+        source = SubpoContractSource(ns, lambda *args: raw["contract_context"])
         if change == "other_supplier":
             assert (
                 workbook(source.download("SUB-1", "供应商<&>", "CD870")["content"]).active["H3"].value
@@ -80,18 +80,19 @@ def test_parent_identity_and_business_scope_are_checked(raw, change):
 
 
 def test_missing_export_number_never_falls_back_to_sales_order(raw):
-    raw.pop("export_contract_no")
+    raw["contract_context"].pop("export_contract_no")
     with pytest.raises(ApiError, match="出口合同号缺失"):
         view(raw)
 
 
 def test_export_number_checks_identity_from_real_source_query(seeded):
     source = reader.ContractContextReader(seeded)
-    assert source.numbers(ACCOUNT, "870", "REAL870") == "YEX260827"
+    with pytest.raises(ApiError, match="当前海关回执尚未完成"):
+        source.read(ACCOUNT, "870", "REAL870")
     with pytest.raises(ApiError, match="账套身份不一致"):
-        source.numbers("other-account", "870", "REAL870")
+        source.read("other-account", "870", "REAL870")
     with pytest.raises(ApiError, match="账套身份不一致"):
-        source.numbers(ACCOUNT, "871", "REAL870")
+        source.read(ACCOUNT, "871", "REAL870")
 
 
 @pytest.mark.parametrize(
@@ -110,7 +111,7 @@ def test_export_number_checks_identity_from_real_source_query(seeded):
 def test_export_number_uses_matched_current_receipt_with_source_identity(monkeypatch, problem):
     head = {"id": 9, "ns_account": "prod", "ns_internal_id": "900"}
     heads = [head]
-    receipts = [{"ns_declaration_id": 9, "sales_orders": ["EXPORT-1", "EXPORT-2"]}]
+    receipt = {"ns_declaration_id": 9, "export_contract_no": "EXPORT-1、EXPORT-2"}
     if problem == "missing_source":
         heads = []
     elif problem == "duplicate_source":
@@ -120,16 +121,18 @@ def test_export_number_uses_matched_current_receipt_with_source_identity(monkeyp
     elif problem == "ns_id":
         head["ns_internal_id"] = "901"
     elif problem == "receipt":
-        receipts = []
+        receipt = None
     elif problem == "receipt_link":
-        receipts[0]["ns_declaration_id"] = 10
+        receipt["ns_declaration_id"] = 10
     elif problem == "missing_number":
-        receipts[0]["sales_orders"] = []
+        receipt["export_contract_no"] = ""
     monkeypatch.setattr(reader, "declaration_refs_by_number", lambda connection, numbers: {"REAL": heads})
-    monkeypatch.setattr(reader, "settlement_declarations", lambda connection, **kwargs: receipts)
+    monkeypatch.setattr(reader, "snapshot", lambda *args: {"declaration": head})
+    monkeypatch.setattr(reader, "digest", lambda *args: "source-sha256")
+    monkeypatch.setattr(reader, "contract_customs_context", lambda *args, **kwargs: receipt)
     source = reader.ContractContextReader(SimpleNamespace(connect=lambda: nullcontext(object())))
     if problem == "none":
-        assert source.numbers("prod", "900", "REAL") == "EXPORT-1、EXPORT-2"
+        assert source.read("prod", "900", "REAL")["export_contract_no"] == "EXPORT-1、EXPORT-2"
     else:
         with pytest.raises(ApiError):
-            source.numbers("prod", "900", "REAL")
+            source.read("prod", "900", "REAL")

@@ -1,6 +1,8 @@
 """原生 XLSX 模板保真、确定性、型号归属及其他公司印章隔离。"""
 
+import json
 from copy import copy
+from hashlib import sha256
 from io import BytesIO
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -14,6 +16,11 @@ from backend.modules.source.service.contract_service import SubpoContractSource
 from backend.tests.source.test_contract_excel import connection, workbook
 from backend.tests.source.test_contract_excel import raw as raw
 from PIL import Image
+
+
+def test_template_matches_recorded_native_layout():
+    origin = json.loads((ROOT / "subpo_contract_origin.json").read_text(encoding="utf-8"))
+    assert sha256((ROOT / "subpo_contract.xlsx").read_bytes()).hexdigest() == origin["templateSha256"]
 
 
 def test_native_styles_print_settings_terms_and_embedded_stamp_are_preserved(raw):
@@ -36,7 +43,7 @@ def test_native_styles_print_settings_terms_and_embedded_stamp_are_preserved(raw
     assert "供方信息和价格" in sheet["D12"].value and sheet["C12"].value == "供应商<&>"
     assert sheet["B15"].value == "款到发货。"
     assert sheet["B23"].value == view(raw)["buyerAddress"] and sheet["B24"].value == "陈慧莉"
-    assert sheet["G28"].value == sheet["B28"].value == "2026-08-13"
+    assert sheet["G28"].value == sheet["B28"].value == view(raw)["trandate"]
     assert len(sheet._images) == 1 and sheet._images[0].anchor._from.row == 21
 
 
@@ -54,18 +61,20 @@ def test_repeated_generation_has_identical_bytes_and_no_stale_sample_data(raw):
     assert template["H5"].value == "" and template["G21"].value == ""
 
 
-def test_models_are_scoped_to_goods_identity_and_unknown_models_are_not_guessed(raw):
+def test_model_uses_actual_customs_specification_and_never_falls_back_to_ns(raw):
     for row in raw["lines"]:
         row["item_id"] = "1270"
     raw["units"][0].update(item_id="1270", specification="正确型号")
     raw["units"].append(
         {"id": "12", "name": "商品甲<&>", "unit": "台", "item_id": "1271", "specification": "其他商品型号"}
     )
-    assert view(raw)["itemArr"][0]["specification"] == "正确型号"
+    assert view(raw)["itemArr"][0]["specification"] == ""
+    raw["contract_context"]["customs_lines"][0]["specification"] = "海关实际型号"
+    assert view(raw)["itemArr"][0]["specification"] == "海关实际型号"
     raw["units"].append(
         {"id": "13", "name": "商品甲<&>", "unit": "台", "item_id": "1270", "specification": "冲突型号"}
     )
-    assert view(raw)["itemArr"][0]["specification"] == ""
+    assert view(raw)["itemArr"][0]["specification"] == "海关实际型号"
 
 
 def test_sender_is_split_and_bottom_fonts_and_row_heights_match_template(raw):
@@ -126,7 +135,7 @@ def test_other_company_embeds_its_own_validated_stamp_without_forwarding_token(r
     raw["image"] = buffer.getvalue()
     ns, calls = connection(raw)
     try:
-        result = SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+        result = SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
             "SUB-1", "供应商<&>", "CD870"
         )
         with ZipFile(BytesIO(result["content"])) as package:
@@ -149,7 +158,7 @@ def test_other_company_cannot_fall_back_to_yise_stamp_when_download_fails(raw, f
     ns, calls = connection(raw)
     try:
         with pytest.raises(ApiError, match="印章"):
-            SubpoContractSource(ns, lambda account, identity, number: "EXPORT-870").download(
+            SubpoContractSource(ns, lambda account, identity, number: raw["contract_context"]).download(
                 "SUB-1", "供应商<&>", "CD870"
             )
         assert len(calls) == 8

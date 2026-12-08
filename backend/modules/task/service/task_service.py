@@ -27,10 +27,13 @@ READ_ERROR = "开票任务读取失败，请检查业务数据库及迁移状态
 
 
 class TaskService:
-    def __init__(self, engine, directory, contracts=None, archive=None, settings=None):
+    def __init__(
+        self, engine, directory, contracts=None, archive=None, settings=None, *, invoice_files_reader
+    ):
         self.engine, self.directory = engine, directory
         self.contracts, self.archive = contracts, archive
         self.settings = settings
+        self.invoice_files_reader = invoice_files_reader
 
     def browse(self, query):
         found = (
@@ -139,7 +142,7 @@ class TaskService:
             raise ApiError(503, READ_ERROR) from None
 
     def details(self, connection, rows, *, scope_member=True):
-        data = read_details(connection, rows)
+        data = read_details(connection, rows, invoice_files_reader=self.invoice_files_reader)
         names = self.names(rows, data["lines"])
         details = []
         for row in rows:

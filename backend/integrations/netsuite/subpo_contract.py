@@ -118,7 +118,7 @@ def read_contract(ns, number, supplier, declaration):
         ns,
         "SELECT id,custrecord_swc_delare_name AS name,"
         "BUILTIN.DF(custrecord_swc_delare_unit) AS unit,custrecord_swc_itemcode AS item_id,"
-        "custrecord_swc_huge AS specification,custrecord_swc_purachse_no AS parent_id "
+        "custrecord_swc_purachse_no AS parent_id "
         "FROM customrecord_swc_delare_detail "
         f"WHERE custrecord_swc_relate_record={declaration_id} ORDER BY id",
     )

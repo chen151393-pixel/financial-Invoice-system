@@ -9,9 +9,9 @@ from ..policy.contract_excel_policy import stamp_url, view
 
 
 class SubpoContractSource:
-    def __init__(self, ns, export_numbers=None):
+    def __init__(self, ns, context_reader=None):
         self.ns = ns
-        self.export_numbers = export_numbers
+        self.context_reader = context_reader
         self.environment = ns.settings.account
 
     def unavailable_reason(self):
@@ -24,9 +24,9 @@ class SubpoContractSource:
 
     def download(self, number, supplier, declaration):
         data = read_contract(self.ns, number, supplier, declaration)
-        if self.export_numbers is None:
-            raise ApiError(503, "海关出口合同号读取服务未配置，未生成采购合同")
-        data["export_contract_no"] = self.export_numbers(
+        if self.context_reader is None:
+            raise ApiError(503, "海关合同上下文读取服务未配置，未生成采购合同")
+        data["contract_context"] = self.context_reader(
             self.environment, data["declaration_id"], data["declaration_no"]
         )
         fields = view(data)
