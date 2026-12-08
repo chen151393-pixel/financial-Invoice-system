@@ -1,0 +1,14 @@
+# 与 .editorconfig、Prettier、Ruff 的 LF 约定一致，避免 Windows 检出反复改变格式。
+* text=auto eol=lf
+
+# 合同底板与媒体保持原始字节。
+*.xlsx binary
+*.xls binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
