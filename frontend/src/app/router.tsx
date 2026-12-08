@@ -8,6 +8,7 @@ import { identityRoutes } from "../modules/identity/routes";
 import { SidebarExpansionProvider } from "../shared/components/Sidebar";
 import { homePath, legacyPaths, paths, type View } from "./paths";
 import { WorkspaceLoading } from "./WorkspaceLoading";
+import { RouteErrorPage } from "./RouteErrorPage";
 
 // 各页面按需加载；新增页面只在这里登记路由。
 const PlWorkspacePage = lazy(() => import("./PlWorkspacePage"));
@@ -47,6 +48,7 @@ function TaskBoardRedirect() {
 
 export const router = createBrowserRouter([
   {
+    errorElement: <RouteErrorPage />,
     element: (
       <SessionProvider>
         <Outlet />

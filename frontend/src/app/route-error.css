@@ -1,0 +1,11 @@
+.app-route-error {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: var(--space-layout);
+}
+
+.app-route-error__panel {
+  width: min(100%, 36rem);
+  min-width: 0;
+}
