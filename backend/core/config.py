@@ -157,6 +157,11 @@ def load_settings(source=None):
                 "启用提单识别模型须同时填写 SETTLEMENT_BILL_MODEL_BASE_URL、"
                 "SETTLEMENT_BILL_MODEL_API_KEY 和 SETTLEMENT_BILL_MODEL_NAME"
             )
+        if not re.fullmatch(r"[!-~]+", bill_model_key):
+            raise ValueError(
+                "SETTLEMENT_BILL_MODEL_API_KEY 须填写真实的 ASCII 密钥，不能包含中文、空白或控制字符；"
+                "暂不使用模型时请将 SETTLEMENT_BILL_RECOGNIZER 设为 rules"
+            )
         model_url = urlsplit(bill_model_url)
         # 提单内容和密钥会发往该地址，只允许 HTTPS；本机部署的模型服务可用 HTTP
         if (

@@ -216,3 +216,31 @@ def test_recognizer_settings_default_to_rules_and_require_a_complete_model_confi
     ):
         with pytest.raises(ValueError, match="SETTLEMENT_BILL_"):
             load_settings(broken)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["请填写真实密钥", "“test-key”", "test key", "test\nkey", "test\tkey", "test\x00key", "test\x7fkey"],
+)
+def test_recognizer_rejects_invalid_header_keys_without_exposing_them(key):
+    model = {
+        "SETTLEMENT_BILL_RECOGNIZER": "openai_compatible",
+        "SETTLEMENT_BILL_MODEL_BASE_URL": "https://model.example/v1",
+        "SETTLEMENT_BILL_MODEL_API_KEY": key,
+        "SETTLEMENT_BILL_MODEL_NAME": "test-model",
+    }
+    with pytest.raises(ValueError, match="SETTLEMENT_BILL_MODEL_API_KEY") as error:
+        load_settings(model)
+    assert key not in str(error.value)
+    assert "rules" in str(error.value)
+    # 停用可选模型后，不使用这些配置创建 HTTP 请求头，本地识别仍可启动。
+    settings = load_settings({**model, "SETTLEMENT_BILL_RECOGNIZER": "rules"})
+    assert (
+        create_extractor(
+            settings.settlement_bill_recognizer,
+            base_url=settings.settlement_bill_model_base_url,
+            api_key=settings.settlement_bill_model_api_key,
+            model=settings.settlement_bill_model_name,
+        )
+        is None
+    )
