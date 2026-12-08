@@ -331,7 +331,7 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             command.downgrade(_config(SCHEMA_INI, _url(engine)), "base")
         with engine.connect() as connection:
             # 0039 的只读目录可由企微重建、0040 的空计划表、0041 的未配置角色页面与 0042 的空海关回执表无数据，允许回退；
-            # 0057 的空导入队列也允许回退；供应商绑定和业务版本证据必须保留。
+            # 0057 的空导入队列、0060 的空账套目录也允许回退；供应商绑定和业务版本证据必须保留。
             evidence_tables = TABLES - {
                 "settlement_consignees",
                 "settlement_hk_slips",
@@ -341,6 +341,7 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
                 "task_wecom_directories",
                 "task_wecom_directory_groups",
                 "sync_ns_plans",
+                "sync_lemon_accounts",
                 "identity_role_pages",
                 "review_customs_receipts",
                 "review_customs_import_jobs",
@@ -355,6 +356,7 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
                 "settlement_direct_allocations",
             }
             assert evidence_tables <= set(inspect(connection).get_table_names())
+            assert "sync_lemon_accounts" not in inspect(connection).get_table_names()
             assert connection.execute(text("SELECT id FROM invoice_lines")).scalar_one() == 77
     finally:
         engine.dispose()
