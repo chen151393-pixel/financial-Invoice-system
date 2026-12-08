@@ -1,6 +1,6 @@
 """任务生成后重评已有发票；订阅在 task 生成与 matching 账本更新之后执行。"""
 
-from backend.modules.invoice.public import InvoiceQuery, read_invoice_status_scope, read_invoices
+from backend.modules.invoice.public import InvoiceQuery, read_invoice_recall_scope
 from backend.modules.source.public import purchase_lines
 from backend.modules.task.public import open_lines
 
@@ -21,14 +21,15 @@ def on_review_approved(connection, event):
         return  # 供应商关闭任务生成、未生成有效任务或已有收票时不触发重评
     contexts = purchase_lines(connection, available)
     before_id = None
-    while batch := read_invoice_status_scope(connection, InvoiceQuery(status="normal"), before_id=before_id):
+    while batch := read_invoice_recall_scope(connection, InvoiceQuery(status="normal"), before_id=before_id):
         before_id = batch[-1]["id"]
-        invoices = read_invoices(connection, [row["id"] for row in batch])
         candidates = [
             invoice["id"]
-            for invoice in invoices
-            if invoice["detail_status"] == "complete" and recall_orders(invoice, contexts)
+            for invoice in batch
+            if invoice["detail_status"] == "complete" and recall_orders(invoice, contexts)[0]
         ]
+        if not candidates:
+            continue
         # 已确认发票不在自动重评中拆出剩余行；原关联、核实历史与任务收票进度保持原样。
         confirmed = {
             row["invoice_id"]

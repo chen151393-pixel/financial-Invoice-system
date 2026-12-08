@@ -122,6 +122,11 @@ def read_invoice_status_scope(connection, query, *, before_id=None):
     ]
 
 
+def read_invoice_recall_scope(connection, query, *, before_id=None):
+    """主键游标分批读取建议召回所需票头，选中后仍由 read_invoices 读取完整当前依据。"""
+    return header_dao.recall_page(connection, query, before_id, STATUS_SCOPE_BATCH)
+
+
 def read_invoice_page(connection, query, *, include_ids=None):
     """与进项发票列表相同的排序、分页和汇总；include_ids 不为 None 时只在这些发票内分页。"""
     total, amounts, rows = header_dao.page(connection, query, include_ids)

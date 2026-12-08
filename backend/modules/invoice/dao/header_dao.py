@@ -179,6 +179,18 @@ def status_page(connection, query, before_id, limit):
     return [dict(row) for row in result]
 
 
+def recall_page(connection, query, before_id, limit):
+    """供任务生成后召回发票，只读票头，不统计或下载无关发票明细。"""
+    conditions = _conditions(query) + ([headers.c.id < before_id] if before_id else [])
+    result = connection.execute(
+        select(headers.c.id, headers.c.seller_name, headers.c.remark, headers.c.detail_status)
+        .where(*conditions)
+        .order_by(headers.c.id.desc())
+        .limit(limit)
+    ).mappings()
+    return [dict(row) for row in result]
+
+
 def amount_page(connection, query, after_id, limit):
     """统计范围按主键分批读取，只返回匹配汇总需要的票头字段。"""
     result = connection.execute(

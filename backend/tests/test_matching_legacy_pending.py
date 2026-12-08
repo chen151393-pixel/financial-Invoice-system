@@ -174,8 +174,8 @@ def test_snapshot_change_invalidates_unchanged_comparison(engine, world, reviewe
     invoice_id, _ = target(world, engine, "26000000000000009802", SHORT, keep_proposal=True)
     original = group_plan_service.plan
 
-    def change_share(*args):
-        result = original(*args)
+    def change_share(*args, **kwargs):
+        result = original(*args, **kwargs)
         result[0]["rows"][0]["share_amount"] += Decimal("1")
         return result
 

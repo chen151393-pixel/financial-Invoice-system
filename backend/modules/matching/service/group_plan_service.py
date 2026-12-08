@@ -63,7 +63,7 @@ def order_contexts(connection, order_ids, tasks):
     """{子采购单 ID: {子采购行 ID: 上下文}}，覆盖整单全部有效来源行（不只是有任务的行）。"""
     rows = purchase_order_lines(connection, order_ids)
     contexts = purchase_lines(connection, [row["id"] for row in rows])
-    bases = current_bases(connection, list(contexts))
+    bases = current_bases(connection, list(contexts), sources=contexts)
     grouped = {}
     for line_id, line in contexts.items():
         basis = bases.get(line_id)
@@ -76,10 +76,11 @@ def order_contexts(connection, order_ids, tasks):
     return grouped, bases
 
 
-def plan(connection, invoice, items, task_lines):
+def plan(connection, invoice, items, task_lines, *, task_contexts=None):
     """返回 [{"orderIds", "itemIds", "rows": [分配行], "checks": {发票行 ID: (checks, confidence)}}]。"""
     tasks = {row["purchase_line_id"]: row for row in task_lines}
-    task_contexts = purchase_lines(connection, list(tasks))
+    if task_contexts is None:
+        task_contexts = purchase_lines(connection, list(tasks))
     order_ids, mode = recall_orders(invoice, task_contexts)
     if not order_ids or not items:
         return []

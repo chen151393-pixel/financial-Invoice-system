@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.modules.invoice.public import read_invoices
+from backend.modules.source.public import purchase_lines
 from backend.modules.task.public import open_lines
 
 from ..dao import allocation_dao
@@ -88,6 +89,7 @@ def generate(connection, invoice_ids, actor, *, refresh=False):
         if row["status"] in ("proposed", "confirmed"):
             active.setdefault(row["invoice_item_id"], []).append(row)
     task_lines = open_lines(connection)
+    task_contexts = None
     for invoice in invoices:
         if invoice["status"] != "normal" or invoice["detail_status"] != "complete":
             continue
@@ -98,7 +100,10 @@ def generate(connection, invoice_ids, actor, *, refresh=False):
             and not any(row["status"] == "confirmed" for row in active.get(item["id"], []))
             and (refresh or not active.get(item["id"]))
         ]
-        planned = group_plan_service.plan(connection, invoice, items, task_lines)
+        # 仅在本次持锁事务内复用召回上下文；不缓存跨请求结果，审核仍重新核对当前版本。
+        if task_contexts is None:
+            task_contexts = purchase_lines(connection, [row["purchase_line_id"] for row in task_lines])
+        planned = group_plan_service.plan(connection, invoice, items, task_lines, task_contexts=task_contexts)
         if refresh:
             # 重新匹配后不再有建议的发票行，旧待审建议一并失效（例如召回规则调整后备注单号未命中可分配子单）
             covered = {item_id for group in planned for item_id in group["itemIds"]}

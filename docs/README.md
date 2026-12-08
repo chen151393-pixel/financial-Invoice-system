@@ -19,6 +19,7 @@
 | [字段字典](mysql/current-data-dictionary.md) | 当前实体字段的中文含义、类型和实现边界；不在索引复制表数/字段数 |
 | [目录地图](project-structure.md) | 正式目录、入口与统一业务 MySQL 边界 |
 | [系统链路](system-chain.md) | 页面 → API → 模块、事件次序及尚待衔接事项 |
+| [性能、发票比对与稳定性](performance-and-reliability.md) | 正式测量、已实现优化、准确性/实时边界及验收目标；不把本地通过当作上线或倍数收益 |
 | [后端目录](../backend/README.md)、[后端配置](python-backend.md)、[Docker 部署](docker-deploy.md) | 运行、配置、升级与恢复 |
 | [设计基准](../design.md)、[前端统一规范](frontend-conventions.md)、[UI 组件库](ui-components.md) | 视觉、界面工程和标准组件实际入口 |
 | [文件忽略与清理](ignored-files.md) | 可再生产物与配置/数据的保留边界 |

@@ -16,7 +16,15 @@ from backend.manage import upgrade_schema
 from backend.modules.matching.dto.matching_dto import ManualBody, RejectBody
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups, manual_allocation
-from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id, proposals, task
+from backend.tests.test_matching import (
+    FLUID,
+    INK,
+    import_invoices,
+    invoice_id,
+    proposals,
+    reject_proposals,
+    task,
+)
 from backend.tests.test_matching import (
     test_queue_counts_with_all_confidence_tiers as test_queue_counts_with_all_confidence_tiers,
 )
@@ -58,7 +66,7 @@ def engine():
         server.dispose()
 
 
-def race(*actions):
+def race(*actions, errors=None):
     barrier, results = threading.Barrier(len(actions)), []
 
     def run(action):
@@ -68,6 +76,8 @@ def race(*actions):
             results.append("ok")
         except ApiError as error:
             results.append(error.status)
+            if errors is not None:
+                errors.append(str(error))
 
     threads = [threading.Thread(target=run, args=(action,)) for action in actions]
     for thread in threads:
@@ -111,7 +121,10 @@ def test_concurrent_confirms_on_same_purchase_line_keep_totals(engine, world, re
     half = ("墨水", "个", "5", "44.47", "5.78")  # 含税 50.25，两张合计等于应开 100.50
     import_invoices(world, [invoice("26000000000000007002", [half, FLUID], remark="SUB-200")], "a.xlsx")
     import_invoices(world, [invoice("26000000000000007003", [half], remark="SUB-200")], "b.xlsx")
-    # 分两张票开同一子采购行属于部分开票：人工关联，两张并发提交
+    # 只验证旧逐行兼容入口的合计更新，不改变正式整单流程的一单一票规则。
+    # 先经真实驳回入口退出自动建议，避免人工创建命中同一发票行的有效待审记录。
+    for number in ("26000000000000007002", "26000000000000007003"):
+        reject_proposals(world, invoice_id(engine, number))
     line = rows(engine, "SELECT id FROM source_purchase_order_lines ORDER BY id")[0]["id"]
 
     def allocate(number):
@@ -119,8 +132,9 @@ def test_concurrent_confirms_on_same_purchase_line_keep_totals(engine, world, re
         item = world["queries"].invoice(target).items[0].id
         return lambda: manual_allocation(world, target, item, line, "5", "50.25", USER, "分两张票开具")
 
-    results = race(allocate("26000000000000007002"), allocate("26000000000000007003"))
-    assert results == ["ok", "ok"]
+    errors = []
+    results = race(allocate("26000000000000007002"), allocate("26000000000000007003"), errors=errors)
+    assert results == ["ok", "ok"], errors
     line = rows(engine, "SELECT * FROM task_lines ORDER BY purchase_line_id")[0]
     assert str(line["received_amount"]).rstrip("0").rstrip(".") == "100.5" and line["status"] == "received"
     assert task(engine)["status"] == "partially_received"
@@ -191,10 +205,14 @@ def test_reapproval_racing_cancel_and_invoice_refresh(ns, engine, world, reviewe
 
 def test_mysql_subscriber_failure_rolls_back_version_and_receipts(engine, world, reviewed, monkeypatch):
     from backend.modules.task.service import progress_service
+    from backend.tests.documents_ready import complete_documents
     from backend.tests.test_ledger_versions import confirm_all
     from sqlalchemy.exc import SQLAlchemyError
 
+    complete_documents(engine)
     confirm_all(engine, world)
+    original_task = task(engine)
+    original_lines = rows(engine, "SELECT * FROM task_lines ORDER BY id")
 
     def fail(*args):
         raise SQLAlchemyError("isolated MySQL subscriber failure")
@@ -204,6 +222,8 @@ def test_mysql_subscriber_failure_rolls_back_version_and_receipts(engine, world,
         import_invoices(world, [invoice("26000000000000008801", [INK, FLUID], remark="SUB-200 修订")])
     assert len(rows(engine, "SELECT id FROM invoice_versions")) == 1
     assert task(engine)["status"] == "completed"
+    assert task(engine) == original_task
+    assert rows(engine, "SELECT * FROM task_lines ORDER BY id") == original_lines
     assert all(
         r["verification_status"] == "valid" for r in rows(engine, "SELECT * FROM matching_allocations")
     )

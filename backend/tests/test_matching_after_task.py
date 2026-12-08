@@ -158,3 +158,52 @@ def test_supplier_recall_threshold_needs_matching_seller():
 
     assert seller_matched(option("match"))
     assert not seller_matched(option("partial"))
+
+
+def test_task_reassessment_skips_unrelated_invoices(ns, engine, world, monkeypatch):
+    from backend.modules.invoice.dao import item_dao
+
+    relevant = existing(world, engine)
+    unrelated = existing(world, engine, "26000000000000008703", remark="YE-AB20260101-P001")
+    generated = []
+    detail_reads = []
+    original = task_proposal_service.generate
+    original_details = item_dao.by_invoices
+
+    def capture_details(connection, ids):
+        detail_reads.extend(ids)
+        return original_details(connection, ids)
+
+    def capture(connection, invoice_ids, actor, **kwargs):
+        generated.extend(invoice_ids)
+        return original(connection, invoice_ids, actor, **kwargs)
+
+    monkeypatch.setattr(task_proposal_service, "generate", capture)
+    save(ns, engine, bundle([purchase()], [customs("870")]))
+    monkeypatch.setattr(item_dao, "by_invoices", capture_details)
+    approve(world, "CD870")
+    assert relevant in generated and unrelated not in generated
+    assert unrelated not in detail_reads
+    assert len(proposals(world, relevant)) == 2
+    assert not proposals(world, unrelated)
+
+
+def test_batch_generation_reads_recall_sources_once(ns, engine, world, monkeypatch):
+    from backend.modules.matching.service import proposal_service
+
+    first = existing(world, engine)
+    second = existing(world, engine, "26000000000000008704")
+    save(ns, engine, bundle([purchase()], [customs("870")]))
+    approve(world, "CD870")
+    before = {key: [row.model_dump() for row in proposals(world, key)] for key in (first, second)}
+    reads = []
+    original = proposal_service.purchase_lines
+
+    def capture(connection, ids):
+        reads.append(tuple(ids))
+        return original(connection, ids)
+
+    monkeypatch.setattr(proposal_service, "purchase_lines", capture)
+    assert world["proposals"].generate_now([first, second], USER) == 0
+    assert len(reads) == 1
+    assert {key: [row.model_dump() for row in proposals(world, key)] for key in (first, second)} == before
