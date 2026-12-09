@@ -10,7 +10,7 @@ export default function RecoveryWorkspacePage() {
       groups={navigation}
       activeId="invoice-recovery"
       onNavigate={navigateView}
-      title="应收看板"
+      title="应收开票看板"
       description="按财务审核通过日期（北京时间）归入开票月份，生成任务后即纳入；本页只读"
       meta={[
         { label: "回收期限", value: "开票月份的次月底前" },

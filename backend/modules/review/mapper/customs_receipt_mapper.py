@@ -104,6 +104,7 @@ def receipt(head, rows, approval):
     return CustomsReceipt(
         titleId=head.get("title_id") or "",
         titleName=head.get("title_name") or "",
+        contractNo=_joined(rows, "contract_no"),
         id=head["id"],
         declarationNo=head["declaration_no"],
         exportDate=head["export_date"].isoformat() if head["export_date"] else "",

@@ -82,6 +82,7 @@ class CustomsApproval(StrictModel):
 
 
 class CustomsReceipt(StrictModel):
+    contractNo: str = ""
     titleId: str = ""
     titleName: str = ""
     id: int

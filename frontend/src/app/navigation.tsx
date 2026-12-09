@@ -43,14 +43,14 @@ export const navigation: readonly SidebarGroup<View>[] = [
     items: [
       {
         id: "customs-match",
-        label: "海关比对",
+        label: "海关报关单比对",
         icon: (
           <MenuIcon path="M4 5h7v14H4z M13 5h7v14h-7z M6.5 9h2 M6.5 12h2 M15.5 9h2 M15.5 12h2 M15.5 15h2" />
         ),
       },
       {
         id: "finance",
-        label: "财务核对",
+        label: "外贸财务核对",
         icon: <MenuIcon path="M9 11l3 3 8-8 M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11" />,
       },
       {
@@ -76,7 +76,7 @@ export const navigation: readonly SidebarGroup<View>[] = [
     items: [
       {
         id: "invoice-recovery",
-        label: "应收看板",
+        label: "应收开票看板",
         icon: <MenuIcon path="M4 20V10 M10 20V4 M16 20v-7 M22 20H2" />,
       },
       {

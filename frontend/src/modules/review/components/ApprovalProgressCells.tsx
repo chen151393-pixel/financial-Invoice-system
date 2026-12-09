@@ -102,7 +102,7 @@ export function ApprovalProgressCells({
         {progress ? (
           <>
             <strong>{progress.label}</strong>
-            {progress.reason && <small>{progress.reason}</small>}
+            {page === "finance" && progress.reason && <small>{progress.reason}</small>}
           </>
         ) : (
           "—"
@@ -138,6 +138,7 @@ export function ApprovalProgressDetail({
 }) {
   if (!progress) return null;
   const messages = [
+    page === "customs" && progress.reason ? `开票进度：${progress.reason}` : "",
     progress.finance.reason && `财务审核：${progress.finance.reason}`,
     progress.customs.reason && `海关审核：${progress.customs.reason}`,
   ].filter(Boolean);
