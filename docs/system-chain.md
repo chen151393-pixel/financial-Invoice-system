@@ -14,7 +14,7 @@
 | /review、/review/customs | /api/review/* | 财务审核、海关回执导入/比对、当前版本双审核 |
 | /tasks、/tasks/:id、/tasks/supplier/:id | /api/tasks/*、/api/task/board/*、/api/task/supplier-tasks/* | task：单任务、供应商合并任务、合同资料、通知与进度 |
 | /invoice-recovery | /api/task/recovery/* | task：按开票依据与已收事实查询应收看板 |
-| /suppliers 及子页面 | /api/tasks/supplier-groups、/api/tasks/external-groups、/api/task/supplier-owners | task：供应商档案、外部群与人员关联 |
+| /suppliers 及子页面 | /api/task/supplier-groups、/api/task/supplier-configurations、/api/task/supplier-owners | task：供应商档案、群配置与人员关联 |
 | /sync、/sync/lemon 及批次详情 | /api/sync/* | sync：柠檬云授权账套、后台批次、日期分片及每日计划 |
 | /invoices | /api/invoices/* | invoice：Excel/API 来源、不可变版本、明细和附件 |
 | /matching、/matching/:invoiceId | /api/matching/* | matching：整单建议、人工关联、确认、取消及复核；人工审核不是 NS 写入 |

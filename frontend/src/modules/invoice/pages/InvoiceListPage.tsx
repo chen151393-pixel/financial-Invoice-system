@@ -202,7 +202,7 @@ export function InvoiceListPage() {
   const openMatching = (id: string) => navigate(matchingInvoicePath(id));
   return (
     <div className="invoice-list">
-      <LiveRefreshNotice paused={live.paused} error={live.error || totalLive.error || statsLive.error} />
+      <LiveRefreshNotice error={live.error || totalLive.error || statsLive.error} />
       <InvoiceSummary data={totals} loading={totalsLoading} error={totalsError} />
       <InvoiceCharts
         data={stats}

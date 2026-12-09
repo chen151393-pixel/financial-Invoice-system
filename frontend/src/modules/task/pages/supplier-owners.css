@@ -1,37 +1,5 @@
-.supplier-owners {
-  display: grid;
-  gap: var(--space-control);
-  min-width: 0;
-}
-.supplier-owner-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(310px, 380px);
-  gap: var(--space-layout);
-  align-items: start;
-}
-.supplier-owner-list,
 .supplier-owner-editor {
   min-width: 0;
-}
-.supplier-owner-note {
-  grid-column: 1 / -1;
-}
-.supplier-owner-secondary {
-  display: block;
-  font-size: 12px;
-  color: var(--color-muted);
-  margin-top: 6px;
-  line-height: 1.5;
-}
-.supplier-owner-actions {
-  display: flex;
-  gap: var(--space-small);
-  flex-wrap: wrap;
-}
-.supplier-owners .ui-filter-bar .ui-field--grow {
-  flex: 1 1 220px;
-  min-width: min(220px, 100%);
-  max-width: none;
 }
 .supplier-owner-form fieldset {
   display: grid;
@@ -142,6 +110,14 @@
 .supplier-owner-feedback {
   margin-top: 16px;
 }
+.supplier-owner-batch-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+.supplier-owner-batch-summary {
+  padding: 0 var(--space-layout);
+  color: var(--color-muted);
+  font-size: 12px;
+}
 .supplier-owner-feedback p {
   margin: 5px 0;
 }
@@ -153,40 +129,4 @@
 }
 .supplier-owner-history {
   width: min(1050px, calc(100vw - 32px));
-}
-@media (max-width: 1100px) {
-  .supplier-owner-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .supplier-owner-list .ui-card__header {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-}
-@media (max-width: 700px) {
-  .supplier-owners > .ui-stat-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  }
-  .supplier-owners > .ui-stat-grid .ui-stat {
-    gap: var(--space-small);
-    padding: var(--space-control) var(--space-small);
-  }
-  .supplier-owners > .ui-stat-grid .ui-stat__glyph {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-control);
-    font-size: 13px;
-  }
-  .supplier-owners > .ui-stat-grid .ui-stat__label {
-    white-space: normal;
-  }
-  .supplier-owners .ui-filter-bar .ui-field {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-  .supplier-owners .ui-filter-bar input,
-  .supplier-owners .ui-filter-bar select {
-    width: 100%;
-    max-width: none;
-  }
 }

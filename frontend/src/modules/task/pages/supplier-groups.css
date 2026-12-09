@@ -119,69 +119,24 @@
   color: var(--color-muted);
   font-size: 12px;
 }
-.sg-definitions {
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.9;
-}
-.sg-definitions summary {
-  cursor: pointer;
-}
-
 /* 列表卡片：标题、内嵌查询栏、表格与分页 */
 .sg-panel {
   overflow: hidden;
 }
 .sg-panel > .ui-card__header {
+  flex-wrap: wrap;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--color-border);
 }
-
-.sg-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 18px;
-  align-items: start;
+.sg-panel > .ui-card__header > .ui-card__heading {
+  flex: 1 1 24rem;
+  min-width: 0;
 }
-.sg-speed__list {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-}
-.sg-speed__list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 10px;
-}
-.sg-speed__list li > span {
-  overflow-wrap: anywhere;
-}
-.sg-speed__list strong[data-slow="true"] {
-  color: var(--color-feedback);
-}
-.sg-speed__list .ui-progress {
-  grid-column: 1 / -1;
-}
-.sg-speed__note {
-  margin: 14px 0 0;
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-@media (max-width: 1200px) {
-  .sg-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.sg-page .sg-panel .ui-field--grow {
-  flex: 1 1 220px;
-}
-.sg-page .sg-panel .ui-filter-bar__actions {
+.sg-panel > .ui-card__header > .ui-card__actions {
   flex-wrap: wrap;
+  max-width: 100%;
 }
+
 .sg-page .sg-panel .ui-field--grow {
   flex: 1 1 220px;
 }

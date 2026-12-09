@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Sidebar, type SidebarGroup } from "./Sidebar";
+import { PageHeaderControlsContext } from "./ui/PageHeaderControls";
 import "./app-frame.css";
 
 /**
- * 页面外壳：固定格式的白色页头（面包屑、标题、一句说明，右侧只放只读信息），
+ * 页面外壳：白色页头右侧展示只读信息及页面级筛选，
  * 业务按钮一律放在页面内容里，不放在页头。会话操作放在侧栏底部，由应用装配层注入。
  */
 export function AppFrame<Id extends string>({
@@ -36,44 +37,55 @@ export function AppFrame<Id extends string>({
   children: ReactNode;
   sessionActions?: ReactNode;
 }) {
+  const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
   return (
-    <div className="platform-frame app-shell">
-      <Sidebar
-        groups={groups}
-        activeId={activeId}
-        onNavigate={onNavigate}
-        onPrefetch={onPrefetch}
-        activeChildId={activeChildId}
-        onNavigateChild={onNavigateChild}
-        brand={{ mark: "N", title: "发票对账平台", subtitle: "FINANCE HUB" }}
-        footer={sessionActions}
-      />
-      <main className="platform-frame__main">
-        <header className="platform-frame__header">
-          <div className="platform-frame__header-inner">
-            <div className="platform-frame__heading">
-              {breadcrumb && (
-                <nav className="platform-frame__crumb" aria-label="当前位置">
-                  {breadcrumb}
-                </nav>
-              )}
-              <h1>{title}</h1>
-              {description && <p>{description}</p>}
+    <PageHeaderControlsContext.Provider value={controlsHost}>
+      <div className="platform-frame app-shell">
+        <Sidebar
+          groups={groups}
+          activeId={activeId}
+          onNavigate={onNavigate}
+          onPrefetch={onPrefetch}
+          activeChildId={activeChildId}
+          onNavigateChild={onNavigateChild}
+          brand={{ mark: "N", title: "发票对账平台", subtitle: "FINANCE HUB" }}
+          footer={sessionActions}
+        />
+        <main className="platform-frame__main">
+          <header className="platform-frame__header">
+            <div className="platform-frame__header-inner">
+              <div className="platform-frame__heading">
+                {breadcrumb && (
+                  <nav className="platform-frame__crumb" aria-label="当前位置">
+                    {breadcrumb}
+                  </nav>
+                )}
+                <h1>{title}</h1>
+                {description && <p>{description}</p>}
+              </div>
+              <div className="platform-frame__header-side">
+                {meta && meta.length > 0 && (
+                  <dl className="platform-frame__meta">
+                    {meta.map((item) => (
+                      <div key={item.label}>
+                        <dt>{item.label}</dt>
+                        <dd>{item.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                <div
+                  className="platform-frame__header-controls"
+                  role="group"
+                  aria-label="页面筛选"
+                  ref={setControlsHost}
+                />
+              </div>
             </div>
-            {meta && meta.length > 0 && (
-              <dl className="platform-frame__meta">
-                {meta.map((item) => (
-                  <div key={item.label}>
-                    <dt>{item.label}</dt>
-                    <dd>{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
-        </header>
-        <div className="platform-frame__content">{children}</div>
-      </main>
-    </div>
+          </header>
+          <div className="platform-frame__content">{children}</div>
+        </main>
+      </div>
+    </PageHeaderControlsContext.Provider>
   );
 }

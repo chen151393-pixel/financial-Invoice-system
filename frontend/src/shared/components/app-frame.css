@@ -16,7 +16,7 @@
   padding: 24px 30px 48px;
   margin: auto;
 }
-/* 固定格式页头：白底通栏，左侧标题与说明，右侧只读信息；不放业务按钮 */
+/* 白底通栏：右侧保留只读信息与页面级筛选，执行按钮仍在内容区。 */
 .platform-frame__header {
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
@@ -38,6 +38,33 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+.platform-frame__header-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.platform-frame__header-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+.platform-frame__header-controls:empty {
+  display: none;
+}
+.platform-frame__header-controls .ui-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.platform-frame__header-controls .ui-field select {
+  min-width: 110px;
 }
 .platform-frame__heading h1 {
   margin: 0;

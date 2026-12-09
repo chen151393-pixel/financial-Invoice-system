@@ -42,6 +42,7 @@
 
 | 文档 | 适用范围 |
 | --- | --- |
+| [物流最终报关回传](logistics-customs-sync.md) | 服务端主动拉取、完整轮次对账、版本、配置与部署边界 |
 | [NS 适配器](../backend/integrations/netsuite/README.md)、[权限说明](netsuite-vendor-invoice-permissions.md) | NS 认证、请求与记录权限 |
 | [供应商账单只读查询](ns-vendor-bill-query.md)、[查询契约](ns-vendor-bill-query-api.md) | 查询接口、字段与部署记录；线上修订须另行核实 |
 | [NS 回写方案](ns-invoice-writeback-plan.md)、[账单回写方案](ns-vendor-bill-writeback-plan.md) | 设计依据；当前已接入和未验收边界以 writeback README/部署说明为准 |

@@ -158,7 +158,7 @@ export function MatchingQueuePage() {
   const tierLabel = TIERS.find(([tier]) => tier === query.tier)?.[1];
   return (
     <div className="matching-page">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
+      <LiveRefreshNotice error={live.error} />
       {batchRows && (
         <BatchApproveDialog
           rows={batchRows}

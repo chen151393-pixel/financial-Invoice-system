@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0059_review_customs_titles`；共 59 个迁移、79 张实体表。
+当前最新迁移：`0073_task_supplier_company_config`；共 73 个迁移、86 张实体表。
 
 ## 1. 按模块查表
 
@@ -15,13 +15,15 @@
 | `source_customs_declarations` | 报关单 | `0001` | `0010`、`0027` | [查看](current-data-dictionary.md#source_customs_declarations) |
 | `source_customs_lines` | 报关明细 | `0001` | `0010`、`0034` | [查看](current-data-dictionary.md#source_customs_lines) |
 | `source_customs_purchase_links` | 报关单与子采购单的关联，支持多对多与行级 | `0001` | `0010` | [查看](current-data-dictionary.md#source_customs_purchase_links) |
+| `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
+| `source_logistics_versions` | 本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本 | `0062` | `0068` | [查看](current-data-dictionary.md#source_logistics_versions本地观察到的物流更正消失和恢复历史不保证捕获上游中间版本) |
 | `source_parent_order_lines` | 母采购行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_parent_order_lines) |
 | `source_parent_orders` | 母采购单 | `0001` | `0004`、`0005`、`0010` | [查看](current-data-dictionary.md#source_parent_orders) |
 | `source_purchase_order_lines` | 子采购行：开票单元 | `0001` | `0010`、`0038` | [查看](current-data-dictionary.md#source_purchase_order_lines) |
 | `source_purchase_orders` | 子采购单 | `0001` | `0002`、`0004`、`0005`、`0010`、`0029` | [查看](current-data-dictionary.md#source_purchase_orders) |
 | `source_raw_records` | NS 原始数据；内容变化时追加一行，主表指向最新一行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_raw_records) |
 | `source_sales_orders` | 销售单单头（币种、汇率），用于申报幅度与发票价格校验；不参与报关单内容摘要 | `0029` | — | [查看](current-data-dictionary.md#source_sales_orders) |
-| `source_suppliers` | 供应商（NS vendor） | `0001` | `0010` | [查看](current-data-dictionary.md#source_suppliers) |
+| `source_suppliers` | 供应商（NS vendor） | `0001` | `0010`、`0066` | [查看](current-data-dictionary.md#source_suppliers) |
 
 ### review
 
@@ -29,9 +31,9 @@
 | --- | --- | --- | --- | --- |
 | `review_calculation_jobs` | 财务后台计算队列，按账套合并请求并持久重试 | `0032` | — | [查看](current-data-dictionary.md#review_calculation_jobs) |
 | `review_customs_approvals` | 海关审核不可变版本 | `0044` | — | [查看](current-data-dictionary.md#review_customs_approvals海关审核不可变版本) |
-| `review_customs_import_jobs` | 海关回执异步导入队列及结果 | `0057` | `0059` | [查看](current-data-dictionary.md#review_customs_import_jobs海关回执后台导入) |
+| `review_customs_import_jobs` | 海关回执异步导入队列及结果 | `0057` | `0059`、`0064` | [查看](current-data-dictionary.md#review_customs_import_jobs海关回执后台导入) |
 | `review_customs_receipt_lines` | 海关回执报关明细，按版本保留 | `0042` | — | [查看](current-data-dictionary.md#review_customs_receipt_lines) |
-| `review_customs_receipts` | 海关回执报关单头与比对结果 | `0042` | `0056`、`0059` | [查看](current-data-dictionary.md#review_customs_receipts) |
+| `review_customs_receipts` | 海关回执报关单头与比对结果 | `0042` | `0056`、`0059`、`0064` | [查看](current-data-dictionary.md#review_customs_receipts) |
 | `review_declaration_snapshots` | 财务报关单查询快照，后台计算后原子更新，列表只读取本表 | `0032` | — | [查看](current-data-dictionary.md#review_declaration_snapshots) |
 | `review_lines` | 审核冻结的子采购行范围，不可修改 | `0001` | `0006`、`0011` | [查看](current-data-dictionary.md#review_lines) |
 | `review_purchase_bases` | 全局开票依据版本 | `0006` | `0011` | [查看](current-data-dictionary.md#review_purchase_bases) |
@@ -49,15 +51,16 @@
 | `task_external_groups` | Excel 导入外部群目录，待人工维护供应商关联 | `0017` | `0019`、`0020` | [查看](current-data-dictionary.md#task_external_groups) |
 | `task_group_imports` | 外部群导入预览和确认留痕，不保存原始文件 | `0017` | — | [查看](current-data-dictionary.md#task_group_imports) |
 | `task_lines` | 任务行：每条子采购行的应开与已收 | `0001` | `0007`、`0012` | [查看](current-data-dictionary.md#task_lines) |
-| `task_notification_deliveries` | 企微通知执行及恢复证据 | `0022` | — | [查看](current-data-dictionary.md#task_notification_deliveries) |
+| `task_notification_deliveries` | 企微通知执行及恢复证据 | `0022` | `0073` | [查看](current-data-dictionary.md#task_notification_deliveries) |
 | `task_notification_group_guards` | 同群跨任务发送互斥守卫 | `0022` | — | [查看](current-data-dictionary.md#task_notification_group_guards) |
 | `task_notifications` | 供应商开票通知：每次保存一个版本 | `0001` | `0003`、`0012`、`0022` | [查看](current-data-dictionary.md#task_notifications) |
 | `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | — | [查看](current-data-dictionary.md#task_signed_contracts) |
 | `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | — | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
+| `task_supplier_company_configs` | 供应商采购抬头独立通知与开票群；未独立维护时显式沿用原供应商默认值 | `0073` | — | [查看](current-data-dictionary.md#task_supplier_company_configs) |
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
 | `task_supplier_owners` | 供应商与采购抬头的人员分工历史；不另建当前关系、版本或任务归属表 | `0043` | — | [查看](current-data-dictionary.md#task_supplier_owners供应商与采购抬头的人员分工历史) |
 | `task_supplier_settings` | 供应商档案人工设置：是否开启供应商通知 | `0026` | — | [查看](current-data-dictionary.md#task_supplier_settings) |
-| `task_tasks` | 开票任务：审核通过后按 供应商 × 采购公司 × 币种 分组 | `0001` | `0003`、`0007`、`0012`、`0028` | [查看](current-data-dictionary.md#task_tasks) |
+| `task_tasks` | 开票任务：审核通过后按 供应商 × 采购公司 × 币种 分组 | `0001` | `0003`、`0007`、`0012`、`0028`、`0071` | [查看](current-data-dictionary.md#task_tasks) |
 | `task_wecom_directories` | 企微群目录同步状态与持久队列，每个凭证范围一条 | `0039` | — | [查看](current-data-dictionary.md#task_wecom_directories企微群目录同步) |
 | `task_wecom_directory_groups` | 企微群识别快照，与 Excel 导入目录分开保存 | `0039` | — | [查看](current-data-dictionary.md#task_wecom_directory_groups企微群识别快照) |
 
@@ -82,10 +85,14 @@
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
 | `sync_cursors` | （无实体定义，代码不读写；说明见字段字典） | `0001` | `0015` | [查看](current-data-dictionary.md#sync_cursors) |
+| `sync_lemon_accounts` | 人工确认的本地账套抬头目录；不授予上游访问权限 | `0060` | — | [查看](current-data-dictionary.md#sync_lemon_accounts本地柠檬云账套抬头目录0060) |
 | `sync_lemon_bindings` | 柠檬云已有账号绑定状态，不保存凭据 | `0016` | `0018` | [查看](current-data-dictionary.md#sync_lemon_bindings) |
 | `sync_lemon_jobs` | （无实体定义，代码不读写；说明见字段字典） | `0023` | — | [查看](current-data-dictionary.md#sync_lemon_jobs) |
 | `sync_lemon_plans` | 柠檬云每日同步计划 | `0023` | — | [查看](current-data-dictionary.md#sync_lemon_plans) |
 | `sync_lemon_runs` | 柠檬云拉票记录（手动或后台分片）与结果，不保存令牌 | `0018` | `0023`、`0025` | [查看](current-data-dictionary.md#sync_lemon_runs) |
+| `sync_logistics_jobs` | 物流当前资料完整拉取作业 | `0061` | `0067` | [查看](current-data-dictionary.md#sync_logistics_jobs物流当前资料完整拉取作业) |
+| `sync_logistics_pages` | 物流分页暂存与请求追踪证据，不代表有效来源 | `0061` | — | [查看](current-data-dictionary.md#sync_logistics_pages物流分页暂存与请求追踪证据不代表有效来源) |
+| `sync_logistics_plans` | 物流每日检查当前全部 BR 回传资料计划 | `0061` | `0067` | [查看](current-data-dictionary.md#sync_logistics_plans物流每日检查当前全部-br-回传资料计划) |
 | `sync_ns_plans` | NS 来源（报关单、子采购单）每日定时同步计划 | `0040` | — | [查看](current-data-dictionary.md#sync_ns_plans) |
 | `sync_ns_runs` | NS 来源按批后台保存记录与结果，不保存令牌 | `0024` | `0040` | [查看](current-data-dictionary.md#sync_ns_runs) |
 | `sync_runs` | 同步运行记录 | `0001` | `0015`、`0023`、`0025`、`0040` | [查看](current-data-dictionary.md#sync_runs) |
@@ -105,7 +112,7 @@
 | `identity_user_departments` | 人员所属部门，以飞书为准；每次同步整体替换 | `0033` | — | [查看](current-data-dictionary.md#identity_user_departments) |
 | `identity_user_roles` | 管理员给个人追加的角色；人员 custom_roles 为是时只按这些角色授权 | `0033` | — | [查看](current-data-dictionary.md#identity_user_roles) |
 | `identity_user_sync_scopes` | 个人同步范围，与部门范围取并集 | `0035` | — | [查看](current-data-dictionary.md#identity_user_sync_scopes个人同步范围) |
-| `identity_users` | 飞书人员副本：同步范围内的成员，登录时按此校验在职与角色 | `0033` | `0035` | [查看](current-data-dictionary.md#identity_users) |
+| `identity_users` | 飞书人员副本：同步范围内的成员，登录时按此校验在职与角色 | `0033` | `0035`、`0069`、`0070` | [查看](current-data-dictionary.md#identity_users) |
 
 ### writeback
 
@@ -116,18 +123,18 @@
 | `writeback_plans` | 仅追加的账单分配方案 | `0036` | — | [查看](current-data-dictionary.md#writeback_plans仅追加的账单分配方案) |
 | `writeback_requests` | 发票回写的 NS 写入请求 | `0037` | — | [查看](current-data-dictionary.md#writeback_requests发票回写的-ns-写入请求) |
 | `writeback_target_locks` | 回写目标账单持久锁 | `0037` | — | [查看](current-data-dictionary.md#writeback_target_locks回写目标账单持久锁) |
-| `writeback_tasks` | 发票回写准备任务，不执行 NS 写操作 | `0036` | — | [查看](current-data-dictionary.md#writeback_tasks发票回写准备任务不执行-ns-写操作) |
+| `writeback_tasks` | 发票回写准备任务，不执行 NS 写操作 | `0036` | `0072` | [查看](current-data-dictionary.md#writeback_tasks发票回写准备任务不执行-ns-写操作) |
 
 ### settlement
 
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
-| `settlement_bank_receipts` | 银行收汇明细：境内美金账户收汇记录及其对应的实际客户（境外收货人） | `0047` | `0048` | [查看](current-data-dictionary.md#settlement_bank_receipts银行收汇明细) |
+| `settlement_bank_receipts` | 银行收汇明细及实际客户（境外收货人），按收款主体与币种分别对账 | `0047` | `0048`、`0063` | [查看](current-data-dictionary.md#settlement_bank_receipts银行收汇明细) |
 | `settlement_batch_items` | 结汇批次包含的报关单，金额按建批次时的海关回执冻结 | `0045` | — | [查看](current-data-dictionary.md#settlement_batch_items结汇批次明细) |
 | `settlement_batches` | 结汇批次：一笔回款及其对应的报关单合计、手续费与汇回记录 | `0045` | — | [查看](current-data-dictionary.md#settlement_batches结汇批次) |
-| `settlement_bills` | 结汇批次的提单文件及装运口岸、目的口岸、装船日期 | `0046` | `0050`、`0051` | [查看](current-data-dictionary.md#settlement_bills结汇批次提单) |
+| `settlement_bills` | 结汇批次的提单文件及装运口岸、目的口岸、装船日期 | `0046` | `0050`、`0051`、`0063` | [查看](current-data-dictionary.md#settlement_bills结汇批次提单) |
 | `settlement_consignees` | 结汇客户名称归并；香港客户展示由环境配置覆盖 | `0058` | — | [查看](current-data-dictionary.md#settlement_consignees结汇客户唯一名称) |
-| `settlement_contracts` | 结汇批次按模板生成的销售合同 PDF 及其生成依据 | `0046` | `0050`、`0051`、`0052` | [查看](current-data-dictionary.md#settlement_contracts结汇批次销售合同) |
+| `settlement_contracts` | 结汇批次按模板生成的销售合同 PDF 及其生成依据 | `0046` | `0050`、`0051`、`0052`、`0063` | [查看](current-data-dictionary.md#settlement_contracts结汇批次销售合同) |
 | `settlement_direct_allocations` | （无实体定义，代码不读写；说明见字段字典） | `0049` | — | [查看](current-data-dictionary.md#settlement_direct_allocations直接收汇历史分配) |
 | `settlement_document_group_items` | 直接收汇资料组成员，一张报关单只属于一组 | `0051` | `0052` | [查看](current-data-dictionary.md#settlement_document_group_items直接收汇资料组成员) |
 | `settlement_document_groups` | 直接收汇资料组，同收货人同币种，可含不同申报抬头 | `0051` | `0052`、`0053`、`0055` | [查看](current-data-dictionary.md#settlement_document_groups直接收汇资料组) |
@@ -197,3 +204,17 @@
 | [`0057_review_customs_import_jobs`](../../backend/migrations/versions/0057_review_customs_import_jobs.py) | `review_customs_import_jobs` | — | review：后台导入队列；回退前必须确认没有排队、运行或已完成的作业记录。 |
 | [`0058_settlement_consignees`](../../backend/migrations/versions/0058_settlement_consignees.py) | `settlement_consignees` | — | 结汇客户唯一名称；存量名称由应用在启动工作线程前幂等补齐。 |
 | [`0059_review_customs_titles`](../../backend/migrations/versions/0059_review_customs_titles.py) | — | `review_customs_import_jobs`、`review_customs_receipts` | 海关回执及后台导入作业保存柠檬云账套抬头；不猜测历史数据归属。 |
+| [`0060_sync_lemon_accounts`](../../backend/migrations/versions/0060_sync_lemon_accounts.py) | `sync_lemon_accounts` | — | 本地账套抬头目录；有数据时拒绝自动降级删除。 |
+| [`0061_sync_logistics`](../../backend/migrations/versions/0061_sync_logistics.py) | `sync_logistics_jobs`、`sync_logistics_pages`、`sync_logistics_plans` | — | 物流接入持久表；有业务证据时拒绝降级，升级不删除任何数据。 |
+| [`0062_source_logistics`](../../backend/migrations/versions/0062_source_logistics.py) | `source_logistics_declarations`、`source_logistics_versions` | — | 物流接入持久表；有业务证据时拒绝降级，升级不删除任何数据。 |
+| [`0063_settlement_field_comments`](../../backend/migrations/versions/0063_settlement_field_comments.py) | — | `settlement_bank_receipts`、`settlement_bills`、`settlement_contracts` | 结汇字段说明纠偏；只改备注，保留现有字段结构、约束及全部数据。 |
+| [`0064_review_title_comments`](../../backend/migrations/versions/0064_review_title_comments.py) | — | `review_customs_import_jobs`、`review_customs_receipts` | 回执及导入作业抬头说明与实体一致；不回填历史空抬头。 |
+| [`0065_source_logistics_lookup`](../../backend/migrations/versions/0065_source_logistics_lookup.py) | — | `source_logistics_declarations` | 按真实报关号核实跨系统来源；仅增加索引，不修改或删除资料。 |
+| [`0066_source_supplier_lines`](../../backend/migrations/versions/0066_source_supplier_lines.py) | — | `source_suppliers` | 电商供应商独立手工建档；原 NS 供应商保持外贸身份与本地主键。 |
+| [`0067_sync_logistics_protocol`](../../backend/migrations/versions/0067_sync_logistics_protocol.py) | — | `sync_logistics_jobs`、`sync_logistics_plans` | 冻结物流接口代际，停用旧计划和旧轮次；保留全部分页证据。 |
+| [`0068_source_logistics_protocol`](../../backend/migrations/versions/0068_source_logistics_protocol.py) | — | `source_logistics_declarations`、`source_logistics_versions` | 保留旧物流来源身份和历史；旧资料待人工映射，不按新版缺失当作撤销。 |
+| [`0069_identity_business_assignments`](../../backend/migrations/versions/0069_identity_business_assignments.py) | — | `identity_users` | 财务与采购分别维护负责的外贸、电商业务，不改变登录角色与页面权限。 |
+| [`0070_identity_business_lines`](../../backend/migrations/versions/0070_identity_business_lines.py) | — | `identity_users` | 负责业务统一为一列；岗位由飞书部门识别，不建立本地岗位档案。 |
+| [`0071_task_business_line`](../../backend/migrations/versions/0071_task_business_line.py) | — | `task_tasks` | 冻结采购任务业务归属；既有任务均由 NS 采购双审链路生成，保留全部台账。 |
+| [`0072_writeback_business_line`](../../backend/migrations/versions/0072_writeback_business_line.py) | — | `writeback_tasks` | 冻结回写业务归属；原审核快照、指纹、执行状态、锁和审计均不改写。 |
+| [`0073_task_supplier_company_config`](../../backend/migrations/versions/0073_task_supplier_company_config.py) | `task_supplier_company_configs` | `task_notification_deliveries` | 按供应商与采购抬头独立维护开票群及通知；原供应商默认资料保留。 |

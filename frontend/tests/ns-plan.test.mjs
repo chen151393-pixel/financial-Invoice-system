@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { createServer } from "vite";
 
 let server, Form, Detail, Cards, Status, Tabs, Records, DetailContent, api;
+let LogisticsPanel, LogisticsPlan, LogisticsManual, LogisticsCutover, LogisticsVersion, logisticsApi;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -28,6 +29,22 @@ before(async () => {
   ({ NsSyncStatus: Status } = await server.ssrLoadModule("/src/modules/sync/components/NsSyncStatus.tsx"));
   ({ SyncTabs: Tabs } = await server.ssrLoadModule("/src/modules/sync/components/SyncTabs.tsx"));
   api = await server.ssrLoadModule("/src/modules/sync/api/ns-plan-api.ts");
+  ({ LogisticsSyncPanel: LogisticsPanel } = await server.ssrLoadModule(
+    "/src/modules/sync/pages/LogisticsSyncPanel.tsx",
+  ));
+  ({ LogisticsPlanForm: LogisticsPlan } = await server.ssrLoadModule(
+    "/src/modules/sync/components/LogisticsPlanForm.tsx",
+  ));
+  ({ LogisticsManualPull: LogisticsManual } = await server.ssrLoadModule(
+    "/src/modules/sync/components/LogisticsManualPull.tsx",
+  ));
+  logisticsApi = await server.ssrLoadModule("/src/modules/sync/api/logistics-api.ts");
+  ({ LogisticsCutoverForm: LogisticsCutover } = await server.ssrLoadModule(
+    "/src/modules/sync/components/LogisticsCutoverForm.tsx",
+  ));
+  ({ LogisticsVersionInfo: LogisticsVersion } = await server.ssrLoadModule(
+    "/src/modules/sync/components/LogisticsSources.tsx",
+  ));
 });
 after(async () => {
   await server?.close();
@@ -38,8 +55,16 @@ const data = {
   coverage: "按 NS 创建日期回扫",
   timezone: "Asia/Shanghai",
   kindOptions: [
-    { value: "customs-declarations", label: "报关单", hint: "自动补齐关联子采购单、母采购单" },
-    { value: "sub-purchase-orders", label: "子采购单", hint: "补齐其所属报关单" },
+    {
+      value: "customs-declarations",
+      label: "报关单",
+      hint: "自动补齐关联子采购单、母采购单",
+    },
+    {
+      value: "sub-purchase-orders",
+      label: "子采购单",
+      hint: "补齐其所属报关单",
+    },
   ],
   plan: {
     revision: 2,
@@ -73,7 +98,15 @@ const record = {
   failed: 1,
 };
 const historyState = {
-  data: { items: [record], counts: { partial: 1 }, total: 1, pages: 1, page: 1, pageSize: 20, plan: null },
+  data: {
+    items: [record],
+    counts: { partial: 1 },
+    total: 1,
+    pages: 1,
+    page: 1,
+    pageSize: 20,
+    plan: null,
+  },
   phase: "",
   error: "",
   refresh() {},
@@ -89,7 +122,10 @@ test("NS 记录展示手动与计划、后端数量、日期范围和独立详�
     kindLabel: "子采购单",
   };
   const html = render(Records, {
-    state: { ...historyState, data: { ...historyState.data, items: [record, scheduled] } },
+    state: {
+      ...historyState,
+      data: { ...historyState.data, items: [record, scheduled] },
+    },
   });
   assert.match(html, /NS 同步执行记录/);
   assert.match(html, /手动提交/);
@@ -104,14 +140,18 @@ test("NS 记录展示手动与计划、后端数量、日期范围和独立详�
 
 test("NS 记录区覆盖初始加载、错误重试、空结果与过期数据提示", () => {
   assert.match(render(Records, { state: { ...historyState, data: null } }), /正在读取执行记录/);
-  const failed = render(Records, { state: { ...historyState, data: null, error: "服务暂时不可用" } });
+  const failed = render(Records, {
+    state: { ...historyState, data: null, error: "服务暂时不可用" },
+  });
   assert.match(failed, /执行记录读取失败[\s\S]*重新读取/);
   assert.match(
     render(Records, { state: { ...historyState, error: "服务暂时不可用" } }),
     /记录可能不是最新状态/,
   );
   assert.match(
-    render(Records, { state: { ...historyState, data: { ...historyState.data, items: [] } } }),
+    render(Records, {
+      state: { ...historyState, data: { ...historyState.data, items: [] } },
+    }),
     /当前条件下没有 NS 执行记录/,
   );
 });
@@ -136,12 +176,19 @@ test("手动待核实详情展示失败单据且不会声称定时计划自动�
         error: null,
         progress: null,
         failures: [
-          { id: "1", number: "CD000727", status: "failed", reason: "NS 同规则查询失败（HTTP 404）" },
+          {
+            id: "1",
+            number: "CD000727",
+            status: "failed",
+            reason: "NS 同规则查询失败（HTTP 404）",
+          },
         ],
       },
     ],
   };
-  const html = render(DetailContent, { state: { data: detail, error: "", refresh() {} } });
+  const html = render(DetailContent, {
+    state: { data: detail, error: "", refresh() {} },
+  });
   assert.match(html, /第 2 页/);
   assert.match(html, /CD000727[\s\S]*HTTP 404/);
   assert.match(html, /请勿直接重复提交/);
@@ -185,7 +232,11 @@ test("后端不允许启用时保存按钮禁用，暂停入口按后端 allowed
 test("自动暂停原因显示在保存按钮旁", () => {
   const paused = {
     ...data,
-    plan: { ...data.plan, enabled: false, pausedReason: "存在结果待核实的分页，计划已自动暂停" },
+    plan: {
+      ...data.plan,
+      enabled: false,
+      pausedReason: "存在结果待核实的分页，计划已自动暂停",
+    },
   };
   const html = render(Form, { data: paused, busy: false, save() {} });
   assert.match(html, /role="status"[^>]*>存在结果待核实的分页[\s\S]*保存同步计划/);
@@ -195,7 +246,10 @@ test("状态条与柠檬云同样三格：可否启用、计划状态与下次�
   assert.match(html, /定时同步[\s\S]*可启用/);
   assert.match(html, /定时计划[\s\S]*已启用[\s\S]*每日 02:00、14:00/);
   assert.match(html, /下次执行/);
-  const paused = { ...data, plan: { ...data.plan, enabled: false, pausedReason: "已自动暂停" } };
+  const paused = {
+    ...data,
+    plan: { ...data.plan, enabled: false, pausedReason: "已自动暂停" },
+  };
   assert.match(render(Status, { data: paused }), /已自动暂停，原因见定时计划/);
 });
 test("NS 与柠檬云共用“手动补拉 / 定时计划”页签，处理中禁止切换", () => {
@@ -207,14 +261,146 @@ test("批次详情加载中不显示伪结果", () => {
   assert.match(render(Detail, {}), /正在读取批次详情/);
 });
 test("同步中心 NS 卡片展示计划状态与下次执行", () => {
-  const html = render(Cards, { plan: null, nsPlan: { enabled: true, nextRunAt: "2026-10-29T18:00:00Z" } });
+  const html = render(Cards, {
+    plan: null,
+    nsPlan: { enabled: true, nextRunAt: "2026-10-29T18:00:00Z" },
+  });
   assert.match(html, /NetSuite[\s\S]*定时计划已启用/);
   assert.doesNotMatch(html, /按需拉取/);
+});
+
+test("物流系统卡片进入独立同步页面，不借用其他平台的计划状态", () => {
+  const html = render(Cards, {
+    plan: { enabled: true, nextRunAt: "2026-12-08T18:00:00Z" },
+    nsPlan: { enabled: true, nextRunAt: "2026-12-08T18:00:00Z" },
+  });
+  const logistics = html.slice(html.indexOf('aria-label="物流系统同步来源"'));
+  assert.match(logistics, /物流系统/);
+  assert.match(logistics, /电商报关单 · 报关明细/);
+  assert.match(logistics, /状态待查询/);
+  assert.match(logistics, /进入物流同步查看配置与计划/);
+  assert.match(logistics, /href="\/sync\/logistics"[^>]*>进入物流系统同步/);
+  assert.match(logistics, /手动补拉 · 定时计划 · 执行记录/);
+  assert.doesNotMatch(logistics, /定时计划已启用|2026\/12/);
+  assert.match(html, /href="\/sync\/ns"/);
+  assert.match(html, /href="\/sync\/lemon"/);
+});
+
+test("物流同步先读取真实配置与作业，不再展示预留日期或虚构执行结果", () => {
+  const html = render(LogisticsPanel, {});
+  assert.match(html, /正在读取物流配置/);
+  assert.match(html, /物流系统同步执行记录/);
+  assert.match(html, /正在读取物流执行记录/);
+  assert.match(html, /正在读取物流来源/);
+  assert.doesNotMatch(html, /开始日期|结束日期|接口待接入/);
+  assert.doesNotMatch(html, /同步成功|已保存计划|href="\/sync\/ns|data-phase="completed"/);
+});
+
+test("物流计划按当前全量查询配置真实时点，不再接收回扫天数", () => {
+  const html = render(LogisticsPlan, {
+    configuration: {
+      plan: { revision: 1, enabled: false, times: ["02:00"] },
+      pull: { allowed: true, reason: "配置就绪" },
+      save: { allowed: true, reason: "可保存" },
+    },
+    onSaved() {},
+  });
+  assert.match(html, /启用定时同步/);
+  assert.match(html, /每日执行时点（北京时间）/);
+  assert.match(html, /当前全部有效 BR 资料/);
+  assert.match(html, /type="submit"[^>]*>保存同步计划/);
+  assert.doesNotMatch(html, /每次回扫|待接入|仅为.*草稿/);
+});
+
+test("物流手动拉取遵循后端可用性且只收集货柜号", () => {
+  const html = render(LogisticsManual, {
+    configuration: { pull: { allowed: false, reason: "尚未配置物流独立密钥" } },
+    onStarted() {},
+  });
+  assert.match(html, /货柜号（留空查询全部）/);
+  assert.match(html, /尚未配置物流独立密钥/);
+  assert.match(html, /disabled=""[^>]*>拉取并保存/);
+  assert.doesNotMatch(html, /type="date"|同步成功|回扫天数/);
+});
+
+test("两表来源显示最终版次和确认、发布时间，不拿发布时间填充导入时间", () => {
+  const html = render(LogisticsVersion, {
+    snapshot: {
+      versionNo: 2,
+      confirmedAt: "2026-12-09T02:00:00Z",
+      publishedAt: "2026-12-09T03:00:00Z",
+      importedAt: null,
+    },
+  });
+  assert.match(html, /最终版次：2/);
+  assert.match(html, /确认时间：2026\/12\/9 10:00/);
+  assert.match(html, /发布时间：2026\/12\/9 11:00/);
+  assert.doesNotMatch(html, /导入时间/);
+  const legacy = render(LogisticsVersion, { snapshot: { importedAt: "2020-01-01T00:00:00Z" } });
+  assert.match(legacy, /旧协议未提供/);
+  assert.doesNotMatch(legacy, /2020/);
+});
+
+test("存在旧来源时展示人工审核门槛，确认不会自动映射或启用计划", () => {
+  const html = render(LogisticsCutover, {
+    state: {
+      required: true,
+      confirmed: false,
+      legacyCount: 2,
+      legacyDigest: "a".repeat(64),
+      confirmation: null,
+      reason: "仅允许按柜验证",
+    },
+    onConfirmed() {},
+  });
+  assert.match(html, /保留 2 份旧回传来源/);
+  assert.match(html, /审核依据编号或说明/);
+  assert.match(html, /确认已完成人工核对/);
+  assert.match(html, /不迁移票据关联/);
+  assert.match(html, /不自动启用计划/);
+});
+
+test("物流拉取与计划使用独立真实接口，不发送日期、回扫参数或凭据", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({
+      url: String(url),
+      method: options.method,
+      body: options.body ? JSON.parse(options.body) : null,
+    });
+    return Response.json({});
+  });
+  const requestId = "986f9277-2b45-4d02-9652-f874f0c5a96d";
+  await logisticsApi.startLogisticsJob(requestId, "柜 A/001");
+  await logisticsApi.saveLogisticsPlan({
+    revision: 2,
+    enabled: true,
+    times: ["02:00"],
+  });
+  await logisticsApi.logisticsSources(2, "柜 A/001");
+  assert.deepEqual(calls[0], {
+    url: "/api/sync/logistics/jobs",
+    method: "POST",
+    body: { requestId, containerNo: "柜 A/001", limit: 20 },
+  });
+  assert.deepEqual(calls[1], {
+    url: "/api/sync/logistics/plan",
+    method: "PUT",
+    body: { revision: 2, enabled: true, times: ["02:00"] },
+  });
+  assert.equal(
+    calls[2].url,
+    `/api/source/logistics/declarations?page=2&containerNo=${encodeURIComponent("柜 A/001")}`,
+  );
 });
 test("保存计划只提交可编辑字段，不回传下次时间或暂停原因", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    calls.push({ url: String(url), method: options.method, body: JSON.parse(options.body) });
+    calls.push({
+      url: String(url),
+      method: options.method,
+      body: JSON.parse(options.body),
+    });
     return Response.json(data);
   });
   await api.saveNsPlan({ ...data.plan, pausedReason: "旧原因" });

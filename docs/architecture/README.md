@@ -54,7 +54,7 @@ NS 定时计划和柠檬云后台同步已在本地接入；计划启用、上�
 | --- | --- |
 | identity | [飞书登录、人员部门、角色与页面权限、应急管理员](../../backend/modules/identity/README.md) |
 | source | [NS 报关与采购来源、关联、供应商及采购合同取数](../../backend/modules/source/README.md) |
-| sync | [NS 与柠檬云手动/后台同步、计划、批次和失败处理](../../backend/modules/sync/README.md) |
+| sync | [NS、柠檬云与物流手动/后台同步、计划、批次和失败处理](../../backend/modules/sync/README.md) |
 | review | [财务核对、当前海关回执、双审核、依据版本](../../backend/modules/review/README.md) |
 | task | [开票任务、后继版本、资料归档、供应商通知与收票进度](../../backend/modules/task/README.md) |
 | invoice | [发票导入、来源、版本和附件](../../backend/modules/invoice/README.md) |
@@ -63,6 +63,8 @@ NS 定时计划和柠檬云后台同步已在本地接入；计划启用、上�
 | writeback | [专用 NS 回写准备、执行、锁、审计和结果核实](../../backend/modules/writeback/README.md) |
 
 ### 3.1 模块之间如何连接
+
+物流最终 BR 回传由 sync 主动拉取，完整轮次通过事件写入 source 独立物流资料与观察版本；更正、消失或恢复标记人工复核，不进入现有 NS 双审放行或生成采购开票任务。代码、接口、迁移与真实联调边界见[物流同步说明](../logistics-customs-sync.md)。
 
 - 跨模块读取只导入对方 public.py；DAO 仅访问本模块表。依赖由 app.py 装配，不能绕过门面导入私有实现。
 - 跨模块写入通过事件，订阅方复用发布方 Connection 与事务；订阅关系只登记在 backend/app.py:create_events。外部调用不进入这些数据库事务。

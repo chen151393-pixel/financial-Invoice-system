@@ -20,7 +20,6 @@ export function useLiveQuery<T>({
   interval?: number;
 }) {
   const [failure, setFailure] = useState({ key: "", error: "" });
-  const [pauseState, setPauseState] = useState({ key: "", paused: false });
   const control = useRef<ReturnType<typeof startLiveQuery> | null>(null);
   const readLatest = useEffectEvent(read);
   const receiveLatest = useEffectEvent(receive);
@@ -35,13 +34,6 @@ export function useLiveQuery<T>({
       read: (signal) => readLatest(signal),
       paused: () => pausedLatest(),
       interval: () => intervalLatest(),
-      onPause(value) {
-        setPauseState((previous) =>
-          previous.key === queryKey && previous.paused === value
-            ? previous
-            : { key: queryKey, paused: value },
-        );
-      },
       receive(value, background) {
         setFailure((previous) =>
           previous.key === queryKey && !previous.error ? previous : { key: queryKey, error: "" },
@@ -67,6 +59,5 @@ export function useLiveQuery<T>({
   }, [paused]);
   return {
     error: failure.key === queryKey ? failure.error : "",
-    paused: pauseState.key === queryKey && pauseState.paused,
   };
 }

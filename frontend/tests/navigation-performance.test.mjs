@@ -383,13 +383,13 @@ test("后台任务间隔可动态调整，暂停状态有反馈，停止后释�
   assert.equal(clock.timers.size, 0);
 });
 
-test("自动刷新提示区分失败保留数据与编辑暂停", async () => {
+test("自动刷新只提示读取失败，正常编辑暂停不显示提示", async () => {
   const { LiveRefreshNotice } = await server.ssrLoadModule("/src/shared/components/ui/LiveRefreshNotice.tsx");
   assert.equal(renderToStaticMarkup(createElement(LiveRefreshNotice, {})), "");
   const paused = renderToStaticMarkup(createElement(LiveRefreshNotice, { paused: true }));
-  assert.match(paused, /自动更新已暂停/);
+  assert.equal(paused, "");
   const error = renderToStaticMarkup(
-    createElement(LiveRefreshNotice, { paused: true, error: "自动刷新失败，保留上次数据" }),
+    createElement(LiveRefreshNotice, { error: "自动刷新失败，保留上次数据" }),
   );
   assert.match(error, /保留上次数据/);
   assert.doesNotMatch(error, /编辑或确认/);

@@ -1,6 +1,10 @@
 # 统一组件库（shared/components/ui）
 
-`LiveRefreshNotice`：复用 `Alert` 展示自动更新状态。传 `error` 时说明读取失败且保留上次数据；传 `paused` 时说明编辑或确认期间暂停；无异常时不占空间。不计算业务状态或请求接口。查询调度由 `shared/hooks/useLiveQuery.ts` 管理。
+`BusinessLineFilter`：业务归属查询下拉，统一展示全部／外贸／电商；接收 `value`、`disabled`、`onChange`，复用 `Field` 与原生 select，无金额计算、权限或接入状态判断。采购四页（应收看板、开票跟进、供应商档案、NS 回写）通过 `PageHeaderControls` 放到公共页头右侧；是否可用及原因由后端提供。
+
+`PageHeaderControls`：将页面级筛选通过 React portal 挂到 `AppFrame` 的页头右侧，查询状态、切换及禁用逻辑仍由业务页面持有。独立预览与服务端渲染时在原位置展示；不承载提交、导入等执行按钮。小屏随页头换行，标签与下拉保持同行。
+
+`LiveRefreshNotice`：复用 `Alert` 展示自动更新失败。传 `error` 时说明读取失败且保留上次数据；正常编辑或确认期间的暂停不显示提示，也不占空间。不计算业务状态或请求接口。查询调度由 `shared/hooks/useLiveQuery.ts` 管理，输入、选择、弹窗和提交期间的暂停保护继续保留。
 
 `SearchSelect`：可搜索单选下拉，候选由调用方经后端查询，以 `{value, label}` 传入，不在组件内过滤业务数据；提供加载、空结果、失败与重试、清除、禁用状态。支持方向键、Enter 选择、Escape 收起和 Tab 离开；用于海关回执批次抬头与列表抬头筛选，样式集中在 `search-select.css`。
 
@@ -60,9 +64,9 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 
 ## 页面使用情况（2026-10-27）
 
-页面外壳（`AppFrame`）为固定格式白色页头：面包屑、标题、一句说明 `description`，右侧只放只读信息 `meta`（如数据来源）；业务按钮一律放在页面内容里。
+页面外壳（`AppFrame`）为固定格式白色页头：面包屑、标题、一句说明 `description`，右侧放只读信息 `meta`（如数据来源）及通过 `PageHeaderControls` 提供的页面级筛选；业务执行按钮一律放在页面内容里。
 
-已从组件库组合：开票跟进（`StatCard compact` 节点卡、列表卡片内嵌 `FilterBar embedded`、任务卡片）、任务详情（概览 + 当前节点卡片 + 应开明细 + 右侧资料与记录）、财务核对（`StatCard` 概况、列表卡片 + `Segmented` 状态切换 + 内嵌查询栏、紧凑来源对照表）、进项发票（指标卡、`TrendChart`/`DonutChart`/`Progress` 分布图、列表卡片）、比对审核队列、供应商档案、总体工作台（待办标签）、NS 回写列表、发票比对详情（2026-10-28：`Card` 票面 + 紧凑 `DataTable` 商品明细 + `Badge`，下方左右分栏核对）。外部群导入、数据同步仍为原页面样式，修改时迁移。
+已从组件库组合：开票跟进（`StatCard compact` 节点卡、列表卡片内嵌 `FilterBar embedded`、任务卡片）、任务详情（概览 + 当前节点卡片 + 应开明细 + 右侧资料与记录）、财务核对（`StatCard` 概况、列表卡片 + `Segmented` 状态切换 + 内嵌查询栏、紧凑来源对照表）、进项发票（指标卡、`TrendChart`/`DonutChart`/`Progress` 分布图、列表卡片）、比对审核队列、供应商档案、总体工作台（待办标签）、NS 回写列表、发票比对详情（2026-10-28：`Card` 票面 + 紧凑 `DataTable` 商品明细 + `Badge`，下方左右分栏核对）。外部群导入页面已移除；其余旧页面在修改时逐步迁移。
 
 ## 紧凑表格与行底色
 
@@ -97,8 +101,16 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 
 `Dialog` 支持 `placement="right"`，用于保留列表背景的只读详情侧栏；默认仍为居中。右侧模式占满可用高度，小屏全宽，延用原有模态焦点、Escape 和关闭后焦点恢复。
 
+嵌套 `Dialog` 时，Escape 只关闭最上层弹窗并返回其触发控件，不把取消事件传给外层弹窗；`busy` 时仍禁止关闭。
+
 
 `Progress` 可选 `fluid` 使条形填满所在列（如总览账龄和客户收款进度），默认仍为原有固定宽度；不改变后端百分比或其他调用方。
 
 
 `Field` 控件样式同时覆盖 `input`、`select` 和 `textarea`；多行输入沿用边框、圆角、焦点环和字体，最小高度 64px，允许纵向调整。业务表单通过 Field 提供中文标签，帮助说明与后端错误在字段内通过 aria-describedby 关联。
+
+`TableSelect`：表格内的原生单选控件，复用 `Field` 的输入框边框、字体和焦点样式；列头提供可见字段名，必传 `aria-label` 补充当前行对象，避免每个单元格重复标签。普通表单与查询栏仍使用 `Field` 的可见标签。
+
+`Dialog actions` 可在标题右侧、统一关闭按钮前组合次要操作；未传时保留原有结构。供应商配置用来放置“重新读取”，提交期间由调用方禁用。
+
+`SearchSelect` 可选 `overlay` 使用原生 popover 顶层候选，位置随输入框、窗口与滚动更新，适用于模态内宽表；`labelHidden` 仅用于已有可见列头的表格，保留行对象的无障碍标签。`form` 关联原表单，`controlRef` 交由调用方在编辑区打开后管理焦点。其他调用方默认标签与候选布局不变。

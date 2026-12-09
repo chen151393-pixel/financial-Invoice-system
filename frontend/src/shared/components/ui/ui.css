@@ -910,7 +910,8 @@ button.ui-metric:focus-visible {
   min-width: 220px;
   max-width: 380px;
 }
-.ui-field :is(input, select, textarea) {
+.ui-field :is(input, select, textarea),
+.ui-table-select {
   min-height: 34px;
   min-width: 0;
   max-width: 100%;
@@ -929,7 +930,8 @@ button.ui-metric:focus-visible {
 .ui-field select {
   max-width: 260px;
 }
-.ui-field :is(input, select, textarea):focus-visible {
+.ui-field :is(input, select, textarea):focus-visible,
+.ui-table-select:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 1px;
 }
@@ -1282,6 +1284,12 @@ button.ui-metric:focus-visible {
 .ui-dialog__header h3 {
   margin: 0;
   font-size: 16px;
+}
+.ui-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-small);
 }
 
 /* BatchUpload */

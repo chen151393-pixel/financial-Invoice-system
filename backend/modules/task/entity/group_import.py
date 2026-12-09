@@ -1,4 +1,4 @@
-"""持久化外部群导入预览及确认结果，刷新和重试不重复写入。"""
+"""已停用导入功能的历史留痕表；仅供迁移核对，原数据保留。"""
 
 from sqlalchemy import Column, String, Table
 

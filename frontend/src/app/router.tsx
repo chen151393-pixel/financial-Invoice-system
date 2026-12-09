@@ -14,6 +14,7 @@ import { RouteErrorPage } from "./RouteErrorPage";
 const WorkbenchWorkspacePage = lazy(() => import("./WorkbenchWorkspacePage"));
 const ReviewWorkspacePage = lazy(() => import("./ReviewWorkspacePage"));
 const CustomsMatchWorkspacePage = lazy(() => import("./CustomsMatchWorkspacePage"));
+const CustomsDemoWorkspacePage = lazy(() => import("./CustomsDemoWorkspacePage"));
 const SettlementWorkspacePage = lazy(() => import("./SettlementWorkspacePage"));
 const SyncWorkspacePage = lazy(() => import("./SyncWorkspacePage"));
 const SyncBatchWorkspacePage = lazy(() => import("./SyncBatchWorkspacePage"));
@@ -68,6 +69,26 @@ export const router = createBrowserRouter([
             path: paths.reviewCustoms,
             element: page("customs-match", "海关报关单比对", <CustomsMatchWorkspacePage />),
           },
+          {
+            path: paths.customsWorkspaceDemo,
+            element: page("customs-match", "外贸与电商工作区示例", <CustomsDemoWorkspacePage />),
+          },
+          {
+            path: paths.procurementFollowupDemo,
+            element: page("invoice-followup", "开票跟进示例", <CustomsDemoWorkspacePage />),
+          },
+          {
+            path: paths.procurementRecoveryDemo,
+            element: page("invoice-recovery", "应收看板示例", <CustomsDemoWorkspacePage />),
+          },
+          {
+            path: paths.procurementSuppliersDemo,
+            element: page("supplier-profiles", "供应商配置示例", <CustomsDemoWorkspacePage />),
+          },
+          {
+            path: paths.procurementWritebackDemo,
+            element: page("writeback", "NS 回写示例", <CustomsDemoWorkspacePage />),
+          },
           { path: paths.settlement, element: page("settlement", "结汇对账", <SettlementWorkspacePage />) },
           {
             path: paths.settlementOverview,
@@ -121,10 +142,6 @@ export const router = createBrowserRouter([
             element: page("invoice-followup", "开票跟进优化示例", <TaskWorkflowDemoWorkspacePage />),
           },
           {
-            path: paths.externalGroups,
-            element: page("supplier-profiles", "外部群导入与关联", <TaskWorkspacePage />),
-          },
-          {
             path: paths.supplierGroups,
             element: page("supplier-profiles", "供应商档案", <TaskWorkspacePage />),
           },
@@ -150,6 +167,7 @@ export const router = createBrowserRouter([
           { path: paths.sync, element: page("sync", "数据同步", <SyncWorkspacePage />) },
           { path: paths.syncNs, element: page("sync", "数据同步", <SyncWorkspacePage />) },
           { path: paths.syncLemon, element: page("sync", "数据同步", <SyncWorkspacePage />) },
+          { path: paths.syncLogistics, element: page("sync", "物流系统数据同步", <SyncWorkspacePage />) },
           {
             path: `${paths.syncBatches}/:requestId`,
             element: page("sync", "同步任务详情", <SyncBatchWorkspacePage />),

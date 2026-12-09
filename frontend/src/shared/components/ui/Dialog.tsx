@@ -6,6 +6,7 @@ export function Dialog({
   title,
   onClose,
   children,
+  actions,
   busy = false,
   className = "",
   placement = "center",
@@ -13,12 +14,18 @@ export function Dialog({
   title: string;
   onClose: () => void;
   children: ReactNode;
+  actions?: ReactNode;
   busy?: boolean;
   className?: string;
   placement?: "center" | "right";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const closeButton = (
+    <Button disabled={busy} onClick={onClose}>
+      关闭
+    </Button>
+  );
   useEffect(() => {
     const trigger = document.activeElement;
     const dialog = ref.current;
@@ -35,15 +42,22 @@ export function Dialog({
       data-placement={placement}
       aria-labelledby={titleId}
       onCancel={(event) => {
+        // React 会冒泡原生 cancel，嵌套弹窗只处理自身关闭，避免同时关闭外层草稿。
+        event.stopPropagation();
         if (busy) event.preventDefault();
         else onClose();
       }}
     >
       <header className="ui-dialog__header">
         <h3 id={titleId}>{title}</h3>
-        <Button disabled={busy} onClick={onClose}>
-          关闭
-        </Button>
+        {actions ? (
+          <div className="ui-dialog__actions">
+            {actions}
+            {closeButton}
+          </div>
+        ) : (
+          closeButton
+        )}
       </header>
       {children}
     </dialog>

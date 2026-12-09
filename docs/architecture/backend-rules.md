@@ -42,6 +42,7 @@ backend/
 | `core/events.py` | 进程内同步事件总线 `EventBus` | 模块间写入只经事件（第 5.2 节） |
 | `core/named_lock.py` | MySQL 命名锁（SQLite 测试为空操作） | 覆盖"读取外部数据 → 保存"的互斥，如来源同步、发票导入 |
 | `core/names.py` | `normalize_name()` 名称规范化（数据库设计第 5.2 节） | 写入 `*_normalized` 列与比对前统一使用，不在模块里另写一套 |
+| `core/unit_labels.py` | 单位码展示 `unit_label(value, names)` | 字典由调用方提供；纯函数不查库、不换算数量；数据读取仍归 source |
 | `integrations/netsuite/` | NS 认证与请求 | 不在模块里直接发 NS 请求 |
 | `integrations/lemon/` | 柠檬云 open2 | 同上 |
 | `integrations/wecom.py` | 企微群查询 | 同上 |

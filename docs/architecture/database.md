@@ -6,6 +6,8 @@
 
 数据与事务约束继续适用；发票新关联的业务单位已改为整张子采购单，以[当前整单匹配规则](../matching-whole-order-rules.md)为准。逐行账本、旧逐行接口及历史分配的存在不代表允许新的一单多票。初次 v2 切换“不迁移旧测试数据”只适用于当时旧模块，现有 v2 台账必须保留。总体边界见[当前架构](README.md)和[后端规则](backend-rules.md)。
 
+2026-12-09 本地新增并执行 `0063_settlement_field_comments`、`0064_review_title_comments`，纠正银行收汇日期、币种、资料来源及回执抬头说明，只改备注；前序 `0060`—`0062` 仍为当前工作区其他开发。正式库只读快照停在 `0058`，不据此直接执行 `upgrade head`。逐项依据、保留表和验证边界见[本地与正式库差异处置](../mysql/schema-reconciliation.md)。
+
 ## 1. 已确认的决定
 
 | 问题 | 决定 |
@@ -97,20 +99,26 @@ task：supplier_groups                                           │
 matching：allocations（发票行 ↔ 子采购行：建议 → 人工通过 / 驳回 → 可取消）
 ```
 
-### 4.1 source：NS 来源（只由同步写入，其他模块经门面只读）
+### 4.1 source：来源与采购主档（同步或本模块人工维护，其他模块经门面只读）
+
+`0066_source_supplier_lines` 增加电商独立手工主档：既有供应商默认 `trade`，电商 `ecommerce` 的 NS 身份为空；两条业务线同名也使用不同本地主键。source 本模块服务在写锁内校验同名与编辑版本，其他模块只读门面。负责人仍按该线供应商与采购抬头维护，群与通知按该线供应商维护；不复制配置表，不覆盖外贸记录。部署与验证见 [source 说明](../../backend/modules/source/README.md#采购供应商双业务线维护2026-12-09)。
 
 ```sql
 CREATE TABLE source_suppliers (
   id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  ns_account       VARCHAR(100) NOT NULL,
-  ns_internal_id   VARCHAR(190) NOT NULL,
+  business_line    VARCHAR(20) NOT NULL DEFAULT 'trade',
+  revision         INTEGER NOT NULL DEFAULT 1,
+  updated_by       VARCHAR(200) NOT NULL DEFAULT '',
+  ns_account       VARCHAR(100) NULL,
+  ns_internal_id   VARCHAR(190) NULL,
   name             VARCHAR(255) NOT NULL,
   name_normalized  VARCHAR(255) NOT NULL COMMENT '名称比对用，见第 5.2 节',
   is_active        BOOL NOT NULL DEFAULT 1,
   -- 公共列
   PRIMARY KEY (id),
   UNIQUE KEY uq_source_supplier_ns (ns_account, ns_internal_id),
-  KEY ix_source_supplier_name (ns_account, name_normalized)
+  KEY ix_source_supplier_name (ns_account, name_normalized),
+  KEY ix_source_supplier_line_name (business_line, name_normalized)
 ) COMMENT='供应商（NS vendor）';
 
 CREATE TABLE source_companies (
@@ -962,7 +970,7 @@ MySQL 上另验证迁移升级、生成列唯一约束、两票争同一子采�
 
 ### 外部群目录与导入预览（2026-10-16）
 
-迁移 `0017_task_external_groups` 新增两张 task 表，不修改旧表和历史通知。
+迁移 `0017_task_external_groups` 新增两张 task 表，不修改旧表和历史通知。此导入功能现已退役，以下仅记录保留的历史表结构；运行时不再提供导入和目录关联接口，不删除历史表与资料。
 
 | 表 | 主要字段与约束 | 用途 |
 | --- | --- | --- |

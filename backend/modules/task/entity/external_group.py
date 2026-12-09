@@ -1,4 +1,4 @@
-"""人工确认导入的外部群目录，不代表企微实时核验结果。"""
+"""已停用导入功能的历史表结构；仅供迁移核对，运行时不再读取或写入。"""
 
 from sqlalchemy import Column, Integer, String, Table, UniqueConstraint
 

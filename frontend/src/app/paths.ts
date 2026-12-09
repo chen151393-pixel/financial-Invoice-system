@@ -5,6 +5,12 @@ export const paths = {
   review: "/review",
   // 海关比对独立页面
   reviewCustoms: "/review/customs",
+  // 独立的外贸 / 电商工作区示例，不接入正式业务数据。
+  customsWorkspaceDemo: "/review/customs/workspace-demo",
+  procurementFollowupDemo: "/tasks/business-demo",
+  procurementRecoveryDemo: "/invoice-recovery/business-demo",
+  procurementSuppliersDemo: "/suppliers/business-demo",
+  procurementWritebackDemo: "/writeback/business-demo",
   // 结汇对账：收汇总览、报关应收汇、银行收汇明细、香港中转批次、直接收汇明细
   settlement: "/settlement",
   settlementOverview: "/settlement/overview",
@@ -25,12 +31,12 @@ export const paths = {
   invoiceRecovery: "/invoice-recovery",
   supplierGroups: "/suppliers",
   supplierOwners: "/suppliers/owners",
-  externalGroups: "/suppliers/external-groups",
   invoices: "/invoices",
   matching: "/matching",
   sync: "/sync",
   syncNs: "/sync/ns",
   syncLemon: "/sync/lemon",
+  syncLogistics: "/sync/logistics",
   syncBatches: "/sync/batches",
   syncNsBatches: "/sync/ns/batches",
   writeback: "/writeback",

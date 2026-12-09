@@ -112,7 +112,7 @@ export function MatchingInvoicePage({ invoiceId }: { invoiceId: string }) {
   );
   return (
     <div className="matching-page">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
+      <LiveRefreshNotice error={live.error} />
       <InvoicePaper
         value={state.data}
         selectedId={selected?.id ?? null}

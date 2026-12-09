@@ -3,9 +3,12 @@
 import "./ui.css";
 
 export { Badge, type Tone } from "./Badge";
+export { BusinessLineFilter, type BusinessLine, type BusinessAvailability } from "./BusinessLineFilter";
+export { PageHeaderControls } from "./PageHeaderControls";
 export { BatchUpload, type BatchUploadFile, type BatchUploadResult } from "./BatchUpload";
 export { Card, CardContent, CardFooter, CardHeader, SectionTitle } from "./Card";
 export { DataTable, type Column } from "./DataTable";
+export { TableSelect } from "./TableSelect";
 export { Dialog } from "./Dialog";
 export { Field, FilterBar } from "./FilterBar";
 export { FileDropzone } from "./FileDropzone";

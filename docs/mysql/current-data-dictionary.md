@@ -106,7 +106,7 @@ flowchart LR
 
 | 表名                                                            | 中文用途               | 字段数 |
 | --------------------------------------------------------------- | ---------------------- | -----: |
-| [source_suppliers](#source_suppliers)                           | 供应商                 |      8 |
+| [source_suppliers](#source_suppliers)                           | 供应商                 |      11 |
 | [source_companies](#source_companies)                           | 采购公司与申报主体目录 |      8 |
 | [source_raw_records](#source_raw_records)                       | NS 原始数据            |      9 |
 | [source_parent_orders](#source_parent_orders)                   | 母采购单               |     19 |
@@ -139,15 +139,18 @@ flowchart LR
 
 ### source_suppliers｜供应商
 
-一行一个 NS 供应商。比对发票销售方，当前没有税号字段。
+一行一个业务线下的供应商主档。外贸来自 NS，电商可人工建档；同名不同业务线使用独立本地主键，当前没有税号字段。0066 迁移新增业务归属、人工版本与操作者，既有记录默认 trade。
 
 结构依据：[表定义](../../backend/modules/source/entity/supplier.py)；业务说明：[source 模块](../../backend/modules/source/README.md)。
 
 | 字段              | MySQL 类型        | 可空 | 默认                 | 中文含义                                                    |
 | ----------------- | ----------------- | ---- | -------------------- | ----------------------------------------------------------- |
 | `id`              | `BIGINT UNSIGNED` | 否   | 自增                 | 本地自增主键；与 NS 内部 ID、单号分开保存                   |
-| `ns_account`      | `VARCHAR(100)`    | 否   | —                    | NS 账套标识，用于隔离正式、沙箱等来源                       |
-| `ns_internal_id`  | `VARCHAR(190)`    | 否   | —                    | NS 来源身份；与账套组合识别记录。公司身份可能带记录类型前缀 |
+| `business_line` | `VARCHAR(20)` | 否 | trade | trade 外贸、ecommerce 电商，主档归属不可人工切换 |
+| `revision` | `INTEGER` | 否 | 1 | 人工主档编辑版本 |
+| `updated_by` | `VARCHAR(200)` | 否 | 空字符串 | 最后人工维护的认证操作者，NS 同步为空 |
+| `ns_account` | `VARCHAR(100)` | 是 | — | 真实 NS 账套；手工电商主档为空 |
+| `ns_internal_id` | `VARCHAR(190)` | 是 | — | 真实 NS 来源身份；电商主档为空 |
 | `name`            | `VARCHAR(255)`    | 否   | —                    | 名称原文                                                    |
 | `name_normalized` | `VARCHAR(255)`    | 否   | —                    | 规范化后的名称，用于搜索、比对，不代替原名展示              |
 | `is_active`       | `BOOL`            | 否   | 1                    | 当前是否有效；停用保留历史记录，不物理删除                  |
@@ -158,7 +161,8 @@ flowchart LR
 
 - 主键：`id`。
 - 唯一约束 `uq_source_supplier_ns`：`(ns_account, ns_internal_id)`。
-- 查询索引 `ix_source_supplier_name`：`(ns_account, name_normalized)`。
+- 查询索引 `ix_source_supplier_name`：`(ns_account, name_normalized)`；`ix_source_supplier_line_name`：`(business_line, name_normalized)`。
+- 同业务线规范化同名在 source 模块写锁内核实，跨线同名不合并。
 
 <a id="source_companies"></a>
 
@@ -683,6 +687,7 @@ flowchart LR
 | ------------------------ | ----------------- | ---- | -------------------- | -------------------------------------------------------------- |
 | `id`                     | `BIGINT UNSIGNED` | 否   | 自增                 | 本地自增主键；与 NS 内部 ID、单号分开保存                      |
 | `review_id`              | `BIGINT UNSIGNED` | 否   | —                    | 报关审核记录 ID，指向 review_records.id                        |
+| `business_line` | `VARCHAR(20)` | 否 | trade | 生成任务时冻结的业务归属；trade 外贸、ecommerce 电商，首期只生成外贸 |
 | `ns_account`             | `VARCHAR(100)`    | 否   | —                    | NS 账套标识，用于隔离正式、沙箱等来源                          |
 | `customs_declaration_id` | `BIGINT UNSIGNED` | 否   | —                    | 报关单本地主键，指向 source_customs_declarations.id            |
 | `record_no`              | `VARCHAR(150)`    | 是   | —                    | NS 报关记录的 CD 编号，与真实海关报关单号不同                  |
@@ -1218,7 +1223,8 @@ flowchart LR
 | `corp_id` | VARCHAR(190) | 否 | 冻结企微企业身份 |
 | `chat_id` | VARCHAR(190) | 否 | 冻结目标群 |
 | `sender_userid` | VARCHAR(190) | 否 | 冻结实际群主 |
-| `group_binding_id` | BIGINT | 否 | 供应商绑定 |
+| `group_binding_id` | BIGINT | 是 | 原供应商默认绑定；与 company_config_id 必须且只能填一项 |
+| `company_config_id` | BIGINT | 是 | 采购抬头独立配置，指向 task_supplier_company_configs.id；0073 新增 |
 | `group_binding_version` | BIGINT | 否 | 冻结绑定版本 |
 | `snapshot_json` | JSON | 否 | 正文、依据与合同清单快照，不含文件字节 |
 | `snapshot_sha256` | VARCHAR(64) | 否 | 冻结快照摘要 |
@@ -1665,6 +1671,10 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `active`          | `BOOL`            | 否   | 1                    | 是否可登录：在职、未冻结且在同步范围内；否时其会话立即失效 |
 | `inactive_reason` | `VARCHAR(200)`    | 是   | —                    | 不可登录的原因，例如已离职、已移出同步范围                 |
 | `custom_roles`    | `BOOL`            | 否   | 0                    | 是否只按个人角色授权；否时为部门默认角色与个人角色的并集   |
+| `purchase_business_lines` | `JSON` | 否 | `[]` | 0069 旧采购业务资料；0070 后保留供核实，正式读写使用 business_lines |
+| `finance_business_lines` | `JSON` | 否 | `[]` | 0069 旧财务业务资料；0070 后保留供核实，正式读写使用 business_lines |
+| `business_lines` | `JSON` | 否 | `[]` | 统一负责业务：trade 外贸、ecommerce 电商；岗位类型由飞书部门识别，不重复存储 |
+| `business_revision` | `INT` | 否 | 0 | 人员业务分工独立版本；并发保存校验 |
 | `synced_at`       | `DATETIME(6)`     | 否   | —                    | 最近一次从飞书读到该人员的时间，UTC                        |
 | `last_login_at`   | `DATETIME(6)`     | 是   | —                    | 最近一次飞书登录时间，UTC                                  |
 | `created_at`      | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录创建时间，UTC                                      |
@@ -1820,6 +1830,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | --- | --- | --- | --- |
 | id | BIGINT | 否 | 回写任务主键 |
 | task_no | VARCHAR(40) | 否 | 唯一任务编号 |
+| business_line | VARCHAR(20) | 否 | 审核入队时冻结的业务归属，默认 trade；首期只生成外贸，保留原快照与指纹 |
 | invoice_id | BIGINT | 否 | 发票逻辑引用 |
 | fingerprint | VARCHAR(64) | 否 | 审核快照摘要 |
 | ns_account | VARCHAR(100) | 否 | 目标账套 |
@@ -2081,12 +2092,14 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 ### settlement_bills｜结汇批次提单
 
-文件本体保存在结汇资料目录（`SETTLEMENT_DOCUMENT_ROOT`），本表只记录文件标识与字段。移除为软删除。
+文件本体保存在结汇资料目录（`SETTLEMENT_DOCUMENT_ROOT`），本表只记录文件标识与字段。移除为软删除。当前支持香港批次、直接收汇单票或资料组三种来源，三者恰有一个非空；保留历史单票资料。
 
 | 字段                                | 类型                       | 可空 | 说明                                             |
 | ----------------------------------- | -------------------------- | ---- | ------------------------------------------------ |
 | id                                  | BIGINT                     | 否   | 本地自增主键                                     |
-| batch_id                            | BIGINT                     | 否   | 所属批次，本模块外键                             |
+| batch_id                            | BIGINT UNSIGNED            | 是   | 所属批次，指向 settlement_batches.id；三种来源之一 |
+| direct_declaration_no               | VARCHAR(150)               | 是   | 历史单票直接收汇报关号；与批次、资料组三选一 |
+| document_group_id                   | BIGINT UNSIGNED            | 是   | 所属直接收汇资料组，指向 settlement_document_groups.id；与批次、单票三选一 |
 | file_id / file_name                 | VARCHAR(36) / VARCHAR(255) | 否   | 资料目录中的文件标识（UUID）与上传时的原文件名   |
 | sha256 / size_bytes                 | CHAR(64) / INTEGER         | 否   | 文件校验值与大小；同一批次内按校验值拒绝重复上传 |
 | bl_no                               | VARCHAR(100)               | 是   | 提单号，解析得到或人工填写                       |
@@ -2101,12 +2114,15 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 ### settlement_contracts｜结汇批次销售合同
 
-平台按模板生成的销售合同 PDF，一个批次内每个出口合同号一份；重新生成时整批替换。
+平台按模板生成的销售合同 PDF。支持香港批次、直接收汇单票或资料组三种来源，三者恰有一个非空。批次内按出口合同号唯一，单票按报关号与合同号唯一；资料组按资料组 ID 与 document_key 唯一，以区分同号但不同申报抬头的合同。历史资料保留。
 
 | 字段                                  | 类型                             | 可空 | 说明                                                             |
 | ------------------------------------- | -------------------------------- | ---- | ---------------------------------------------------------------- |
 | id                                    | BIGINT                           | 否   | 本地自增主键                                                     |
-| batch_id                              | BIGINT                           | 否   | 所属批次，本模块外键；与 contract_no 联合唯一                    |
+| batch_id                              | BIGINT UNSIGNED                  | 是   | 所属批次，指向 settlement_batches.id；三种来源之一；与 contract_no 联合唯一 |
+| direct_declaration_no                 | VARCHAR(150)                     | 是   | 历史单票直接收汇报关号；与批次、资料组三选一；与 contract_no 联合唯一 |
+| document_group_id                     | BIGINT UNSIGNED                  | 是   | 所属直接收汇资料组，指向 settlement_document_groups.id；与批次、单票三选一 |
+| document_key                          | VARCHAR(64)                      | 是   | 组内申报抬头与出口合同号的稳定标识；与 document_group_id 联合唯一 |
 | contract_no                           | VARCHAR(100)                     | 否   | 合同编号，即海关回执的出口合同号                                 |
 | contract_date                         | DATE                             | 否   | 签订日期：最早出口日期往前推 `SETTLEMENT_CONTRACT_LEAD_DAYS` 天  |
 | declaration_nos                       | JSON                             | 否   | 该合同覆盖的报关单号列表                                         |
@@ -2142,13 +2158,13 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | 字段                                  | 类型                        | 可空    | 说明                                                             |
 | ------------------------------------- | --------------------------- | ------- | ---------------------------------------------------------------- |
 | id                                    | BIGINT                      | 否      | 本地自增主键                                                     |
-| receipt_date                          | DATE                        | 否      | 收汇日期（银行入账日期）                                         |
+| receipt_date                          | DATE                        | 否      | 取导入表「交易日期」，不另推算银行入账日                          |
 | receipt_time                          | TIME                        | 是      | 银行交易时间                                                     |
 | receiving_company / receiving_account | VARCHAR(200)                | 否 / 是 | 收汇抬头（我方收款主体，如上海毅鑫）与收款账户                   |
 | payer_name / payer_key                | VARCHAR(500)                | 否      | 付款人户名原文及其规范化名称                                     |
 | customer_name / customer_key          | VARCHAR(500)                | 否      | 实际客户（境外收货人，取导入表格）及其规范化名称，用于归属收货人 |
-| currency / amount                     | VARCHAR(20) / DECIMAL(24,6) | 否      | 币种与收汇金额                                                   |
-| reference                             | VARCHAR(200)                | 是      | 银行流水号                                                       |
+| currency / amount                     | VARCHAR(20) / DECIMAL(24,6) | 否      | 取「交易货币」三字母大写代码与「交易金额」；按原币种记账，不换汇 |
+| reference                             | VARCHAR(200)                | 是      | 银行流水号，源表未提供时为空                                     |
 | source_file / source_row              | VARCHAR(255) / INTEGER      | 是      | 导入来源文件名与行号                                             |
 | import_key                            | CHAR(64)                    | 是      | 导入去重摘要，有值时唯一                                         |
 | imported_by / imported_at             | VARCHAR(190) / DATETIME(6)  | 否      | 导入人（认证身份）与导入时间，UTC                                |
@@ -2194,6 +2210,20 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | basis_history | JSON | 是 | 0055：人工确认来源更新的前后依据、成员回执版本、UTC 时间和认证操作者；已有历史时拒绝降级 |
 
 
+### sync_lemon_accounts｜本地柠檬云账套抬头目录（0060）
+
+所属模块 sync。人工确认的公司抬头供回执选择使用，不授予上游访问权限，不修改历史回执归属。
+
+| 字段 | 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| id | BIGINT UNSIGNED | 否 | 自增主键 |
+| scope_key | VARCHAR(64) | 否 | 沿用系统共享绑定的作用域摘要，与 asid 联合唯一 |
+| asid | VARCHAR(32) | 否 | 柠檬云账套编号 |
+| name | VARCHAR(255) | 否 | 人工确认的公司抬头全称 |
+| edition | VARCHAR(20) | 否 | professional 专业版或 free 免费版，CHECK 约束 |
+| imported_by | VARCHAR(190) | 否 | 最近实际更新该记录的人工导入来源或身份 |
+| created_at / updated_at | DATETIME(6) | 否 | UTC 创建与更新时间；相同内容重复导入不更新时间 |
+
 ### settlement_hk_slips｜香港到账水单原件（0054）
 
 香港到账人工登记的可选银行水单原件，不存识别字段；所属模块为 settlement。
@@ -2206,3 +2236,129 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | sha256 | VARCHAR(64) | 否 | 原件完整性校验摘要 |
 | uploaded_by | VARCHAR(190) | 否 | 来自认证身份的登记人 |
 | created_at / updated_at | DATETIME(6) | 否 | UTC 创建与更新时间 |
+
+
+### sync_logistics_jobs｜物流当前资料完整拉取作业
+
+迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `protocol` | `VARCHAR(32)` | 接口代际：returns-v1 旧回传；customs-final-v2 两表最终版 |
+| `id` | `BIGINT` | 作业主键 |
+| `scope_key` | `VARCHAR(64)` | 物流基础域名摘要，隔离环境 |
+| `request_id` | `VARCHAR(36)` | 幂等请求编号 |
+| `owner` | `VARCHAR(190)` | 发起管理员身份 |
+| `container_no` | `VARCHAR(190)` | 柜号，空为当前全部资料 |
+| `page_limit` | `INTEGER` | 每页资料份数上限；旧回传历史按分组扫描 |
+| `trigger_type` | `VARCHAR(20)` | manual 手动或 schedule 定时 |
+| `phase` | `VARCHAR(20)` | 作业状态：queued/running/completed/failed |
+| `cursor` | `VARCHAR(4096)` | 本轮下一页游标，不是增量水位 |
+| `page_count` | `INTEGER` | 已暂存页数 |
+| `read_count` | `INTEGER` | 已读取资料份数 |
+| `result` | `JSON` | 来源对账统计，不含商品明细 |
+| `error` | `VARCHAR(500)` | 安全中文失败原因 |
+| `finished_at` | `DATETIME` | 结束时间，UTC |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+
+### sync_logistics_pages｜物流分页暂存与请求追踪证据，不代表有效来源
+
+迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `BIGINT` | 暂存分页主键 |
+| `job_id` | `BIGINT` | 所属作业 |
+| `page_no` | `INTEGER` | 从零开始的页号 |
+| `cursor_sha256` | `VARCHAR(64)` | 请求游标摘要，用于检测循环 |
+| `payload` | `JSON` | 校验后的完整上游响应，保留字符串金额 |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+
+### sync_logistics_plans｜物流每日检查当前全部 BR 回传资料计划
+
+迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `protocol` | `VARCHAR(32)` | 计划接口代际，旧计划不能自动启用新版 |
+| `pause_reason` | `VARCHAR(500)` | 协议切换或权限变化的停用原因 |
+| `mapping_confirmation` | `JSON` | 旧来源人工核对的摘要、审核依据、确认人及时间；不自动迁移票据关联 |
+| `id` | `BIGINT` | 计划主键 |
+| `scope_key` | `VARCHAR(64)` | 物流基础域名摘要 |
+| `owner` | `VARCHAR(190)` | 最近保存管理员 |
+| `revision` | `INTEGER` | 编辑版本 |
+| `enabled` | `BOOLEAN` | 是否启用 |
+| `times` | `JSON` | 北京时间 HH:mm 时点列表 |
+| `next_run_at` | `DATETIME` | 下次执行时间，UTC |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+
+### source_logistics_declarations｜物流最终回传来源当前状态；不参与 NS 采购开票放行
+
+迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `protocol` | `VARCHAR(32)` | 来源接口代际，旧回传与两表最终版分别保存身份 |
+| `id` | `BIGINT` | 物流来源主键 |
+| `scope_key` | `VARCHAR(64)` | 物流环境摘要 |
+| `external_id` | `VARCHAR(190)` | 稳定 declarationId |
+| `version_id` | `VARCHAR(190)` | 当前 returnVersionId |
+| `content_sha256` | `VARCHAR(64)` | 当前完整快照摘要 |
+| `container_no` | `VARCHAR(190)` | 柜号 |
+| `declaration_no` | `VARCHAR(190)` | 真实报关号，非唯一 |
+| `customs_title` | `VARCHAR(500)` | 上游报关抬头原文，不自动映射本地主体 |
+| `is_active` | `BOOLEAN` | 最近成功完整轮次中是否出现 |
+| `review_required` | `BOOLEAN` | 版本变化、消失或恢复后需人工复核 |
+| `review_reason` | `VARCHAR(300)` | 待复核原因；本期不自动处理已开票来源 |
+| `last_job_id` | `BIGINT` | 最近出现的 sync 作业 ID，无跨模块外键 |
+| `revision` | `INTEGER` | 本地观察版本 |
+| `snapshot` | `JSON` | 当前原始快照；金额数量字符串，不计算开票金额 |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+
+### source_logistics_versions｜本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本
+
+迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `protocol` | `VARCHAR(32)` | 观察版本所属接口代际，保留旧响应历史 |
+| `id` | `BIGINT` | 观察版本主键 |
+| `declaration_id` | `BIGINT` | 物流来源主键 |
+| `revision` | `INTEGER` | 本地观察版本 |
+| `version_id` | `VARCHAR(190)` | 上游回传版本 |
+| `is_active` | `BOOLEAN` | 该观察版本的有效性 |
+| `snapshot` | `JSON` | 完整原文快照；消失时保留上一版本 |
+| `job_id` | `BIGINT` | 发现变化的同步作业 ID |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+<a id="task_supplier_company_configs"></a>
+
+### task_supplier_company_configs｜供应商采购抬头独立配置
+
+0073 新增，原供应商默认群及通知表保留，不自动复制。业务线通过 source 供应商身份隔离；supplier_id＋company_id 唯一。无抬头记录时明确沿用原默认值，独立保存后不再受默认值更改影响。
+
+| 字段 | MySQL 类型 | 可空 | 含义 |
+| --- | --- | --- | --- |
+| id | BIGINT UNSIGNED | 否 | 主键 |
+| supplier_id | BIGINT UNSIGNED | 否 | source 供应商 ID，跨模块不建外键 |
+| company_id | BIGINT UNSIGNED | 否 | source 采购抬头 ID，跨模块不建外键 |
+| notify_enabled | BOOL | 否 | 当前供应商＋抬头通知开关，默认 1 |
+| chat_id | VARCHAR(190) | 是 | 当前抬头企微群 ID，空表示未绑定 |
+| group_name | VARCHAR(200) | 是 | 群名称快照 |
+| owner_name | VARCHAR(100) | 是 | 群主姓名快照 |
+| owner_userid | VARCHAR(190) | 是 | 群主账号快照 |
+| version | INT | 否 | 抬头配置独立版本，默认 1 |
+| updated_by | VARCHAR(200) | 否 | 认证操作者 |
+| created_at | DATETIME(6) | 否 | 创建时间，UTC |
+| updated_at | DATETIME(6) | 否 | 最后维护时间，UTC |
+
+唯一约束 uq_task_supplier_company_config(supplier_id, company_id)。通知发送记录新增 company_config_id 外键，与原 group_binding_id 二选一；原冻结通知快照和发送结果保持不变。

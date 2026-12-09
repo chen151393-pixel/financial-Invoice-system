@@ -1,0 +1,104 @@
+.procurement-task-demo {
+  display: grid;
+  gap: var(--space-layout);
+  min-width: 0;
+}
+.procurement-task-demo__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 12px;
+  color: var(--color-muted);
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.procurement-task-demo__muted {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.procurement-task-demo__body {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  min-width: 0;
+}
+.procurement-task-demo__facts {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  font-size: 13px;
+}
+.procurement-task-demo__facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+}
+.procurement-task-demo__facts dt {
+  color: var(--color-muted);
+}
+.procurement-task-demo__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.procurement-task-demo__drawer {
+  width: min(800px, calc(100vw - 32px));
+}
+.procurement-task-demo__charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-layout);
+}
+.procurement-task-demo__charts > .ui-card {
+  min-width: 0;
+}
+.procurement-task-demo__cell {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.procurement-task-demo__cell > span {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .procurement-task-demo__charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .procurement-task-demo {
+    gap: 16px;
+  }
+  .procurement-task-demo .ui-card__header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .procurement-task-demo .ui-card__actions {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .procurement-task-demo .ui-filter-bar > .ui-field {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .procurement-task-demo__body {
+    padding: 16px;
+  }
+  .procurement-task-demo__body > .ui-tabs {
+    flex-wrap: wrap;
+  }
+  .procurement-task-demo__facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .procurement-task-demo .ui-stepper--compact {
+    overflow-x: auto;
+    padding-bottom: 12px;
+  }
+  .procurement-task-demo .ui-stepper--compact > li {
+    min-width: 85px;
+  }
+}
