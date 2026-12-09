@@ -11,6 +11,8 @@ from .core.database import make_business_engine
 from .core.dependencies import Owner
 from .core.events import EventBus
 from .core.frontend import create_router as frontend_router
+from .core.health import HealthCheck
+from .core.health import create_router as health_router
 from .core.middleware import RequestGuard, register_error_handlers
 from .integrations.contract_archive import ContractArchive
 from .integrations.feishu import FeishuClient
@@ -225,6 +227,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
     wecom = wecom or WeComGroups(settings)
     ns = ns or NetSuite(settings)
     contract_ns = NetSuite(connection_settings(settings)) if settings.subpo_connection_file else ns
+    health = HealthCheck(engine)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -241,8 +244,10 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
             app.state.source_relation_worker.start()
             app.state.directory_sync_worker.start()
             app.state.writeback_prepare_worker.start()
+            health.start()
             yield
         finally:
+            health.stop()
             if hasattr(app.state, "customs_import_worker"):
                 await asyncio.to_thread(app.state.customs_import_worker.stop)
             if hasattr(app.state, "source_relation_worker"):
@@ -320,9 +325,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
     app.include_router(lemon_binding_router(app.state.lemon_binding))
     _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invoices)
 
-    @app.get("/api/health", tags=["基础设施"])
-    def health():
-        return {"status": "ok"}
+    app.include_router(health_router(health))
 
     @app.get("/api/openapi.json", include_in_schema=False)
     def openapi(owner: Owner):

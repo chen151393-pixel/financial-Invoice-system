@@ -53,6 +53,7 @@ def test_unconfigured_password_does_not_allow_login(client, context, password):
 
 def test_one_domain_static_auth_csrf_and_token_not_exposed(client, context):
     assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/api/health/ready").json() == {"status": "ready"}
     assert client.get("/api/ns/status").status_code == 401
     assert "NetSuite 发票对账平台" in client.get("/").text
     assert client.get("/.env").status_code == 404

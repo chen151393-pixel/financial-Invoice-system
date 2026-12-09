@@ -354,7 +354,9 @@ test("角色权限表展示实际选中值，管理员锁定、空权限不伪�
   const editable = renderRole({ code: "finance", label: "财务专员", pages: [], revision: 2, editable: true });
   assert.match(editable, /此角色没有可访问页面/);
   assert.match(editable, /保存页面权限/);
-  assert.equal((editable.match(/disabled=""/g) ?? []).length, 0);
+  assert.equal((editable.match(/disabled=""/g) ?? []).length, 2);
+  assert.match(editable, /已保存配置/);
+  assert.match(editable, /当前显示已保存的页面权限/);
   assert.doesNotMatch(editable, /checked=""/);
   const admin = renderRole({
     code: "admin",

@@ -244,7 +244,13 @@ docker compose logs --tail=100 app
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-健康接口预期返回 `{"status":"ok"}`。配置业务库后，可另行运行只读检查：
+`/api/health` 只表示 API 进程在线，预期返回 `{"status":"ok"}`。`GET /api/health/ready` 在启动校验、后台消费者启动完成且业务库 `SELECT 1` 成功时返回 200 / `{"status":"ready"}`，否则返回 503 / `{"status":"not_ready"}`。匿名响应不提供数据库地址、表名或错误原文。
+
+就绪检查复用业务连接池；成功结果在进程内保留 5 秒，失败保留 1 秒。同一时间只执行一个探测，其余过期探测立即返回未就绪，不排队占用更多连接。实际数据库检查仍受现有驱动和连接池超时约束，监控端须设置自己的等待上限。它不验证上游 NS、飞书、NAS、全部表结构、业务写权限或所有后台作业的进展；启动时仍执行原数据库结构校验。
+
+正式环境当前是 HTTP 回环端口 + HTTPS 反向代理。镜像/Compose 监控可每 30 秒读取本机 `/api/health/ready`，HTTP 超时 5 秒、连续失败 3 次记为不健康；直接由应用提供 TLS 时应改用带有效证书校验的 HTTPS 探测。Docker 的 `unhealthy` 只是状态，不会由 `restart: unless-stopped` 自动重启；不得据此自动重发审核、通知或结果未知的 NS 作业。
+
+配置业务库后，可另行运行只读检查：
 
 ```bash
 docker compose run --rm app python -m backend.manage business-check

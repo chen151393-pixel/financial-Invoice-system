@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Badge,
@@ -17,18 +17,25 @@ export function RolePageForm({
   onSave,
   onReload,
   onBusy,
+  onDirty,
 }: {
   role: RolePages;
   pages: PageItem[];
   onSave: (role: RolePages, pages: string[]) => Promise<RolePages>;
   onReload: () => Promise<void>;
   onBusy: (busy: boolean) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [selected, setSelected] = useState(role.pages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const submitting = useRef(false);
+  const dirty = selected.length !== role.pages.length || selected.some((code) => !role.pages.includes(code));
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
   function toggle(code: string) {
     setSaved(false);
     setSelected((current) =>
@@ -70,7 +77,10 @@ export function RolePageForm({
             ? "多角色权限取并集；页面详情随对应页面授权。"
             : "系统管理员固定拥有全部页面权限，用于维护人员和角色授权。"}
         </Alert>
-        <h3 className="identity-form-title">页面访问权限</h3>
+        <h3 className="identity-form-title">
+          页面访问权限{" "}
+          <Badge tone={dirty ? "warning" : "neutral"}>{dirty ? "有未保存修改" : "已保存配置"}</Badge>
+        </h3>
         <DataTable
           label={`${role.label}页面权限`}
           rows={pages}
@@ -122,9 +132,11 @@ export function RolePageForm({
       </CardContent>
       {role.editable && (
         <CardFooter className="identity-access-actions">
-          <span className="identity-access-muted">修改后需保存生效</span>
+          <span className="identity-access-muted">
+            {dirty ? "修改尚未生效，保存后才会更新成员权限" : "当前显示已保存的页面权限"}
+          </span>
           <Button
-            disabled={busy}
+            disabled={busy || !dirty}
             onClick={() => {
               setSelected(role.pages);
               setError("");
@@ -133,7 +145,7 @@ export function RolePageForm({
           >
             取消修改
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void save()}>
+          <Button variant="primary" disabled={busy || !dirty} onClick={() => void save()}>
             {busy ? "保存中…" : "保存页面权限"}
           </Button>
         </CardFooter>
