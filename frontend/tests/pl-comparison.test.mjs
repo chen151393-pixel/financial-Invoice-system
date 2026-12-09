@@ -154,13 +154,13 @@ const customs = (value) =>
     }),
   );
 
-test("海关比对位于财务核对上方，采购报关联查已退役", () => {
+test("海关报关单比对位于外贸财务核对上方，采购报关联查已退役", () => {
   const finance = navigation.find((section) => section.label === "财务");
   assert.deepEqual(
     finance.items.slice(0, 2).map(({ id, label }) => ({ id, label })),
     [
-      { id: "customs-match", label: "海关比对" },
-      { id: "finance", label: "财务核对" },
+      { id: "customs-match", label: "海关报关单比对" },
+      { id: "finance", label: "外贸财务核对" },
     ],
   );
   assert.equal(

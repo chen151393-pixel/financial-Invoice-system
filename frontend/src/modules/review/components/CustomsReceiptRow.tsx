@@ -85,34 +85,29 @@ export function CustomsReceiptRow({
             </span>
             <span className="cm-number">
               <strong>{receipt.declarationNo}</strong>
-              <small>
-                关单信息 {receipt.customsDoc || "未提供"} · {receipt.usageFlag || "使用标志未提供"}
-              </small>
             </span>
           </button>
         </th>
-        <td>
+        <td className="cm-centered-cell">
           {receipt.exportDate || "未提供"}
           {receipt.taxType && ` · ${receipt.taxType}`}
-          <small>
-            NS {receipt.nsLineCount ?? "—"} 行 / 海关 {receipt.itemCount} 项
-          </small>
           {receipt.nsRecordNo && <small>NS 记录 {receipt.nsRecordNo}</small>}
         </td>
-        <td>{receipt.titleName || "未设置抬头"}</td>
+        <td className="cm-centered-cell">{receipt.titleName || "未设置抬头"}</td>
+        <td className="cm-centered-cell">
+          {receipt.contractNo === undefined ? "—" : receipt.contractNo || "未提供"}
+        </td>
         <td>
           <span className="cm-consignee">
             <span>{receipt.consignee.value || "—"}</span>
             <Badge tone={CONSIGNEE_TONE[receipt.consignee.state]}>{receipt.consignee.label}</Badge>
           </span>
-          <small>{receipt.consignee.note}</small>
         </td>
         <td>
           <span className="fr-status-badges">
             <Badge tone={STATUS_TONE[receipt.status]}>{receipt.statusLabel}</Badge>
             {total && <Badge tone={total.tone}>{total.label}</Badge>}
           </span>
-          {receipt.statusNote && <small>{receipt.statusNote}</small>}
         </td>
         <ApprovalProgressCells
           page="customs"
@@ -147,7 +142,7 @@ export function CustomsReceiptRow({
         />
       </tr>
       <tr id={detailId} className="fr-declaration-detail" hidden={!open}>
-        <td colSpan={batch ? 10 : 9}>
+        <td colSpan={batch ? 11 : 10}>
           {open && (
             <div className="cm-detail">
               <ApprovalProgressDetail

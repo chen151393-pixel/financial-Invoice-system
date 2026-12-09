@@ -14,7 +14,7 @@ export default function CustomsMatchWorkspacePage() {
       groups={navigation}
       activeId="customs-match"
       onNavigate={navigateView}
-      title="海关比对"
+      title="海关报关单比对"
       description="导入海关回执，核对 NS 报关单的品名、单位和数量。海关与财务审核均通过后，系统处理开票任务。"
       meta={[{ label: "数据来源", value: "NS 正式环境 · 海关回执导入" }]}
     >

@@ -40,8 +40,8 @@ def grant(admin, headers, role, pages, revision=0):
 def test_customs_page_name_order_and_retired_page_grants():
     finance = [item for item in page_items() if item["group"] == "财务"]
     assert [(item["code"], item["label"]) for item in finance[:2]] == [
-        ("customs-match", "海关比对"),
-        ("finance", "财务核对"),
+        ("customs-match", "海关报关单比对"),
+        ("finance", "外贸财务核对"),
     ]
     assert "pl" not in PAGE_CODES
     assert effective_pages(["finance"], {"finance": {"pages": ["pl", "finance"]}}) == ["finance"]

@@ -63,10 +63,10 @@ export const router = createBrowserRouter([
         ),
         children: [
           { path: paths.workbench, element: page("workbench", "总体工作台", <WorkbenchWorkspacePage />) },
-          { path: paths.review, element: page("finance", "财务核对", <ReviewWorkspacePage />) },
+          { path: paths.review, element: page("finance", "外贸财务核对", <ReviewWorkspacePage />) },
           {
             path: paths.reviewCustoms,
-            element: page("customs-match", "海关比对", <CustomsMatchWorkspacePage />),
+            element: page("customs-match", "海关报关单比对", <CustomsMatchWorkspacePage />),
           },
           { path: paths.settlement, element: page("settlement", "结汇对账", <SettlementWorkspacePage />) },
           {
@@ -109,7 +109,7 @@ export const router = createBrowserRouter([
           { path: paths.tasks, element: page("invoice-followup", "开票跟进", <TaskWorkspacePage />) },
           {
             path: paths.invoiceRecovery,
-            element: page("invoice-recovery", "应收看板", <RecoveryWorkspacePage />),
+            element: page("invoice-recovery", "应收开票看板", <RecoveryWorkspacePage />),
           },
           {
             path: paths.supplierOwners,

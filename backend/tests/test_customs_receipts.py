@@ -379,6 +379,7 @@ def test_import_matches_ns_declaration_and_saves_consignee(schema_engine, ns):
     assert page.counts.matched == page.counts.splitMatched == 1 and page.counts.nsMissing == 1
     receipt = next(r for r in page.items if r.declarationNo == "REAL870")
     assert receipt.nsRecordNo == "CD870" and receipt.consignee.value == "ACME LTD"
+    assert receipt.contractNo == "YEX260827"
     assert [g.status for g in receipt.groups] == ["split", "matched"]
     assert [i.itemNo for i in receipt.groups[0].items] == ["01", "02"]
     assert receipt.groups[0].nsLines[0].quantity == "10" and receipt.groups[0].nsLines[0].unit == "个"

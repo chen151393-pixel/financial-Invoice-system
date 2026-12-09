@@ -9,6 +9,10 @@
 .cm-page .fr-declaration-table {
   min-width: 1280px;
 }
+.cm-page .fr-declaration-table > thead > tr > .cm-centered-cell,
+.cm-page .fr-declaration-row > .cm-centered-cell {
+  text-align: center;
+}
 /* 标题右侧操作较多，窄屏时操作换到标题下方，标题不被挤压成竖排 */
 .cm-page .fr-panel > .ui-card__header {
   flex-wrap: wrap;
@@ -35,11 +39,6 @@
 }
 .cm-number strong {
   font-variant-numeric: tabular-nums;
-}
-.cm-number small {
-  color: var(--color-muted);
-  font-size: 11px;
-  font-weight: 400;
 }
 .cm-consignee {
   display: flex;

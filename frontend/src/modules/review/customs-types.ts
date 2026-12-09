@@ -68,6 +68,7 @@ export interface CustomsConsignee {
 }
 
 export interface CustomsReceipt {
+  contractNo?: string;
   titleId: string;
   titleName: string;
   approvalProgress?: ApprovalProgress | null;

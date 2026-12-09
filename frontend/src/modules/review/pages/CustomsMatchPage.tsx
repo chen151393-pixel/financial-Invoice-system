@@ -52,8 +52,8 @@ const TITLES: Record<CustomsFilter, string> = {
   ns_missing: "海关回执 · 未找到 NS 报关单",
   approved: "海关回执 · 已审核通过",
 };
-const COLUMN_WIDTHS = [15, 11, 12, 15, 12, 7, 7, 9];
-const BATCH_WIDTHS = [3, 15, 11, 12, 14, 11, 7, 7, 8];
+const COLUMN_WIDTHS = [14, 10, 11, 11, 13, 11, 7, 7, 8];
+const BATCH_WIDTHS = [3, 14, 10, 10, 11, 12, 10, 7, 7, 8];
 
 /** 海关审核沿用财务核对的查询、列表工具栏、批量选择和行操作布局。 */
 export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
@@ -375,8 +375,15 @@ function ReceiptList({
             <th scope="col" className="fr-toggle-heading">
               出口报关单号
             </th>
-            <th scope="col">回执信息</th>
-            <th scope="col">抬头</th>
+            <th scope="col" className="cm-centered-cell">
+              回执信息
+            </th>
+            <th scope="col" className="cm-centered-cell">
+              抬头
+            </th>
+            <th scope="col" className="cm-centered-cell">
+              出口合同号
+            </th>
             <th scope="col">境外收货人（海关回执）</th>
             <th scope="col">明细比对</th>
             <th scope="col">财务审核</th>
