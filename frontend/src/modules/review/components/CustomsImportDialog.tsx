@@ -75,8 +75,9 @@ export function CustomsImportDialog({
       <div className="cm-import__body">
         {declarationNo && <Alert>请上传包含报关单号 {declarationNo} 的海关回执。</Alert>}
         <p className="cm-muted">
-          上传单一窗口导出的 24 列报关单明细，后台按出口报关单号匹配 NS
-          并比对；尾部空白行、空白列及格式自动忽略。 同一报关单号再次导入时，内容变化则以新回执替换旧明细。
+          上传单一窗口导出的报关单明细，后台按出口报关单号识别来源。出口合同号读取文件中的同名列，兼容旧版列名。
+          NS
+          明细沿用现有比对，物流来源先记录归属。尾部空白行、空白列及格式自动忽略；同号重新导入时，内容变化会新增回执版本并保留历史。
         </p>
         <SearchSelect
           label="本批次抬头（必选）"

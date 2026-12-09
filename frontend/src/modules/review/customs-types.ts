@@ -68,6 +68,11 @@ export interface CustomsConsignee {
 }
 
 export interface CustomsReceipt {
+  sourceSystem?: "ns" | "logistics" | "unresolved" | "ambiguous";
+  businessLine?: "trade" | "ecommerce" | "";
+  sourceLabel?: string;
+  sourceReason?: string;
+  sourceId?: number | null;
   contractNo?: string;
   titleId: string;
   titleName: string;
@@ -151,6 +156,7 @@ export interface CustomsImportHistory {
 }
 
 export interface CustomsSearch {
+  contractNo: string;
   titleId: string;
   declarationNo: string;
   name: string;

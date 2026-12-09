@@ -7,7 +7,7 @@
 from decimal import Decimal, localcontext
 
 from backend.core.errors import ApiError
-from backend.modules.source.public import unit_label
+from backend.core.unit_labels import unit_label
 
 from .comparison_policy import same_unit
 

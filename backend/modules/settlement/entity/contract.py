@@ -31,7 +31,7 @@ settlement_contracts = Table(
         ID,
         ForeignKey("settlement_batches.id", name="fk_settlement_contract_batch"),
         nullable=True,
-        comment="所属结汇批次，指向 settlement_batches.id",
+        comment="所属结汇批次，指向 settlement_batches.id；与单票报关单、直接收汇资料组三选一",
     ),
     Column(
         "document_group_id", ID, ForeignKey(settlement_document_groups.c.id), comment="所属直接收汇资料组"

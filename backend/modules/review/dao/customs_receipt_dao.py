@@ -44,6 +44,29 @@ def heads_by_numbers(connection, numbers, *, lock=False):
     return {row["declaration_no"]: dict(row) for row in connection.execute(query).mappings()}
 
 
+def ids_by_numbers(connection, numbers):
+    if not numbers:
+        return []
+    return list(
+        connection.execute(select(receipts.c.id).where(receipts.c.declaration_no.in_(numbers))).scalars()
+    )
+
+
+def export_heads(connection, declaration_ids):
+    """只读批量取当前海关回执出口日期；来源身份与唯一性由 reader 核实。"""
+    wanted = sorted(set(declaration_ids))
+    result = []
+    for start in range(0, len(wanted), 500):
+        query = select(
+            receipts.c.ns_declaration_id,
+            receipts.c.declaration_no,
+            receipts.c.export_date,
+            receipts.c.match_status,
+        ).where(receipts.c.ns_declaration_id.in_(wanted[start : start + 500]))
+        result.extend(dict(row) for row in connection.execute(query).mappings())
+    return result
+
+
 def insert_head(connection, values, now):
     result = connection.execute(insert(receipts).values(**values, created_at=now, updated_at=now))
     return result.inserted_primary_key[0]
@@ -133,6 +156,26 @@ def _conditions(filters):
         conditions.append(receipts.c.export_date >= filters["export_from"])
     if filters.get("export_to"):
         conditions.append(receipts.c.export_date <= filters["export_to"])
+    if filters.get("contracts"):
+        conditions.append(
+            receipts.c.id.in_(
+                select(lines.c.receipt_id)
+                .select_from(
+                    lines.join(
+                        receipts,
+                        and_(receipts.c.id == lines.c.receipt_id, receipts.c.revision == lines.c.revision),
+                    )
+                )
+                .where(
+                    or_(
+                        *(
+                            lines.c.contract_no.contains(term, autoescape=True)
+                            for term in filters["contracts"]
+                        )
+                    )
+                )
+            )
+        )
     if filters.get("name"):
         conditions.append(
             receipts.c.id.in_(
@@ -188,6 +231,7 @@ def approval_candidates(connection, filters):
         select(
             receipts.c.id,
             receipts.c.declaration_no,
+            receipts.c.match_result,
             approvals.c.customs_declaration_id,
             approvals.c.source_sha256,
         )

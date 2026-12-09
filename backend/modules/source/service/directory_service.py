@@ -44,13 +44,13 @@ class SourceDirectory:
         except SQLAlchemyError:
             raise ApiError(503, "来源数据读取失败，请检查业务数据库及迁移状态") from None
 
-    def describe(self, *, supplier_ids=(), company_ids=(), order_ids=(), line_ids=()):
+    def describe(self, *, supplier_ids=(), company_ids=(), order_ids=(), line_ids=(), business_line="trade"):
         """按 ID 批量取名称：suppliers {id: {name, ns_account, active}}、companies {id: name}、
         orders {id: order_no}、lines {id: {item_name, declaration_name, specification}}。"""
 
         def read(connection):
             return {
-                "suppliers": supplier_dao.names(connection, sorted(set(supplier_ids))),
+                "suppliers": supplier_dao.names(connection, sorted(set(supplier_ids)), business_line),
                 "companies": company_dao.names(connection, sorted(set(company_ids))),
                 "orders": purchase_order_dao.numbers(connection, sorted(set(order_ids))),
                 "lines": purchase_order_dao.line_names(connection, sorted(set(line_ids))),
@@ -101,6 +101,10 @@ class SourceDirectory:
             }
         )
 
+    def supplier_ids(self, business_line="trade"):
+        """业务线下的主档身份，含停用项，供群绑定历史查询隔离。"""
+        return self._read(lambda connection: supplier_dao.line_ids(connection, business_line))
+
     def suppliers(
         self,
         account,
@@ -112,8 +116,11 @@ class SourceDirectory:
         exclude_ids=(),
         matching_ids=(),
         name_terms=(),
+        business_line="trade",
     ):
         """有效供应商分页；可按 ID 集合包含/排除，matching_ids 与名称关键词取并集。
+
+        business_line=all 仅供采购档案合并查询，在同一查询内排序分页；每行返回真实 business_line。
 
         返回 {total, items: [{id, ns_account, ns_internal_id, name}]}，不暴露来源表。
         """
@@ -129,6 +136,7 @@ class SourceDirectory:
                 exclude_ids=exclude_ids,
                 matching_ids=matching_ids,
                 name_terms=name_terms,
+                business_line=business_line,
             )
             return {"total": total, "items": rows}
 

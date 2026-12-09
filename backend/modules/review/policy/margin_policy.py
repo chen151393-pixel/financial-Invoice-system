@@ -2,11 +2,11 @@
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from backend.core.unit_labels import unit_label
 from backend.modules.source.public import (
     declared_unit_price,
     declared_unit_price_cny,
     pick_sales_order,
-    unit_label,
 )
 
 from .purchase_price_policy import purchase_price

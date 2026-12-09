@@ -51,6 +51,9 @@ def resolve(name, aliases):
 
 def scan(root):
     paths = sorted((root / "backend/modules").rglob("*.py")) + [root / "backend/app.py"]
+    shared_unit = root / "backend/core/unit_labels.py"
+    if shared_unit.is_file():
+        paths.append(shared_unit)
     parsed, symbols, definitions, files = {}, {}, {}, []
     for path in paths:
         relative = path.relative_to(root).as_posix()
@@ -61,7 +64,13 @@ def scan(root):
         aliases, imports = bindings(tree, name, path.name == "__init__.py")
         parsed[name] = (path, tree, aliases, imports)
         parts = path.relative_to(root).parts
-        owner = parts[2] if len(parts) > 3 and parts[1] == "modules" else "assembly"
+        owner = (
+            parts[2]
+            if len(parts) > 3 and parts[1] == "modules"
+            else "core"
+            if parts[1] == "core"
+            else "assembly"
+        )
         layer = (
             path.parent.name if path.parent.name != owner else "public" if path.stem == "public" else "module"
         )
@@ -98,7 +107,11 @@ def scan(root):
                     first = child.args[0]
                     if isinstance(first, ast.Constant) and isinstance(first.value, str):
                         columns[first.value] = child.lineno
-            definitions[table] = {"path": relative, "line": node.lineno, "columns": columns}
+            definitions[table] = {
+                "path": relative,
+                "line": node.lineno,
+                "columns": columns,
+            }
     # entity/__init__.py 的导出别名也指向同一实体，不因别名重命名丢失定位。
     for _ in range(len(parsed) + 1):
         added = False
@@ -158,7 +171,10 @@ def scan(root):
         "files": files,
         "definitions": definitions,
         "uses": {
-            k: sorted(v.values(), key=lambda item: (item["path"], item["line"], item["field"] or ""))
+            k: sorted(
+                v.values(),
+                key=lambda item: (item["path"], item["line"], item["field"] or ""),
+            )
             for k, v in uses.items()
         },
         "dependencies": sorted(
@@ -204,7 +220,10 @@ def entry_point(name, parsed, root):
             for node in tree.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == symbol
         ]
-        return {"path": path.relative_to(root).as_posix(), "line": nodes[0].lineno if nodes else 1}
+        return {
+            "path": path.relative_to(root).as_posix(),
+            "line": nodes[0].lineno if nodes else 1,
+        }
     return None
 
 
@@ -224,7 +243,10 @@ def event_subscriptions(parsed, root, modules):
         event, handler = node.args[:2]
         if isinstance(handler, ast.Call) and dotted(handler.func) == "partial" and handler.args:
             handler = handler.args[0]
-        event_name, handler_name = resolve(dotted(event), aliases), resolve(dotted(handler), aliases)
+        event_name, handler_name = (
+            resolve(dotted(event), aliases),
+            resolve(dotted(handler), aliases),
+        )
         if not event_name or not handler_name:
             continue
         events.append(

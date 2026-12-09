@@ -5,9 +5,10 @@
 
 from collections import defaultdict
 
+from backend.core.unit_labels import unit_label
+
 from ..dao import company_dao, customs_declaration_dao, unit_dictionary_dao
 from ..policy.currency_policy import currency_code
-from ..policy.unit_policy import unit_label
 
 # 单次 IN 查询的单号数量上限，避免超长 SQL
 _CHUNK = 500

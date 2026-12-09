@@ -14,6 +14,14 @@ from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from sqlalchemy import inspect, text
 
 TABLES = ALL_TABLES - {
+    "task_supplier_company_configs",  # 0073 新增，不属于旧的 0015 字段备注结构。
+    # 0060—0062 新增的目录与物流持久表，不属于本测试固定停留的 0015 结构。
+    "sync_lemon_accounts",
+    "sync_logistics_jobs",
+    "sync_logistics_pages",
+    "sync_logistics_plans",
+    "source_logistics_declarations",
+    "source_logistics_versions",
     "settlement_consignees",  # 0058 新增，不属于本测试停留的 0009—0015 结构
     "settlement_hk_slips",
     "settlement_document_groups",

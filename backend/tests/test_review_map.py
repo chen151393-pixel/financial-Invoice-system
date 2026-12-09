@@ -7,9 +7,6 @@ from threading import Thread
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import Column, ForeignKeyConstraint, Integer, MetaData, Numeric, String, Table
-from sqlalchemy.engine import Engine
-
 from scripts.review_map.catalog import schema_catalog
 from scripts.review_map.database_snapshot import canonical_type, compare, load
 from scripts.review_map.export_mysql import main as export_main
@@ -17,6 +14,8 @@ from scripts.review_map.render import digest, inline_json, render, verify_output
 from scripts.review_map.server import ThreadingHTTPServer, allowed_sources, handler_for, source_page
 from scripts.review_map.snapshot import collect, fingerprint
 from scripts.review_map.sources import scan
+from sqlalchemy import Column, ForeignKeyConstraint, Integer, MetaData, Numeric, String, Table
+from sqlalchemy.engine import Engine
 
 
 def test_catalog_preserves_composite_foreign_key_and_decimal_precision():
@@ -92,6 +91,19 @@ def put(root, name, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf8")
     return path
+
+
+def test_shared_unit_source_is_fingerprinted_and_readable(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.review_map.server.ROOT", tmp_path)
+    put(tmp_path, "backend/app.py", "")
+    path = put(tmp_path, "backend/core/unit_labels.py", "def unit_label(value, names):\n    return value\n")
+    snapshot = scan(tmp_path)
+    entry = next(f for f in snapshot["files"] if f["path"] == "backend/core/unit_labels.py")
+    assert entry["module"] == "core"
+    assert allowed_sources({**snapshot, "modules": [], "migrations": []})[entry["path"]] == path
+    before = fingerprint(tmp_path)
+    path.write_text("def unit_label(value, names):\n    return str(value)\n", encoding="utf8")
+    assert fingerprint(tmp_path) != before
 
 
 def test_ast_resolves_entity_exports_aliases_fields_and_event_order(tmp_path):

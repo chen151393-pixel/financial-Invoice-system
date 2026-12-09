@@ -18,10 +18,11 @@ import { CustomsImportDialog } from "../components/CustomsImportDialog";
 import { CustomsImportJobs } from "../components/CustomsImportJobs";
 import { useCustomsImports } from "../useCustomsImports";
 import { CustomsReceiptRow } from "../components/CustomsReceiptRow";
-import { CustomsSearchForm, DIFFERENCE_LABELS, EMPTY_CUSTOMS_SEARCH } from "../components/CustomsSearchForm";
+import { CustomsSearchForm, DIFFERENCE_LABELS } from "../components/CustomsSearchForm";
 import { CustomsStats } from "../components/CustomsStats";
 import { ReviewListToolbar } from "../components/ReviewListToolbar";
 import { queryCustomsReceipts } from "../customs-api";
+import { customsQueryFromParams, customsSearchParams } from "../customs-query-state";
 import type { ReviewLinks } from "../approval-progress";
 import type {
   CustomsCounts,
@@ -42,14 +43,14 @@ const FILTERS: readonly { value: CustomsFilter; label: string; count: (c: Custom
   { value: "all", label: "全部", count: (c) => c.receipts },
   { value: "matched", label: "一致", count: (c) => c.matched },
   { value: "different", label: "有差异", count: (c) => c.different },
-  { value: "ns_missing", label: "未找到 NS", count: (c) => c.nsMissing },
+  { value: "ns_missing", label: "来源待处理", count: (c) => c.nsMissing },
   { value: "approved", label: "已审核通过", count: (c) => c.approved },
 ];
 const TITLES: Record<CustomsFilter, string> = {
   all: "海关回执列表",
   matched: "海关回执 · 一致",
   different: "海关回执 · 有差异",
-  ns_missing: "海关回执 · 未找到 NS 报关单",
+  ns_missing: "海关回执 · 来源待处理",
   approved: "海关回执 · 已审核通过",
 };
 const COLUMN_WIDTHS = [14, 10, 11, 11, 13, 11, 7, 7, 8];
@@ -58,16 +59,7 @@ const BATCH_WIDTHS = [3, 14, 10, 10, 11, 12, 10, 7, 7, 8];
 /** 海关审核沿用财务核对的查询、列表工具栏、批量选择和行操作布局。 */
 export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const exactDeclarationNo = searchParams.get("exactDeclarationNo") || "";
-  const [query, setQuery] = useState<CustomsReceiptQuery>({
-    ...EMPTY_CUSTOMS_SEARCH,
-    titleId: searchParams.get("titleId") || "",
-    declarationNo: exactDeclarationNo,
-    exactDeclarationNo,
-    status: "all",
-    page: 1,
-    pageSize: 20,
-  });
+  const [query, setQuery] = useState<CustomsReceiptQuery>(() => customsQueryFromParams(searchParams));
   const [state, setState] = useState<ListState>({ kind: "loading" });
   const [counts, setCounts] = useState<CustomsCounts | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -107,7 +99,7 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
   const imports = useCustomsImports(reload);
   return (
     <div className="fr-page cm-page">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
+      <LiveRefreshNotice error={live.error} />
       {!importing && <CustomsImportJobs jobs={imports.jobs} error={imports.error} />}
       {counts && <CustomsStats counts={counts} value={query.status} onSelect={setStatus} />}
       <Card className="fr-panel">
@@ -139,17 +131,11 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
         <CustomsSearchForm
           busy={busy}
           counts={counts}
-          initial={{ ...EMPTY_CUSTOMS_SEARCH, declarationNo: exactDeclarationNo, titleId: query.titleId }}
+          initial={query}
           onSearch={(criteria) => {
-            setSearchParams(
-              (current) => {
-                const next = new URLSearchParams(current);
-                if (criteria.titleId) next.set("titleId", criteria.titleId);
-                else next.delete("titleId");
-                return next;
-              },
-              { replace: true },
-            );
+            setSearchParams((current) => customsSearchParams(current, criteria, query.status), {
+              replace: true,
+            });
             setQuery((current) => ({
               ...current,
               ...criteria,

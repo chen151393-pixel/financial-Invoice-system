@@ -13,11 +13,12 @@ from backend.core import write_lock
 from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
 from backend.modules.identity.public import actor_names
-from backend.modules.source.public import declarations_by_number
+from backend.modules.source.public import customs_origins_by_number, declarations_by_number
 
 from ..dao import customs_receipt_dao as dao
 from ..mapper.customs_receipt_mapper import consignee, import_source, receipt
 from ..policy.customs_match_policy import DIFFERENCE_KINDS, STATUS_LABELS, compare, difference_kinds
+from ..policy.customs_origin_policy import apply_origin
 from ..vo.customs_import_vo import CustomsTitles
 from ..vo.customs_receipt_vo import (
     CustomsCounts,
@@ -53,8 +54,15 @@ def _require_operator(owner):
         raise ApiError(403, "服务身份只读，不能导入或重新匹配海关回执")
 
 
-def _match_values(ns_by_number, number, items, now):
+def _match_values(ns_by_number, number, items, now, origin=None):
     status, ns_id, result = compare(ns_by_number.get(number, []), items)
+    if origin:
+        if origin["sourceSystem"] in {"logistics", "ambiguous"}:
+            # 先落来源归属；物流资料不能冒用 NS 主键或显示为外贸明细已比对。
+            status = "ns_duplicate" if origin["sourceSystem"] == "ambiguous" else "ns_missing"
+            ns_id = None
+            result = {"groups": [], "note": origin["sourceReason"] or "物流来源已识别，电商比对待接入"}
+        result = {**result, **origin}
     return {
         "ns_declaration_id": ns_id,
         "match_status": status,
@@ -69,7 +77,7 @@ def _changed(head, match):
     return any(head[key] != value for key, value in match.items() if key != "matched_at")
 
 
-def refresh_matches(engine):
+def refresh_matches(engine, *, origin_reader=None):
     """后台计算调用：按当前 NS 来源与比对规则刷新全部回执的保存结论，只写有变化的回执。
 
     列表逐行实时比对，但概况计数与状态筛选读取保存的结论；NS 同步或规则升级后由此保持一致。
@@ -81,19 +89,28 @@ def refresh_matches(engine):
     for start in range(0, len(targets), REMATCH_BATCH):
         with write_lock.transaction(engine) as connection:
             changed += _rematch_batch(
-                connection, targets[start : start + REMATCH_BATCH], _now(), only_changed=True
+                connection,
+                targets[start : start + REMATCH_BATCH],
+                _now(),
+                only_changed=True,
+                origin_reader=origin_reader,
             )
     return changed
 
 
-def _rematch_batch(connection, receipt_ids, now, *, only_changed=False):
+def _rematch_batch(connection, receipt_ids, now, *, only_changed=False, origin_reader=None):
     heads = dao.ids(connection, receipt_ids, lock=True)
     full = dao.heads_by_numbers(connection, [head["declaration_no"] for head in heads])
     lines = dao.current_lines(connection, [head["id"] for head in heads])
     ns_by_number = declarations_by_number(connection, [head["declaration_no"] for head in heads])
+    origins = (origin_reader or customs_origins_by_number)(
+        connection, [head["declaration_no"] for head in heads]
+    )
     changed = 0
     for head in heads:
-        match = _match_values(ns_by_number, head["declaration_no"], lines[head["id"]], now)
+        match = _match_values(
+            ns_by_number, head["declaration_no"], lines[head["id"]], now, origins[head["declaration_no"]]
+        )
         if only_changed and not _changed(full[head["declaration_no"]], match):
             continue
         dao.update_head(connection, head["id"], match, now)
@@ -102,11 +119,12 @@ def _rematch_batch(connection, receipt_ids, now, *, only_changed=False):
 
 
 class CustomsReceiptService:
-    def __init__(self, engine, *, task_reader=None, events=None, title_reader=None):
+    def __init__(self, engine, *, task_reader=None, events=None, title_reader=None, origin_reader=None):
         self.engine = engine
         self.task_reader = task_reader
         self.events = events
         self.title_reader = title_reader
+        self.origin_reader = origin_reader or customs_origins_by_number
 
     def titles(self, search=""):
         self._require_engine()
@@ -175,13 +193,14 @@ class CustomsReceiptService:
         numbers = [d["declaration_no"] for d in declarations]
         heads = dao.heads_by_numbers(connection, numbers, lock=True)
         ns_by_number = declarations_by_number(connection, numbers)
+        origins = self.origin_reader(connection, numbers)
         outcomes = []
         for declaration in declarations:
             number = declaration["declaration_no"]
             head = heads.get(number)
             if head and title and head["title_id"] and head["title_id"] != title["id"]:
                 raise ApiError(409, f"报关单 {number} 已属于抬头「{head['title_name']}」，本文件未导入")
-            match = _match_values(ns_by_number, number, declaration["lines"], now)
+            match = _match_values(ns_by_number, number, declaration["lines"], now, origins[number])
             title_changed = bool(title and head and head["title_id"] != title["id"])
             if head and head["content_sha256"] == declaration["content_sha256"] and not title_changed:
                 result, revision = "unchanged", head["revision"]
@@ -228,6 +247,7 @@ class CustomsReceiptService:
     def browse(self, query):
         self._require_engine()
         filters = {
+            "contracts": search_terms(query.contractNo),
             "title_id": query.titleId,
             "exact_number": query.exactDeclarationNo,
             "numbers": search_terms(query.declarationNo),
@@ -244,7 +264,7 @@ class CustomsReceiptService:
                 counts = dao.status_counts(connection, filters)
                 kinds = dao.difference_counts(connection, filters, KIND_FILTERS)
                 items = dao.item_count(connection, filters)
-                approved_ids = approved_receipt_ids(connection, filters)
+                approved_ids = approved_receipt_ids(connection, filters, origin_reader=self.origin_reader)
                 total, heads = dao.page(
                     connection,
                     filters,
@@ -255,6 +275,7 @@ class CustomsReceiptService:
                     approved_ids=approved_ids if query.status == "approved" else None,
                 )
                 lines = dao.current_lines(connection, [head["id"] for head in heads])
+                origins = self.origin_reader(connection, [head["declaration_no"] for head in heads])
                 progress = read_progress(
                     connection,
                     {head["id"]: (head["declaration_no"], None) for head in heads},
@@ -270,8 +291,26 @@ class CustomsReceiptService:
                         "match_status": status,
                         "match_result": result,
                     }
+                    origin = origins[head["declaration_no"]]
+                    if origin["sourceSystem"] in {"logistics", "ambiguous"}:
+                        current.update(
+                            _match_values({}, head["declaration_no"], [], head["matched_at"], origin)
+                        )
                     item = receipt(current, lines[head["id"]], view)
-                    item.approvalProgress = progress[head["id"]]
+                    item = item.model_copy(update=origin)
+                    item.approval = apply_origin(item.approval, origin, ns_id)
+                    # 物流无母/子采购；不显示外贸双审核或开票任务进度。
+                    item.approvalProgress = (
+                        progress[head["id"]]
+                        if origin["sourceSystem"] not in {"logistics", "ambiguous"}
+                        else None
+                    )
+                    if origin["sourceSystem"] == "logistics":
+                        item.statusLabel = "物流来源已识别，待接入比对"
+                        item.statusNote = item.approval.reason
+                    elif origin["sourceSystem"] == "ambiguous":
+                        item.statusLabel = "来源待核实"
+                        item.statusNote = origin["sourceReason"]
                     views.append(item)
         except SQLAlchemyError:
             raise ApiError(503, "海关回执读取失败，请检查业务数据库及迁移状态") from None
@@ -330,7 +369,7 @@ class CustomsReceiptService:
             for start in range(0, len(targets), REMATCH_BATCH):
                 batch = [row["id"] for row in targets[start : start + REMATCH_BATCH]]
                 with write_lock.transaction(self.engine) as connection:
-                    _rematch_batch(connection, batch, _now())
+                    _rematch_batch(connection, batch, _now(), origin_reader=self.origin_reader)
         except SQLAlchemyError:
             raise ApiError(503, "重新匹配失败，请检查业务数据库及迁移状态") from None
         return RematchResult(rematched=len(targets))

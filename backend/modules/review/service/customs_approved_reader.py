@@ -12,7 +12,8 @@ def approved_declaration_ids(connection):
     for row in approvals:
         matches = refs.get(row["declaration_no"], [])
         if (
-            len(matches) == 1
+            (row.get("match_result") or {}).get("sourceSystem", "ns") in {"ns", "unresolved"}
+            and len(matches) == 1
             and matches[0]["id"] == row["customs_declaration_id"]
             and matches[0]["content_sha256"] == row["source_sha256"]
         ):

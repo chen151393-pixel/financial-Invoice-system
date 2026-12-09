@@ -11,6 +11,7 @@ import { useCustomsTitles } from "../useCustomsTitles";
 import type { CustomsCounts, CustomsDifferenceKind, CustomsSearch } from "../customs-types";
 
 export const EMPTY_CUSTOMS_SEARCH: CustomsSearch = {
+  contractNo: "",
   titleId: "",
   declarationNo: "",
   name: "",
@@ -96,6 +97,14 @@ export function CustomsSearchForm({
           value={criteria.declarationNo}
           placeholder="可粘贴多行，逗号或分号分隔"
           onValueChange={(value) => set("declarationNo", value)}
+        />
+      </Field>
+      <Field label="出口合同号" grow>
+        <SearchInput
+          name="contractNo"
+          value={criteria.contractNo}
+          placeholder="支持多条合同号，逗号或分号分隔"
+          onValueChange={(value) => set("contractNo", value)}
         />
       </Field>
       <Field label="海关商品名称" grow>

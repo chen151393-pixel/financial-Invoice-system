@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from backend.modules.source.public import unit_label
+from backend.core.unit_labels import unit_label
 
 
 def quantity_issue(customs_row, purchase_rows, unit_names=None):

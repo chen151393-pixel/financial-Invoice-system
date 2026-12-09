@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core import write_lock
 from backend.core.errors import ApiError
 from backend.modules.source.public import (
+    customs_origins_by_number,
     declaration_refs_by_number,
     declarations_by_number,
     digest,
@@ -17,19 +18,26 @@ from backend.modules.source.public import (
 
 from ..dao import customs_approval_dao, customs_receipt_dao
 from ..policy.customs_match_policy import AUTO_RULE, auto_review, compare
+from ..policy.customs_origin_policy import approval_origin_reason
 from ..vo.customs_receipt_vo import CustomsApproval, CustomsApproveOutcome, CustomsApproveResult
 from .task_release_service import release_if_ready
 
 
-def approved_receipt_ids(connection, filters):
+def approved_receipt_ids(connection, filters, *, origin_reader=None):
     """批量核对当前来源，沿用双审进度的版本口径；不把历史审核计入概况或分页。"""
     candidates = customs_receipt_dao.approval_candidates(connection, filters)
     refs = declaration_refs_by_number(connection, [row["declaration_no"] for row in candidates])
+    origins = (origin_reader or customs_origins_by_number)(
+        connection, [row["declaration_no"] for row in candidates]
+    )
     approved = set()
     for row in candidates:
+        if (row.get("match_result") or {}).get("sourceSystem", "ns") not in {"ns", "unresolved"}:
+            continue
         matches = refs.get(row["declaration_no"], [])
         if (
-            len(matches) == 1
+            not approval_origin_reason(origins[row["declaration_no"]], row["customs_declaration_id"])
+            and len(matches) == 1
             and matches[0]["id"] == row["customs_declaration_id"]
             and matches[0]["content_sha256"]
             and matches[0]["content_sha256"] == row["source_sha256"]
@@ -111,8 +119,9 @@ def _approval_view(head, status, declaration_id, result, content, source_sha, ac
 
 
 class CustomsApprovalService:
-    def __init__(self, engine, events):
+    def __init__(self, engine, events, *, origin_reader=None):
         self.engine, self.events = engine, events
+        self.origin_reader = origin_reader or customs_origins_by_number
 
     def approve_batch(self, body, owner):
         if owner.startswith("service:"):
@@ -139,6 +148,11 @@ class CustomsApprovalService:
                     raise ApiError(404, "海关回执不存在")
                 rows = customs_receipt_dao.current_lines(connection, [head["id"]])[head["id"]]
                 view, declaration_id, source_sha, status, result = approval_view(connection, head, rows)
+                origin = self.origin_reader(connection, [head["declaration_no"]])[head["declaration_no"]]
+                origin_reason = approval_origin_reason(origin, declaration_id)
+                if origin_reason:
+                    raise ApiError(409, origin_reason)
+                result = {**result, **origin}
                 if view.token != item.token:
                     raise ApiError(409, "回执或 NS 来源已变化，请刷新后重新核对")
                 if not view.approved:

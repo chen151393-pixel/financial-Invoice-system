@@ -7,6 +7,7 @@ from decimal import Decimal
 from .service.basis_reader import basis_versions as basis_versions
 from .service.basis_reader import current_bases as current_bases
 from .service.contract_reader import contract_customs_context as contract_customs_context
+from .service.customs_export_reader import customs_export_dates as customs_export_dates
 from .service.settlement_reader import settlement_consignee_names as settlement_consignee_names
 from .service.settlement_reader import settlement_declaration_lines as settlement_declaration_lines
 from .service.settlement_reader import settlement_declarations as settlement_declarations

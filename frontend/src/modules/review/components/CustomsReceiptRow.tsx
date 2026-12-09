@@ -159,7 +159,8 @@ export function CustomsReceiptRow({
               )}
               {(receipt.status === "ns_missing" || receipt.status === "ns_duplicate") && (
                 <Alert tone="warning">
-                  {receipt.statusNote}。NS 同步或修正后刷新列表核对；回执及境外收货人已保留，匹配后自动关联。
+                  {receipt.sourceReason || receipt.approval.reason || receipt.statusNote}
+                  。回执及境外收货人已保留，请核实对应来源后再处理。
                 </Alert>
               )}
               <CustomsCompareTable declarationNo={receipt.declarationNo} groups={receipt.groups} />

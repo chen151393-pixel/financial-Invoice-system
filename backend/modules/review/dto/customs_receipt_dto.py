@@ -17,6 +17,7 @@ class CustomsImportRequest(StrictModel):
 
 
 class CustomsReceiptQuery(StrictModel):
+    contractNo: SearchText = ""
     titleId: str = Field(default="", max_length=32)
     # 出口报关单号，多条用逗号、分号或换行分隔，部分匹配
     declarationNo: SearchText = ""

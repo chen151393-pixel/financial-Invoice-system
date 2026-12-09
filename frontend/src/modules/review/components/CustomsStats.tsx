@@ -44,9 +44,9 @@ export function CustomsStats({
       <StatCard
         glyph="缺"
         tone={counts.nsMissing > 0 ? "warning" : "neutral"}
-        label="未找到 NS 报关单"
+        label="来源待处理"
         value={`${counts.nsMissing} 张`}
-        note="按真实报关单号未能唯一对应"
+        note="来源缺失、重号或电商比对待接入"
         selected={value === "ns_missing"}
         onSelect={() => onSelect("ns_missing")}
       />

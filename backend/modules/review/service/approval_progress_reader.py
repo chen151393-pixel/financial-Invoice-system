@@ -66,6 +66,10 @@ def _finance(digest, active, required, view):
 
 
 def _customs(number, matches, digest, receipt, declaration_id, history):
+    if receipt and (receipt.get("match_result") or {}).get("sourceSystem", "ns") not in {"ns", "unresolved"}:
+        return ApprovalStatus(
+            status="blocked", label="来源待核实", reason="回执来源不是唯一 NS 报关单，不能沿用外贸审核"
+        )
     if not number:
         return ApprovalStatus(status="blocked", label="待匹配", reason="NS 尚未提供真实报关单号")
     if len(matches) != 1 or not declaration_id:

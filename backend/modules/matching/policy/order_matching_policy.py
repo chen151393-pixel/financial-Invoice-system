@@ -2,7 +2,7 @@
 
 from decimal import Decimal, localcontext
 
-from backend.modules.source.public import unit_label
+from backend.core.unit_labels import unit_label
 
 from .allocation_policy import hard_block, remaining
 from .comparison_policy import item_name, same_unit

@@ -5,9 +5,10 @@ import json
 from decimal import Decimal
 
 from backend.core.errors import ApiError
+from backend.core.unit_labels import unit_label
 from backend.modules.invoice.public import read_invoices
 from backend.modules.review.public import current_bases
-from backend.modules.source.public import purchase_lines, purchase_order_lines, unit_label, unit_names
+from backend.modules.source.public import purchase_lines, purchase_order_lines, unit_names
 from backend.modules.task.public import open_lines
 
 from ..dao import allocation_dao, ledger_dao

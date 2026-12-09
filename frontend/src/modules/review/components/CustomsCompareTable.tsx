@@ -62,6 +62,12 @@ export function CustomsCompareTable({
       render: (row) => (row.kind === "ns" ? <strong>{dash(row.line.name)}</strong> : dash(row.item.name)),
     },
     {
+      key: "contract",
+      header: "出口合同号",
+      width: "128px",
+      render: (row) => (row.kind === "customs" ? dash(row.item.contractNo) : "—"),
+    },
+    {
       key: "spec",
       header: "规格型号",
       render: (row) => dash(row.kind === "ns" ? row.line.specification : row.item.specification),

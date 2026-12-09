@@ -6,7 +6,8 @@ from collections import defaultdict
 from datetime import UTC
 from decimal import ROUND_HALF_UP, Decimal
 
-from backend.modules.source.public import declared_unit_price, unit_label
+from backend.core.unit_labels import unit_label
+from backend.modules.source.public import declared_unit_price
 
 from ..policy.auto_review_policy import auto_review_reasons, margin_flags
 from ..policy.margin_policy import (

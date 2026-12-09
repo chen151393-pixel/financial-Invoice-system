@@ -17,7 +17,7 @@ export function useCustomsTitles() {
         .then((result) => {
           if (!controller.signal.aborted)
             setState({
-              options: result.items.map((item) => ({ value: item.id, label: `${item.name}（${item.id}）` })),
+              options: result.items.map((item) => ({ value: item.id, label: item.name })),
               loading: false,
               error: "",
             });

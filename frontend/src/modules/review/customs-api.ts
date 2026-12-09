@@ -21,7 +21,12 @@ export const queryCustomsReceipts = (query: CustomsReceiptQuery, signal?: AbortS
   http<CustomsReceiptList>(
     "/review/customs-receipts/query",
     "POST",
-    { ...query, exportFrom: query.exportFrom || null, exportTo: query.exportTo || null },
+    {
+      ...query,
+      contractNo: query.contractNo || undefined,
+      exportFrom: query.exportFrom || null,
+      exportTo: query.exportTo || null,
+    },
     signal,
   );
 

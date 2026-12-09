@@ -5,7 +5,7 @@ import json
 import re
 from decimal import Decimal, localcontext
 
-from backend.modules.source.public import unit_label
+from backend.core.unit_labels import unit_label
 
 from .approval_version import effective_basis, effective_invoice
 from .comparison_policy import same_unit

@@ -6,10 +6,11 @@ line_digest 覆盖比对用到的全部来源字段：建议生成后子采购�
 import hashlib
 import json
 
+from backend.core.unit_labels import unit_label
+
 from ..dao import purchase_order_dao
 from ..dao.unit_dictionary_dao import unit_names
 from ..policy.content_digest import canonical
-from ..policy.unit_policy import unit_label
 
 FIELDS = (
     "ns_account",

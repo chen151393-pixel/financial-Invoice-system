@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-let server, Jobs, Dialog, Api;
+let server, Jobs, Dialog, Api, SearchForm, ReceiptRow, QueryState;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -20,8 +20,131 @@ before(async () => {
     "/src/modules/review/components/CustomsImportDialog.tsx",
   ));
   Api = await server.ssrLoadModule("/src/modules/review/customs-api.ts");
+  QueryState = await server.ssrLoadModule("/src/modules/review/customs-query-state.ts");
+  ({ CustomsSearchForm: SearchForm } = await server.ssrLoadModule(
+    "/src/modules/review/components/CustomsSearchForm.tsx",
+  ));
+  ({ CustomsReceiptRow: ReceiptRow } = await server.ssrLoadModule(
+    "/src/modules/review/components/CustomsReceiptRow.tsx",
+  ));
 });
 after(() => server?.close());
+
+test("合同号与抬头、报关号、品名、日期组合查询在 URL 重建后保持", () => {
+  const criteria = {
+    titleId: "100",
+    contractNo: "000A",
+    declarationNo: "REAL",
+    name: "相纸",
+    consignee: "ACME",
+    exportFrom: "2026-12-01",
+    exportTo: "2026-12-09",
+    difference: "unit_mismatch",
+  };
+  const params = QueryState.customsSearchParams(
+    new URLSearchParams("exactDeclarationNo=REAL001"),
+    criteria,
+    "different",
+  );
+  const restored = QueryState.customsQueryFromParams(params);
+  for (const [key, value] of Object.entries(criteria)) assert.equal(restored[key], value);
+  assert.equal(restored.status, "different");
+  assert.equal(restored.exactDeclarationNo, "");
+  const cleared = QueryState.customsSearchParams(
+    params,
+    {
+      ...criteria,
+      titleId: "",
+      contractNo: "",
+      declarationNo: "",
+      name: "",
+      consignee: "",
+      exportFrom: "",
+      exportTo: "",
+      difference: "",
+    },
+    "all",
+  );
+  assert.equal(cleared.toString(), "");
+});
+
+test("海关查询保持抬头筛选并显示出口合同号，不提供外贸/电商切换", () => {
+  const html = renderToStaticMarkup(
+    createElement(SearchForm, {
+      busy: false,
+      counts: null,
+      onSearch() {},
+      initial: {
+        titleId: "100",
+        contractNo: "000A",
+        declarationNo: "",
+        name: "",
+        consignee: "",
+        exportFrom: "",
+        exportTo: "",
+        difference: "",
+      },
+    }),
+  );
+  assert.match(html, /抬头/);
+  assert.match(html, /出口合同号/);
+  assert.doesNotMatch(html, /合同协议号/);
+  assert.match(html, /name="contractNo"[^>]*value="000A"/);
+  assert.doesNotMatch(html, /外贸工作区|电商工作区|业务线切换/);
+});
+
+test("海关主行展示抬头与合同号，物流未接审核不显示外贸双审进度", () => {
+  const receipt = {
+    id: 1,
+    sourceSystem: "logistics",
+    sourceLabel: "物流系统",
+    businessLine: "ecommerce",
+    titleName: "同一抬头",
+    declarationNo: "LOG001",
+    contractNo: "000A-01",
+    exportDate: "",
+    taxType: "",
+    customsDoc: "",
+    usageFlag: "",
+    nsLineCount: null,
+    itemCount: 1,
+    nsRecordNo: "",
+    consignee: { state: "empty", value: "", label: "未提供", note: "" },
+    status: "ns_missing",
+    statusLabel: "物流来源已识别，待接入比对",
+    statusNote: "",
+    totalComparison: "not_compared",
+    approvalProgress: null,
+    groups: [],
+    approval: {
+      approved: false,
+      allowed: false,
+      autoAllowed: false,
+      label: "待核实",
+      reason: "电商审核尚未接入",
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      "table",
+      null,
+      createElement(ReceiptRow, {
+        receipt,
+        open: false,
+        busy: false,
+        batch: false,
+        selected: false,
+        onToggle() {},
+        onSelect() {},
+        onApprove() {},
+      }),
+    ),
+  );
+  assert.match(html, /同一抬头/);
+  assert.match(html, /000A-01/);
+  assert.match(html, /待接入比对/);
+  assert.doesNotMatch(html, /等待财务审核|已生成任务/);
+});
 
 const job = (status, extra = {}) => ({
   id: "1",
@@ -96,7 +219,8 @@ test("进度查询中断显示待核实，上传弹窗不再显示4MB或关闭�
     }),
   );
   assert.match(html, /上传并后台导入/);
-  assert.match(html, /24 列报关单明细/);
+  assert.match(html, /按出口报关单号识别来源/);
+  assert.match(html, /出口合同号读取文件中的同名列，兼容旧版列名/);
   assert.match(html, /本批次抬头（必选）/);
   assert.match(html, /role="combobox"/);
   assert.doesNotMatch(html, /4MB|关闭并查看结果|导入并匹配/);

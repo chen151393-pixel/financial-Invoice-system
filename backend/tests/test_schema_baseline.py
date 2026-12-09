@@ -16,6 +16,12 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 TABLES = {
+    "task_supplier_company_configs",
+    "sync_logistics_jobs",
+    "sync_logistics_pages",
+    "sync_logistics_plans",
+    "source_logistics_declarations",
+    "source_logistics_versions",
     "settlement_consignees",
     "settlement_hk_slips",
     "settlement_document_groups",
@@ -81,6 +87,7 @@ TABLES = {
     "sync_runs",
     "sync_cursors",
     "sync_lemon_bindings",
+    "sync_lemon_accounts",
     "sync_lemon_runs",
     "sync_ns_runs",
     "sync_ns_plans",
@@ -333,6 +340,12 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             # 0039 的只读目录可由企微重建、0040 的空计划表、0041 的未配置角色页面与 0042 的空海关回执表无数据，允许回退；
             # 0057 的空导入队列、0060 的空账套目录也允许回退；供应商绑定和业务版本证据必须保留。
             evidence_tables = TABLES - {
+                "task_supplier_company_configs",  # 0073 的配置为空，允许回退；有记录时迁移会拒绝。
+                "sync_logistics_jobs",
+                "sync_logistics_pages",
+                "sync_logistics_plans",
+                "source_logistics_declarations",
+                "source_logistics_versions",
                 "settlement_consignees",
                 "settlement_hk_slips",
                 "settlement_document_groups",

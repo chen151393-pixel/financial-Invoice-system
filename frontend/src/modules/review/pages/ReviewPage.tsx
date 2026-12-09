@@ -114,7 +114,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   const busy = state.kind === "loading" || submitting;
   return (
     <div className="fr-page">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
+      <LiveRefreshNotice error={live.error} />
       {counts && (
         <ReviewStats
           counts={counts}

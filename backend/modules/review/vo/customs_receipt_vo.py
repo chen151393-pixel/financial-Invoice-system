@@ -82,6 +82,11 @@ class CustomsApproval(StrictModel):
 
 
 class CustomsReceipt(StrictModel):
+    sourceSystem: Literal["ns", "logistics", "unresolved", "ambiguous"] = "unresolved"
+    businessLine: Literal["trade", "ecommerce", ""] = ""
+    sourceLabel: str = "未关联来源"
+    sourceId: int | None = None
+    sourceReason: str = ""
     contractNo: str = ""
     titleId: str = ""
     titleName: str = ""

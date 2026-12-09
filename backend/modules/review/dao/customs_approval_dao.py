@@ -10,6 +10,7 @@ def approved_current_receipts(connection):
     """只返回仍对应当前回执版本的审核引用，由服务核实当前 NS 来源。"""
     query = select(
         customs_receipts.c.declaration_no,
+        customs_receipts.c.match_result,
         customs_approvals.c.customs_declaration_id,
         customs_approvals.c.source_sha256,
     ).select_from(
@@ -24,6 +25,8 @@ def approved_current_receipts(connection):
 
 
 def current(connection, head, declaration_id, source_sha256):
+    if (head.get("match_result") or {}).get("sourceSystem", "ns") != "ns":
+        return None
     query = select(customs_approvals).where(
         customs_approvals.c.receipt_id == head["id"],
         customs_approvals.c.receipt_revision == head["revision"],

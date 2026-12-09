@@ -27,6 +27,7 @@ def allowed_sources(snapshot):
         fixed = name in {
             "backend/app.py",
             "backend/core/schema.py",
+            "backend/core/unit_labels.py",
             "docs/mysql/current-data-dictionary.md",
             "docs/architecture/README.md",
         }

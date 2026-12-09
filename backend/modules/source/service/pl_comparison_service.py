@@ -4,9 +4,9 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
+from backend.core.unit_labels import unit_label
 
 from ..dao.unit_dictionary_dao import unit_names
-from ..policy.unit_policy import unit_label
 from ..vo.pl_comparison import ScriptComparisonResult
 
 
