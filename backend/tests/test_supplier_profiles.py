@@ -137,7 +137,7 @@ def test_bind_filter_account_owner_and_disable(setup):
     assert profiles.browse(SupplierProfileQuery(status="unbound"), USER).total == 1
     # 概况计数不随关键字和状态筛选变化
     counts = profiles.browse(SupplierProfileQuery(status="unbound", keyword="不存在"), USER).counts
-    assert counts == {"all": 2, "bound": 1, "unbound": 1, "notifyOff": 0}
+    assert counts == {"all": 2, "bound": 1, "unbound": 1, "notifyOff": 0, "assigned": 0, "unassigned": 2}
     assert profiles.browse(SupplierProfileQuery(account="another-account"), USER).total == 0
     assert profiles.browse(SupplierProfileQuery(keyword="%"), USER).total == 0
     assert profiles.browse(SupplierProfileQuery(keyword="77"), USER).items[0].nsInternalId == "77"
@@ -247,4 +247,4 @@ def test_split_bulk_filters_are_or_within_and_between_fields(setup):
     for field in ("supplierName", "groupName", "owner"):
         assert browse(**{field: "%_"}).total == 0
     assert browse(supplierName=" ；，\n ").total == 2
-    assert matched.counts == {"all": 2, "bound": 1, "unbound": 1, "notifyOff": 0}
+    assert matched.counts == {"all": 2, "bound": 1, "unbound": 1, "notifyOff": 0, "assigned": 0, "unassigned": 2}

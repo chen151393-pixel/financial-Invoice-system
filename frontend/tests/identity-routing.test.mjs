@@ -9,6 +9,7 @@ import { createServer } from "vite";
 let server, navigation, identityRoutes, LoginPage, PasswordLoginForm, SessionContext, ImportedDirectory;
 let RolePageForm, RequirePage, AccessDeniedPage, WorkspaceFrame, menu, pagePaths, identityApi;
 let Sidebar, SidebarExpansionProvider;
+let MemberBusinessAssignments;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -34,9 +35,61 @@ before(async () => {
   ({ navigation: menu } = await server.ssrLoadModule("/src/app/navigation.tsx"));
   pagePaths = await server.ssrLoadModule("/src/app/paths.ts");
   identityApi = await server.ssrLoadModule("/src/modules/identity/api.ts");
+  ({ MemberBusinessAssignments } = await server.ssrLoadModule(
+    "/src/modules/identity/components/MemberBusinessAssignments.tsx",
+  ));
 });
 after(async () => {
   await server?.close();
+});
+
+test("负责业务随角色状态一并提交，冲突不自动重发", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, body: options?.body ? JSON.parse(options.body) : null });
+    return Response.json({ error: "分工已变化" }, { status: 409 });
+  });
+  await assert.rejects(
+    identityApi.saveUserAccess(7, ["purchaser"], true, false, "a".repeat(64), {
+      businessLines: ["ecommerce"],
+      revision: 3,
+    }),
+    /分工已变化/,
+  );
+  assert.deepEqual(calls, [
+    {
+      url: "/api/identity/users/7/access",
+      body: {
+        roles: ["purchaser"],
+        customRoles: true,
+        enabled: false,
+        version: "a".repeat(64),
+        business: { businessLines: ["ecommerce"], revision: 3 },
+      },
+    },
+  ]);
+});
+
+test("业务分工只收集草稿，沿用统一保存入口", () => {
+  const props = {
+    id: 7,
+    detail: { dutyType: "purchase", dutyLabel: "采购", businessLines: ["trade"], allowed: true },
+    lines: ["trade"],
+    disabled: false,
+    onChange() {},
+  };
+  const html = renderToStaticMarkup(createElement(MemberBusinessAssignments, props));
+  assert.match(html, /<legend>负责业务<\/legend>/);
+  assert.match(html, /负责业务 · 外贸/);
+  assert.match(html, /负责业务 · 电商/);
+  assert.doesNotMatch(html, /负责业务分工|岗位类型|飞书部门|一并保存|负责人候选/);
+  assert.doesNotMatch(html, /保存业务分工|重新读取分工|<button/);
+  assert.equal((html.match(/checked=""/g) || []).length, 1);
+});
+
+test("旧成员接口缺少业务详情时明确提示更新后端", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ id: 7, name: "测试成员" }));
+  await assert.rejects(identityApi.getUserAccess(7), /成员配置接口尚未更新，请重启后端/);
 });
 
 test("侧栏子菜单默认收起，有折叠按钮并标识当前页", () => {

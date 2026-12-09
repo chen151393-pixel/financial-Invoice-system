@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { Button } from "../Button";
 import "./search-select.css";
 
@@ -16,6 +24,10 @@ export function SearchSelect({
   disabled = false,
   placeholder = "输入名称搜索并选择",
   onRetry,
+  labelHidden = false,
+  overlay = false,
+  form,
+  controlRef,
 }: {
   label: string;
   value: SearchSelectOption | null;
@@ -27,6 +39,10 @@ export function SearchSelect({
   disabled?: boolean;
   placeholder?: string;
   onRetry?: () => void;
+  labelHidden?: boolean;
+  overlay?: boolean;
+  form?: string;
+  controlRef?: RefObject<HTMLInputElement | null>;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -34,6 +50,38 @@ export function SearchSelect({
   const [active, setActive] = useState(-1);
   const activeRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<CSSProperties>({});
+  useEffect(() => {
+    const menu = dropdownRef.current;
+    if (!overlay || !open || disabled || !menu) return;
+    function place() {
+      const rect = inputRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const below = window.innerHeight - rect.bottom - 12;
+      const available = below >= 140 ? below : rect.top - 12;
+      const maxHeight = Math.min(240, Math.max(80, available));
+      setPosition({
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+        top: below >= 140 ? rect.bottom + 4 : Math.max(8, rect.top - maxHeight - 4),
+        width: Math.min(rect.width, window.innerWidth - 16),
+        maxHeight,
+      });
+    }
+    // 原生顶层浮层让表格中的候选不被横向滚动容器裁切；保持在当前模态窗口内。
+    menu.showPopover();
+    place();
+    const sizeObserver = new ResizeObserver(place);
+    if (inputRef.current) sizeObserver.observe(inputRef.current);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      sizeObserver.disconnect();
+      if (menu.isConnected && menu.matches(":popover-open")) menu.hidePopover();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [overlay, open, disabled]);
   useEffect(() => {
     if (open) activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
@@ -65,11 +113,17 @@ export function SearchSelect({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={labelHidden ? "ui-sr-only" : undefined}>
+        {label}
+      </label>
       <div className="ui-search-select__control">
         <input
           id={id}
-          ref={inputRef}
+          form={form}
+          ref={(element) => {
+            inputRef.current = element;
+            if (controlRef) controlRef.current = element;
+          }}
           role="combobox"
           autoComplete="off"
           disabled={disabled}
@@ -112,7 +166,13 @@ export function SearchSelect({
         )}
       </div>
       {open && !disabled && (
-        <div className="ui-search-select__dropdown">
+        <div
+          ref={dropdownRef}
+          className="ui-search-select__dropdown"
+          popover={overlay ? "manual" : undefined}
+          data-overlay={overlay || undefined}
+          style={overlay ? position : undefined}
+        >
           <div id={`${id}-status`} className="ui-search-select__status" role="status">
             {loading ? "正在读取选项…" : error || (!options.length ? "没有符合条件的选项" : "请选择一项")}
             {error && onRetry && (

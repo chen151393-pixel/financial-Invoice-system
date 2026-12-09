@@ -10,6 +10,7 @@ import {
 } from "../../../shared/components/ui";
 import { useOwnerChange } from "../hooks/useOwnerChange";
 import type { OwnerItem, OwnerOptions } from "../types/supplier-owner";
+import { SupplierMemberSelect } from "./SupplierMemberSelect";
 
 export function SupplierOwnerEditor({
   items,
@@ -17,12 +18,14 @@ export function SupplierOwnerEditor({
   onClose,
   onSaved,
   onBusy,
+  embedded = false,
 }: {
   items: OwnerItem[];
   options: OwnerOptions;
   onClose: () => void;
   onSaved: (message: string) => void;
   onBusy: (busy: boolean) => void;
+  embedded?: boolean;
 }) {
   const [supplierId, setSupplierId] = useState(items[0]?.supplierId.toString() || "");
   const [companyId, setCompanyId] = useState(items[0]?.companyId.toString() || "");
@@ -32,8 +35,10 @@ export function SupplierOwnerEditor({
   const [transfer, setTransfer] = useState(false);
   const { preview, error, busy, invalidate, inspect, save } = useOwnerChange(onSaved);
   const firstInput = useRef<HTMLSelectElement>(null);
+  const memberInput = useRef<HTMLInputElement>(null);
   const helpId = useId();
   useEffect(() => {
+    memberInput.current?.focus();
     firstInput.current?.focus();
   }, []);
   useEffect(() => {
@@ -41,18 +46,24 @@ export function SupplierOwnerEditor({
     return () => onBusy(false);
   }, [busy, onBusy]);
   const title = items.length > 1 ? "批量更换负责人" : items.length ? "维护人员关联" : "新增人员关联";
+  const Container = embedded ? "section" : Card;
   return (
-    <Card className="supplier-owner-editor">
-      <CardHeader
-        title={title}
-        description={items.length > 1 ? `已选择 ${items.length} 条供应商与采购抬头关系` : undefined}
-      />
+    <Container className="supplier-owner-editor">
+      {embedded ? (
+        <p className="supplier-owner-batch-summary">已选择 {items.length} 条供应商与采购抬头关系</p>
+      ) : (
+        <CardHeader
+          title={title}
+          description={items.length > 1 ? `已选择 ${items.length} 条供应商与采购抬头关系` : undefined}
+        />
+      )}
       <form
         className="supplier-owner-form"
         onChange={invalidate}
         onSubmit={(e) => {
           e.preventDefault();
           void inspect({
+            businessLine: options.businessLine,
             items: items.length
               ? items.map(({ supplierId, companyId, revision }) => ({ supplierId, companyId, revision }))
               : [{ supplierId: Number(supplierId), companyId: Number(companyId), revision: 0 }],
@@ -77,7 +88,8 @@ export function SupplierOwnerEditor({
                     <option value="">请选择供应商</option>
                     {options.suppliers.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}（{r.account}）
+                        {r.name}
+                        {r.account ? `（${r.account}）` : ""}
                       </option>
                     ))}
                   </select>
@@ -87,7 +99,8 @@ export function SupplierOwnerEditor({
                     <option value="">请选择采购抬头</option>
                     {options.companies.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}（{r.account}）
+                        {r.name}
+                        {r.account ? `（${r.account}）` : ""}
                       </option>
                     ))}
                   </select>
@@ -116,25 +129,26 @@ export function SupplierOwnerEditor({
                 </ul>
               </details>
             )}
-            <Field label="负责人">
-              <select
-                ref={items.length ? firstInput : undefined}
-                required
+            <div>
+              <SupplierMemberSelect
+                businessLine={options.businessLine || "trade"}
+                label="负责人"
+                controlRef={memberInput}
                 value={memberId}
-                aria-describedby={`${helpId}-member`}
-                onChange={(e) => setMemberId(e.target.value)}
-              >
-                <option value="">请选择飞书成员</option>
-                {options.members.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+                valueName={
+                  options.members.find((member) => String(member.id) === memberId)?.name ||
+                  (items[0]?.current?.memberId === memberId ? items[0].current.memberName : undefined)
+                }
+                disabled={busy}
+                onChange={(value) => {
+                  setMemberId(value);
+                  invalidate();
+                }}
+              />
               <small id={`${helpId}-member`} className="supplier-owner-help">
-                从已导入的飞书成员中选择。
+                仅可选择当前业务归属的采购部门在职负责人，支持输入姓名搜索。
               </small>
-            </Field>
+            </div>
             <Field label="生效日期">
               <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
@@ -152,13 +166,16 @@ export function SupplierOwnerEditor({
                 <input
                   type="checkbox"
                   checked={transfer}
+                  disabled={options.transfer?.allowed === false}
                   aria-describedby={`${helpId}-transfer`}
                   onChange={(e) => setTransfer(e.target.checked)}
                 />
                 <span>同时交接这些关系下的未完成任务</span>
               </label>
               <p id={`${helpId}-transfer`} className="supplier-owner-help">
-                未来日期用于新业务的计划归属；未完成任务在实际交接当日操作。
+                {options.transfer?.allowed === false
+                  ? options.transfer.reason
+                  : "未来日期用于新业务的计划归属；未完成任务在实际交接当日操作。"}
               </p>
             </div>
           </fieldset>
@@ -203,6 +220,6 @@ export function SupplierOwnerEditor({
           )}
         </CardFooter>
       </form>
-    </Card>
+    </Container>
   );
 }

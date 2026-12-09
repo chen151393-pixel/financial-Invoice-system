@@ -1,5 +1,7 @@
 """权限管理页响应。"""
 
+from pydantic import Field
+
 from backend.core.dto import StrictModel
 
 from .session_vo import RoleItem
@@ -29,6 +31,11 @@ class UserItem(StrictModel):
     roles: list[str]
     # UTC 时间，ISO 8601 带 Z
     lastLoginAt: str | None
+    dutyType: str | None = None
+    dutyLabel: str = "未匹配"
+    businessLines: list[str] = Field(default_factory=list)
+    purchaseBusinessLines: list[str] = Field(default_factory=list)
+    financeBusinessLines: list[str] = Field(default_factory=list)
 
 
 class SyncRun(StrictModel):

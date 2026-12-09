@@ -17,6 +17,12 @@ export function useSupplierProfiles(paused = false) {
     return Number.isSafeInteger(value) && value > 0 ? value : fallback;
   };
   const query: SupplierProfileQuery = {
+    businessLine:
+      params.get("businessLine") === "ecommerce"
+        ? "ecommerce"
+        : params.get("businessLine") === "trade"
+          ? "trade"
+          : "all",
     keyword: "",
     supplierName: params.get("supplierName") || params.get("keyword") || "",
     groupName: params.get("groupName") || "",

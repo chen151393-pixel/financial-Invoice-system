@@ -12,6 +12,7 @@ from ..policy.page_policy import effective_pages, page_items
 from ..policy.role_policy import effective_roles, ordered, unknown_roles
 from ..vo.role_page_vo import UserAccessDetail, UserAccessPreview
 from .access_reader import in_scope, load_index
+from .user_business_service import business_detail
 
 
 def evaluate(connection, user, roles, custom):
@@ -82,6 +83,7 @@ class UserAccessPreviewService:
                     customRoles=user["custom_roles"],
                     enabled=user["enabled"],
                     preview=evaluate(connection, user, personal, user["custom_roles"]),
+                    business=business_detail(connection, user),
                 )
         except SQLAlchemyError:
             raise ApiError(503, "成员权限读取失败，请检查业务数据库") from None

@@ -16,6 +16,7 @@ SupplierId = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^
 
 
 class GroupQuery(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     keyword: str = Field(default="", max_length=120)
     account: str = Field(default="", max_length=100)
     status: Literal["all", "enabled", "disabled"] = "all"
@@ -24,12 +25,15 @@ class GroupQuery(StrictModel):
 
 
 class SupplierProfileQuery(StrictModel):
+    businessLine: Literal["all", "trade", "ecommerce"] = "trade"
     supplierName: SearchText = ""
     groupName: SearchText = ""
     owner: SearchText = ""
     keyword: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
     account: str = Field(default="", max_length=100)
-    status: Literal["all", "bound", "enabled", "disabled", "unbound", "notify_off"] = "all"
+    status: Literal[
+        "all", "bound", "enabled", "disabled", "unbound", "notify_off", "assigned", "unassigned"
+    ] = "all"
     page: int = Field(default=1, ge=1)
     pageSize: int = Field(default=20, ge=1, le=50)
 
@@ -42,6 +46,7 @@ class GroupFields(StrictModel):
 
 
 class GroupSave(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     chatId: WecomId
     supplierId: SupplierId
     revision: int = Field(ge=0, description="当前配置版本，新增时为 0")
@@ -49,12 +54,14 @@ class GroupSave(StrictModel):
 
 
 class SupplierNotifySave(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     supplierId: SupplierId
     enabled: bool
     revision: int = Field(ge=0, description="当前设置版本，从未设置时为 0")
 
 
 class SupplierGroupMatch(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     supplierId: SupplierId
     keyword: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
     page: int = Field(default=1, ge=1)

@@ -10,6 +10,8 @@ from backend.core.search_terms import SearchText
 
 
 class OwnerQuery(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
+    supplierId: int | None = Field(default=None, ge=1)
     supplierName: SearchText = ""
     companyId: int | None = Field(default=None, ge=1)
     memberId: int | None = Field(default=None, ge=1)
@@ -26,6 +28,7 @@ class OwnerPair(StrictModel):
 
 
 class OwnerChange(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     items: list[OwnerPair] = Field(min_length=1, max_length=100)
     memberId: int = Field(ge=1)
     effectiveDate: date = Field(strict=False)

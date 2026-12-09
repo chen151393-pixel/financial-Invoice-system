@@ -25,7 +25,11 @@ export const getAccess = () => http<AccessOverview>("/identity/access");
 export const getRolePages = () => http<RolePageOverview>("/identity/role-pages");
 export const saveRolePages = (role: string, pages: string[], revision: number) =>
   http<RolePages>(`/identity/role-pages/${encodeURIComponent(role)}`, "PUT", { pages, revision });
-export const getUserAccess = (id: number) => http<UserAccessDetail>(`/identity/users/${id}/access`);
+export const getUserAccess = async (id: number) => {
+  const detail = await http<UserAccessDetail>(`/identity/users/${id}/access`);
+  if (!detail.business) throw new Error("成员配置接口尚未更新，请重启后端后重新读取");
+  return detail;
+};
 export const previewUserAccess = (id: number, roles: string[], customRoles: boolean) =>
   http<UserAccessPreview>(`/identity/users/${id}/access-preview`, "POST", { roles, customRoles });
 export const saveDepartmentRoles = (departmentId: number, roles: string[]) =>
@@ -64,10 +68,12 @@ export const saveUserAccess = (
   customRoles: boolean,
   enabled: boolean,
   version?: string,
+  business?: { businessLines: ("trade" | "ecommerce")[]; revision: number },
 ) =>
   http<{ saved: boolean }>(`/identity/users/${id}/access`, "PUT", {
     roles,
     customRoles,
     enabled,
     ...(version ? { version } : {}),
+    ...(business ? { business } : {}),
   });

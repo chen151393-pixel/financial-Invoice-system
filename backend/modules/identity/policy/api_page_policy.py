@@ -18,13 +18,15 @@ SHARED = {
     ("POST", "/api/writeback/invoices/{invoice_id}/recheck"): ("match", "writeback"),
 }
 PREFIXES = (
+    ("/api/source/logistics", ("sync",)),
+    ("/api/source/suppliers", ("supplier-profiles",)),
+    ("/api/task/supplier-configurations", ("supplier-profiles",)),
     ("/api/task/supplier-owners", ("supplier-profiles",)),
     ("/api/task/recovery", ("invoice-recovery",)),
     ("/api/identity", ("access",)),
     ("/api/matching/workbench", ("workbench",)),
     ("/api/tasks/supplier-groups", ("supplier-profiles",)),
     ("/api/task/supplier-groups", ("supplier-profiles",)),
-    ("/api/tasks/external-groups", ("supplier-profiles",)),
     ("/api/tasks", ("invoice-followup",)),
     ("/api/task", ("invoice-followup",)),
     ("/api/review/customs-receipts", ("customs-match",)),

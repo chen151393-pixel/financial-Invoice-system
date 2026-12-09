@@ -2,6 +2,9 @@
 
 from dataclasses import dataclass
 
+from backend.core.unit_labels import unit_label
+
+from .dao.logistics_declaration_dao import run_counts as logistics_run_counts
 from .dao.purchase_order_dao import lines as purchase_order_lines
 from .dao.supplier_owner_directory_dao import directory as supplier_owner_directory
 from .dao.unit_dictionary_dao import unit_names
@@ -12,18 +15,26 @@ from .policy.declared_price_policy import (
     declared_unit_price_cny,
     pick_sales_order,
 )
-from .policy.unit_policy import unit_label
 from .service.contract_service import SubpoContractSource
 from .service.customs_number_reader import declarant_names_by_number as declarant_names_by_number
 from .service.customs_number_reader import declaration_refs_by_number as declaration_refs_by_number
 from .service.customs_number_reader import declarations_by_number
+from .service.customs_origin_reader import (
+    customs_origins_by_number,
+    logistics_job_numbers,
+)
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
+from .service.logistics_legacy_reader import logistics_legacy_state
 from .service.purchase_context import line_declarations, purchase_lines, supplier_line_ids
 from .service.workbench_reader import workbench_declarations, workbench_line_labels, workbench_purchases
 from .service.writeback_context import parent_sub_order_counts, writeback_context
 
 __all__ = [
+    "logistics_legacy_state",
+    "customs_origins_by_number",
+    "logistics_job_numbers",
+    "logistics_run_counts",
     "supplier_owner_directory",
     "purchase_order_lines",
     "writeback_context",

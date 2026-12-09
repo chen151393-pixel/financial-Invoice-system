@@ -219,38 +219,37 @@ def test_superseded_worker_cannot_publish_or_mark_successor_failed(catalog, engi
         assert row["completed"] == 5 and row["total"] == 8 and row["error"] == ""
 
 
-def test_directory_migration_can_downgrade_and_upgrade_without_touching_other_tables(engine):
+def test_directory_migration_can_downgrade_and_upgrade_without_touching_other_tables(tmp_path):
     from alembic import command
+    from backend.core.database import make_engine
     from backend.manage import SCHEMA_INI, _config
-    from sqlalchemy import inspect
+    from sqlalchemy import inspect, text
 
+    # 0039 专项只跨越自己的相邻版本，不与未来新增的不可逆业务迁移耦合。
+    engine = make_engine(f"sqlite:///{tmp_path / 'wecom-migration.sqlite'}")
     config = _config(SCHEMA_INI, engine.url.render_as_string(hide_password=False))
-    before = set(inspect(engine).get_table_names())
-    command.downgrade(config, "0038_source_purchase_line_tax_rate")
-    assert set(inspect(engine).get_table_names()) == before - {
-        "sync_lemon_accounts",  # 0060 的空账套目录可随回退删除；已有抬头时由迁移拒绝
-        "settlement_consignees",  # 0058 的空客户名称表随之回退；有名称时由迁移保护拒绝
-        "review_customs_import_jobs",  # 0057 的空导入任务表随之回退；有任务时由迁移保护拒绝
-        "settlement_hk_slips",  # 0054 的空水单索引表允许回退；有附件时由迁移保护拒绝
-        "settlement_document_groups",  # 0051 的空资料组表允许回退；有组时保护拒绝
-        "settlement_document_group_items",
-        "settlement_direct_allocations",  # 0049 的已退役空分配表随之回退
-        "task_wecom_directories",
-        "task_wecom_directory_groups",
-        "sync_ns_plans",  # 0040 在没有计划数据时随之回退
-        "identity_role_pages",  # 0041 的未配置空表随之回退；有授权时由迁移保护拒绝降级
-        "task_supplier_owners",
-        "review_customs_approvals",
-        # 0042 在没有海关回执时随之回退
-        "review_customs_receipts",
-        "review_customs_receipt_lines",
-        # 0045 在没有结汇批次时随之回退
-        "settlement_batches",
-        "settlement_batch_items",
-        "settlement_bills",
-        "settlement_contracts",
-        "settlement_parties",
-        "settlement_bank_receipts",
-    }
-    command.upgrade(config, "head")
-    assert set(inspect(engine).get_table_names()) == before
+    try:
+        command.upgrade(config, "0039_task_wecom_directory")
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE migration_sentinel (id INTEGER PRIMARY KEY, value TEXT)"))
+            connection.execute(text("INSERT INTO migration_sentinel VALUES (19, '保留历史记录')"))
+        before = set(inspect(engine).get_table_names())
+        command.downgrade(config, "0038_source_purchase_line_tax_rate")
+        assert set(inspect(engine).get_table_names()) == before - {
+            "task_wecom_directories",
+            "task_wecom_directory_groups",
+        }
+        with engine.connect() as connection:
+            assert (
+                connection.execute(text("SELECT value FROM migration_sentinel WHERE id=19")).scalar_one()
+                == "保留历史记录"
+            )
+        command.upgrade(config, "0039_task_wecom_directory")
+        assert set(inspect(engine).get_table_names()) == before
+        with engine.connect() as connection:
+            assert (
+                connection.execute(text("SELECT value FROM migration_sentinel WHERE id=19")).scalar_one()
+                == "保留历史记录"
+            )
+    finally:
+        engine.dispose()

@@ -53,7 +53,7 @@ export function UserCard({
       <Card>
         <CardHeader
           title={title ?? (selectedDepartment ? `${selectedDepartment.name} · 已导入员工` : "全部已导入员工")}
-          description="选择成员，绑定角色并管理登录状态。"
+          description="选择成员，维护财务／采购负责业务、角色及登录状态。"
           actions={current && <Button onClick={() => setEditingDepartment(current)}>设置部门默认角色</Button>}
         />
         <FilterBar
@@ -103,7 +103,7 @@ export function UserCard({
               label="平台成员权限"
               rowKey={(row) => String(row.id)}
               rows={list.data.items}
-              minWidth={600}
+              minWidth={800}
               rowTone={(row) => (row.id === editing?.id ? "accent" : undefined)}
               columns={[
                 {
@@ -119,6 +119,15 @@ export function UserCard({
                   ),
                 },
                 { key: "departments", header: "部门", render: (row) => row.departments.join("；") || "—" },
+                { key: "duty", header: "岗位类型", render: (row) => row.dutyLabel || "未匹配" },
+                {
+                  key: "business",
+                  header: "负责业务",
+                  render: (row) =>
+                    row.businessLines?.length
+                      ? row.businessLines.map((line) => (line === "ecommerce" ? "电商" : "外贸")).join("、")
+                      : "待设置",
+                },
                 {
                   key: "roles",
                   header: "生效角色",

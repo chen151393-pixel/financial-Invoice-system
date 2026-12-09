@@ -4,6 +4,8 @@ from pydantic import Field
 
 from backend.core.dto import StrictModel
 
+from .user_business_dto import UserBusinessSave
+
 
 class DirectorySelection(StrictModel):
     departmentIds: list[str] = Field(default_factory=list, max_length=500)
@@ -22,3 +24,5 @@ class UserAccessSave(StrictModel):
     enabled: bool
     # 旧客户端一个版本兼容；新页面必须提交预览返回的版本。
     version: str | None = Field(default=None, min_length=64, max_length=64)
+    # 旧客户端不提交时保持原业务分工；新页面随角色与状态一起保存。
+    business: UserBusinessSave | None = None

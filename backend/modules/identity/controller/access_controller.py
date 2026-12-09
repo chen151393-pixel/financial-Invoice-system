@@ -68,7 +68,9 @@ def create_router(access, sync, identity, previews):
 
     @router.put("/users/{user_id}/access")
     def save_user_access(user_id: int, body: UserAccessSave, owner: Owner):
-        access.set_user_access(user_id, body.roles, body.customRoles, body.enabled, owner, body.version)
+        access.set_user_access(
+            user_id, body.roles, body.customRoles, body.enabled, owner, body.version, body.business
+        )
         return {"saved": True}
 
     return router

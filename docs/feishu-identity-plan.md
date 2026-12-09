@@ -103,7 +103,7 @@
 | `task.handle` 开票任务处理            | 资料准备 `documents/*/prepare`、`declaration-documents/*/prepare`；通知 `notification/*`                               | ✓     | ✓        | ✓    | ✓    | —    |
 | `task.signed.upload` 回签合同         | `/api/tasks/signed-contracts/upload`、`upload-jobs/*`                                                                  | ✓     | ✓        | ✓    | ✓    | —    |
 | `task.line.close` 关闭任务行          | `/api/tasks/{id}/lines/{line_id}/close`                                                                                | ✓     | ✓        | —    | —    | —    |
-| `task.supplier.manage` 供应商通知设置 | `supplier-groups/save`、`profiles/notify`、`external-groups/import/*`、`associate`、`wecom/match`                      | ✓     | ✓        | —    | ✓    | —    |
+| `task.supplier.manage` 供应商通知设置 | `supplier-groups/save`、`profiles/notify`、`wecom/match`                      | ✓     | ✓        | —    | ✓    | —    |
 | `data.export` 导出                    | `/api/matching` 导出等 `*/export`                                                                                      | ✓     | ✓        | ✓    | —    | —    |
 | `identity.manage` 人员与权限          | 新增的权限管理接口                                                                                                     | ✓     | —        | —    | —    | —    |
 

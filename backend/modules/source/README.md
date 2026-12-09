@@ -1,4 +1,12 @@
-# source 模块：NS 来源数据
+# source 模块：来源数据
+
+业务归属只读门面（2026-12-09）：`customs_origins_by_number(connection, numbers, logistics_scope=...)` 返回报关号对应的唯一来源系统、业务线和本地主键，NS 固定外贸、当前环境有效物流固定电商；无来源和多候选不猜测。抬头/供应商仅用于业务查询，不承担来源身份；物流不同分组不自动合并。`logistics_job_numbers` 返回本轮资料关联的当前及历史报关号，供 review 在整轮事务内刷新归属。均只读本模块表，不改变物流同步分页或版本规则。
+
+## 物流最终回传来源（2026-12-09）
+
+两表协议适配：新旧来源与观察历史分别标记 `customs-final-v2` / `returns-v1`，完整新版轮次不会将尚未转换的旧资料标成撤销。保存 `versionId/versionNo/confirmedAt/publishedAt` 及 nullable 兼容时间的完整原文；旧来源只供人工核对，归属读取不冒充当前最终版。`public.logistics_legacy_state` 为 sync 提供旧来源审核范围摘要，不自动迁移身份或修改票据关联。新增列由 0068 迁移维护；本机 test 已执行，其他环境须分别核验。
+
+`entity/logistics_declaration.py`、对应 DAO/Service 保存当前物流资料与本地观察历史。身份为环境摘要＋`declarationId`，不伪造 NS 身份，不将多抬头资料合并为唯一报关号。sync 在完整轮次事务中发布事件，source 订阅保存版本及标记消失/更正/恢复待人工复核；金额数量保留原文，不自动转成开票依据。`public.logistics_run_counts` 提供本轮只读统计，`/api/source/logistics/declarations` 为同步管理员提供来源分页与版本详情。配置、接口及尚未接入电商审核/开票的边界见[物流同步说明](../../../docs/logistics-customs-sync.md)。
 
 ## 子采购合同本地 Excel（2026-12-02）
 
@@ -315,3 +323,13 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 ## 工作台应开金额来源
 
 `workbench_purchases(connection)` 在调用方只读事务中返回有效报关单、有效关联及有效子采购单的单头含税金额 `total_amount`、币种、NS 账套、子单 ID 和报关 NS 创建时间。不依赖审核或任务，不读取原始报文、不用明细反算缺失总额；matching 按北京时间月份和子单身份去重汇总，非人民币隔离。
+
+## 采购供应商双业务线维护（2026-12-09）
+
+`source_suppliers.business_line` 标识 `trade`（原 NS 外贸主档）或 `ecommerce`（人工电商主档）。同名供应商在两条业务线保存不同本地主键，不按名称合并。迁移 `0066_source_supplier_lines` 为既有记录默认外贸归属，保留原主键及所有配置；电商主档的 `ns_account/ns_internal_id` 为空，不伪造 NS 身份。目标数据库须另行执行迁移，迁移文件存在不表示已升级。 已有电商主档或负责人分工历史时，新迁移会在回退入口提前拒绝，避免移除业务归属列后再触发旧迁移保护而留下不完整结构。
+
+- `POST /api/source/suppliers/ecommerce/save`：`{supplierId?: number, name: string, revision: number}`。新增 revision=0，修改提交当前版本；返回 supplierId、name、revision、businessLine。供应商页面权限保护，服务身份只读；操作者来自认证身份。同业务线规范化同名返回 409，外贸同名允许；仅修改电商主档，不能变更业务线或传入 NS 身份。所有人工建档持 source 模块写锁核实同名与版本，异常结果要求刷新核实。
+- `SourceDirectory.suppliers(..., business_line="trade")`、`describe(..., business_line="trade")` 按归属查询，旧调用默认外贸；分页行新增 revision、business_line。`supplier_ids(business_line)` 返回该线全部主档 ID（含停用项），供群配置列表隔离历史。
+- `supplier_owner_directory(connection, business_line="trade")` 的电商分支返回独立电商主档和现有有效主体目录，不要求母子采购；抬头需由采购明确选择，不由物流报关单自动推断。仅提供选择，不新建或更改主体身份。
+
+验证：`backend/tests/test_supplier_business_lines.py` 覆盖独立主档、重复名、版本、只读身份、同抬头分工、群及通知隔离和 HTTP 路径兼容；MySQL 并发单独运行对应专项，不能用 SQLite 声称通过。不会发送通知、生成电商开票任务或写 NS。

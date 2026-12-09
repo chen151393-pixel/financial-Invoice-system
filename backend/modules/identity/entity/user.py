@@ -1,6 +1,6 @@
 """飞书人员、所属部门与个人角色；人员以飞书为准，系统不维护本地账号档案。"""
 
-from sqlalchemy import Boolean, Column, String, Table, UniqueConstraint, text
+from sqlalchemy import JSON, Boolean, Column, Integer, String, Table, UniqueConstraint, text
 
 from backend.core.schema import ID, TIMESTAMP, schema_metadata, table_options, timestamps
 
@@ -26,6 +26,34 @@ users = Table(
         comment="是否可登录：在职、未冻结且在同步范围内；否时其会话立即失效",
     ),
     Column("inactive_reason", String(200), comment="不可登录的原因，例如已离职、已移出同步范围"),
+    Column(
+        "business_lines",
+        JSON,
+        nullable=False,
+        server_default=text("('[]')"),
+        comment="负责业务，trade 外贸、ecommerce 电商；岗位由飞书部门识别",
+    ),
+    Column(
+        "purchase_business_lines",
+        JSON,
+        nullable=False,
+        server_default=text("('[]')"),
+        comment="采购负责业务，trade 外贸、ecommerce 电商；未配置不进入业务候选",
+    ),
+    Column(
+        "finance_business_lines",
+        JSON,
+        nullable=False,
+        server_default=text("('[]')"),
+        comment="财务负责业务，trade 外贸、ecommerce 电商；与采购分工独立",
+    ),
+    Column(
+        "business_revision",
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+        comment="人员业务分工版本，独立于登录权限与通讯录同步",
+    ),
     Column(
         "enabled",
         Boolean,

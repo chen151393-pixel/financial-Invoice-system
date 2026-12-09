@@ -1,4 +1,5 @@
 // 与后端 identity 模块 VO 一致；角色与权限由后端判定，前端只展示。
+import type { UserBusinessDetail } from "./business-types";
 
 export interface RoleItem {
   code: string;
@@ -46,6 +47,7 @@ export interface UserAccessDetail {
   customRoles: boolean;
   enabled: boolean;
   preview: UserAccessPreview;
+  business: UserBusinessDetail;
 }
 
 export interface SessionInfo {
@@ -87,6 +89,9 @@ export interface AccessUser {
   personalRoles: string[];
   roles: string[];
   lastLoginAt: string | null;
+  dutyType?: "purchase" | "finance" | null;
+  dutyLabel?: string;
+  businessLines?: string[];
 }
 
 export interface SyncRun {

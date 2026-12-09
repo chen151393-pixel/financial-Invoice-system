@@ -14,6 +14,7 @@ export interface OwnerPair {
   revision: number;
 }
 export interface OwnerItem extends OwnerPair {
+  businessLine?: "trade" | "ecommerce";
   supplierName: string;
   nsInternalId: string;
   account: string;
@@ -29,37 +30,15 @@ export interface OwnerOption {
   account: string;
 }
 export interface OwnerOptions {
+  businessLine?: "trade" | "ecommerce";
+  transfer?: { allowed: boolean; reason: string };
   suppliers: OwnerOption[];
   companies: OwnerOption[];
   members: OwnerOption[];
   today: string;
 }
-export interface OwnerQuery {
-  supplierName: string;
-  companyId: number | null;
-  memberId: number | null;
-  status: "all" | "assigned" | "unassigned" | "scheduled";
-  groupStatus: "all" | "bound" | "unbound";
-  page: number;
-  pageSize: number;
-}
-export interface OwnerList {
-  items: OwnerItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-  pages: number;
-  today: string;
-  counts: OwnerCounts;
-}
-export interface OwnerCounts {
-  all: number;
-  assigned: number;
-  unassigned: number;
-  bound: number;
-  unbound: number;
-}
 export interface OwnerChange {
+  businessLine?: "trade" | "ecommerce";
   items: OwnerPair[];
   memberId: number;
   effectiveDate: string;

@@ -18,9 +18,11 @@ def by_suppliers(connection, supplier_ids):
     return {row["supplier_id"]: dict(row) for row in connection.execute(query).mappings()}
 
 
-def page(connection, *, status, keyword, supplier_ids, offset, limit):
+def page(connection, *, status, keyword, supplier_ids, offset, limit, scope_ids=None):
     """status：all / enabled / disabled；关键字匹配群名或供应商（调用方先按名称查出供应商 ID）。"""
     where = []
+    if scope_ids is not None:
+        where.append(supplier_groups.c.supplier_id.in_(scope_ids))
     if status != "all":
         where.append(supplier_groups.c.enabled.is_(status == "enabled"))
     if keyword:

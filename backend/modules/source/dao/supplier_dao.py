@@ -48,15 +48,15 @@ def upsert(connection, account, party, now):
     return row["id"]
 
 
-def names(connection, ids):
+def names(connection, ids, business_line="trade"):
     """供应商名称与账套，按 ID 返回（含已停用，供历史任务展示）。"""
     if not ids:
         return {}
     query = select(suppliers.c.id, suppliers.c.name, suppliers.c.ns_account, suppliers.c.is_active).where(
-        suppliers.c.id.in_(ids)
+        suppliers.c.id.in_(ids), suppliers.c.business_line == business_line
     )
     return {
-        row.id: {"name": row.name, "ns_account": row.ns_account, "active": bool(row.is_active)}
+        row.id: {"name": row.name, "ns_account": row.ns_account or "", "active": bool(row.is_active)}
         for row in connection.execute(query)
     }
 
@@ -78,9 +78,11 @@ def page(
     exclude_ids=(),
     matching_ids=(),
     name_terms=(),
+    business_line="trade",
 ):
     """有效供应商分页（供应商群配置选择用）。"""
-    conditions = [suppliers.c.is_active.is_(True)]
+    lines = ("trade", "ecommerce") if business_line == "all" else (business_line,)
+    conditions = [suppliers.c.is_active.is_(True), suppliers.c.business_line.in_(lines)]
     if account:
         conditions.append(suppliers.c.ns_account == account)
     if name_terms:
@@ -99,10 +101,71 @@ def page(
         conditions.append(suppliers.c.id.not_in(exclude_ids))
     total = connection.execute(select(func.count()).select_from(suppliers).where(*conditions)).scalar()
     query = (
-        select(suppliers.c.id, suppliers.c.ns_account, suppliers.c.name, suppliers.c.ns_internal_id)
+        select(
+            suppliers.c.id,
+            suppliers.c.ns_account,
+            suppliers.c.name,
+            suppliers.c.ns_internal_id,
+            suppliers.c.revision,
+            suppliers.c.business_line,
+        )
         .where(*conditions)
         .order_by(suppliers.c.name, suppliers.c.id)
         .offset(offset)
         .limit(limit)
     )
     return total, [dict(row) for row in connection.execute(query).mappings()]
+
+
+def manual_get(connection, supplier_id):
+    row = (
+        connection.execute(
+            select(suppliers)
+            .where(suppliers.c.id == supplier_id, suppliers.c.business_line == "ecommerce")
+            .with_for_update()
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
+
+
+def line_ids(connection, business_line):
+    return list(
+        connection.execute(select(suppliers.c.id).where(suppliers.c.business_line == business_line)).scalars()
+    )
+
+
+def manual_named(connection, normalized):
+    row = (
+        connection.execute(
+            select(suppliers).where(
+                suppliers.c.business_line == "ecommerce", suppliers.c.name_normalized == normalized
+            )
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
+
+
+def save_manual(connection, supplier_id, name, normalized, actor, now):
+    values = {"name": name, "name_normalized": normalized, "updated_by": actor, "updated_at": now}
+    if supplier_id is None:
+        supplier_id = connection.execute(
+            insert(suppliers).values(
+                business_line="ecommerce",
+                ns_account=None,
+                ns_internal_id=None,
+                revision=1,
+                created_at=now,
+                **values,
+            )
+        ).inserted_primary_key[0]
+    else:
+        connection.execute(
+            update(suppliers)
+            .where(suppliers.c.id == supplier_id, suppliers.c.business_line == "ecommerce")
+            .values(revision=suppliers.c.revision + 1, **values)
+        )
+    return manual_get(connection, supplier_id)

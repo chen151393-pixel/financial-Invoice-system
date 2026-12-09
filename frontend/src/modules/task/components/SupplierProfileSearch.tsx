@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { paths } from "../../../app/paths";
 import { Button, Field, FilterBar, SearchInput } from "../../../shared/components/ui";
 import type { SupplierProfileQuery } from "../types/supplier-group";
 
@@ -15,11 +13,15 @@ export function SupplierProfileSearch({
   busy,
   onSearch,
   onRefresh,
+  onBatchOwners,
+  selectedCount = 0,
 }: {
   query: SupplierProfileQuery;
   busy: boolean;
   onSearch: (patch: Partial<SupplierProfileQuery>) => void;
   onRefresh: () => void;
+  onBatchOwners?: () => void;
+  selectedCount?: number;
 }) {
   const [draft, setDraft] = useState(query);
   return (
@@ -51,9 +53,9 @@ export function SupplierProfileSearch({
           <Button disabled={busy} onClick={onRefresh}>
             刷新
           </Button>
-          <Link className="ui-button ui-button--secondary" to={paths.externalGroups}>
-            外部群导入与关联
-          </Link>
+          <Button disabled={busy || !selectedCount || !onBatchOwners} onClick={onBatchOwners}>
+            批量更换负责人{selectedCount ? `（${selectedCount}）` : ""}
+          </Button>
         </>
       }
     >
@@ -81,6 +83,8 @@ export function SupplierProfileSearch({
           <option value="all">全部供应商</option>
           <option value="bound">已绑定开票群</option>
           <option value="unbound">未绑定</option>
+          <option value="unassigned">未分配人员</option>
+          <option value="assigned">已分配人员</option>
           <option value="notify_off">已关闭通知</option>
           <option value="enabled">已绑定 · 启用</option>
           <option value="disabled">已绑定 · 停用</option>

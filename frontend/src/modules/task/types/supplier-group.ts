@@ -1,3 +1,4 @@
+import type { OwnerItem, OwnerOption } from "./supplier-owner";
 // 与后端供应商群配置 VO 一致。
 export interface GroupFields {
   groupName: string;
@@ -7,6 +8,7 @@ export interface GroupFields {
 }
 export interface SupplierOption {
   binding?: GroupBinding | null;
+  businessLine?: "trade" | "ecommerce";
   account: string;
   supplierId: string;
   supplierName: string;
@@ -17,6 +19,7 @@ export interface GroupBinding extends GroupFields, SupplierOption {
   updatedAt: string;
 }
 export interface GroupSave {
+  businessLine?: "trade" | "ecommerce";
   chatId: string;
   supplierId: string;
   revision: number;
@@ -64,6 +67,7 @@ export interface WecomGroupQuery {
 }
 
 export interface SupplierGroupMatchQuery extends WecomGroupQuery {
+  businessLine?: "trade" | "ecommerce";
   supplierId: string;
 }
 
@@ -75,27 +79,39 @@ export interface SupplierNotify {
   updatedAt: string | null;
 }
 export interface SupplierProfile extends SupplierOption {
+  procurements?: SupplierProcurement[];
+  masterRevision: number;
+  owners: OwnerItem[];
+  ownerStatus: "assigned" | "unassigned";
   nsInternalId: string;
   notify: SupplierNotify;
 }
+export interface SupplierProcurement {
+  companyId: number;
+  companyName: string;
+  binding: GroupBinding | null;
+  notify: SupplierNotify;
+  inherited: boolean;
+}
 // 上线只同步 NS 正式环境，档案查询不再按 NS 环境筛选（后端参数保留为可选）
 export interface SupplierProfileQuery extends Omit<GroupQuery, "status" | "account"> {
+  businessLine?: "all" | "trade" | "ecommerce";
   supplierName?: string;
   groupName?: string;
   owner?: string;
-  status: GroupQuery["status"] | "unbound" | "bound" | "notify_off";
+  status: GroupQuery["status"] | "unbound" | "bound" | "notify_off" | "assigned" | "unassigned";
 }
 export interface SupplierProfileList extends GroupPage<SupplierProfile> {
+  ownerCompanies?: OwnerOption[];
   manage: GroupList["manage"];
+  bulkOwners?: GroupList["manage"];
   // 档案概况，不受关键字与状态筛选影响
-  counts: { all: number; bound: number; unbound: number; notifyOff: number };
-}
-
-// 开票时效：通知供应商到发票收齐的平均天数（后端统计，近 windowDays 天）
-export interface InvoicingSpeed {
-  windowDays: number;
-  slowDays: number;
-  average: string | null;
-  taskCount: number;
-  suppliers: { supplierId: string; supplier: string; days: string; tasks: number; slow: boolean }[];
+  counts: {
+    all: number;
+    bound: number;
+    unbound: number;
+    notifyOff: number;
+    assigned: number;
+    unassigned: number;
+  };
 }

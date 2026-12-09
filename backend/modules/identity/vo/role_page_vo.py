@@ -2,6 +2,8 @@
 
 from backend.core.dto import StrictModel
 
+from .user_business_vo import UserBusinessDetail
+
 
 class PageItem(StrictModel):
     code: str
@@ -42,3 +44,4 @@ class UserAccessDetail(StrictModel):
     customRoles: bool
     enabled: bool
     preview: UserAccessPreview
+    business: UserBusinessDetail

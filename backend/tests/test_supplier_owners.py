@@ -8,7 +8,7 @@ from alembic import command
 from backend.app import create_app
 from backend.core.errors import ApiError
 from backend.manage import SCHEMA_INI, _config
-from backend.modules.identity.dao import user_dao
+from backend.modules.identity.dao import department_dao, user_dao
 from backend.modules.review.public import ApprovedLine, ReviewApproved
 from backend.modules.task.dao import supplier_group_dao, supplier_owner_dao, task_dao, task_owner_dao
 from backend.modules.task.dto.supplier_owner_dto import OwnerChange, OwnerQuery, OwnerSave
@@ -35,8 +35,12 @@ def setup(engine, ns):
     save(ns, engine, bundle([first, second], [customs("870")]))
     now = datetime.now(UTC).replace(tzinfo=None)
     with engine.begin() as connection:
+        department_dao.save_all(
+            connection, [{"open_department_id": "purchase", "parent_open_id": "0", "name": "采购部"}], now
+        )
+        department_id = department_dao.all_departments(connection)[0]["id"]
         for index, name in enumerate(("王萍", "范宇洁", "徐彩凤"), 1):
-            user_dao.save(
+            member_id, _, _ = user_dao.save(
                 connection,
                 {
                     "user_id": f"owner-{index}",
@@ -49,6 +53,8 @@ def setup(engine, ns):
                 },
                 now,
             )
+            user_dao.replace_departments(connection, member_id, [department_id], now)
+            user_dao.set_business_lines(connection, member_id, ["trade", "ecommerce"], 0, now)
     service = SupplierOwnerService(engine)
     rows = service.browse(OwnerQuery()).items
     assert len(rows) == 2 and rows[0].supplierId == rows[1].supplierId

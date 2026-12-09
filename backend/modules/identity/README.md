@@ -122,3 +122,25 @@
 合并进项发票批量重新匹配后，`POST /api/matching/proposals/generate` 按“进项发票／发票比对”任一页面授权放行；无页面授权仍返回 403，不能借此访问整单确认等仅限比对页的接口。
 
 来源本地关联修复 `POST /api/source/relations/rebuild` 归入数据同步页面授权；采购报关联查页面和权限项已退役；历史角色配置中的 `pl` 不再授予页面访问权限。
+
+`public.assignment_members(connection, directory_group=None, query="")` 支持按既有部门分组和姓名读取业务分工目录；默认仍返回全部已导入成员。task 传 purchase 并筛选在职状态，用于采购负责人候选及提交校验。部门范围复用 `directory_display_policy.covered_departments`，不按平台登录角色推断采购身份。
+
+## 岗位类型与负责业务
+
+人员列表分两列：岗位类型、负责业务。岗位类型由飞书部门副本及其有效下级范围自动识别，采购／采购部／采购组识别为采购，财务／财务部／财务组识别为财务。岗位只读，不是登录角色，不存第二份本地岗位。如果同时匹配两种岗位，返回“待核实”，禁止保存并排除负责人候选；须先在飞书核实所属部门，再同步。
+
+`0069_identity_business_assignments` 已提供手动升级，不修改该迁移。新增 `0070_identity_business_lines` 将负责业务统一至 `identity_users.business_lines`（trade 外贸、ecommerce 电商，可多选），继续使用独立 business_revision。仅一类旧业务有值时迁入新列；两类都有值不自动选边，新列为空待重新维护。原两列和资料保留供核实，正式读写不再使用；飞书同步不会覆盖 business_lines。
+
+`GET /api/identity/users/{id}/business` 返回 userId/name/revision、dutyType/dutyLabel、businessLines、allowed/reason。`PUT` 请求 businessLines 数组及 revision，不接受岗位类型。沿用人员管理授权，事务内重新核对部门、在职和版本，变更带审计；不会改角色、登录启用、姓名或部门。/access 和 /users 的人员行提供 dutyType/dutyLabel/businessLines。
+
+为尚未更新的上一版客户端保留 purchase/finance 请求与响应一个版本：请求最多一种岗位有值且必须匹配飞书部门；新旧字段不能混用。前后端部署统一后移除该兼容协议，旧数据库列继续保留。跨模块通过 public.assignment_members(directory_group=..., business_line=...) 读取唯一岗位及对应业务的在职成员。采购候选已接入供应商维护，财务资料供后续使用，本次不改财务核对或审批流程。
+
+手动升级见 [0070 SQL](../../migrations/manual/0070_identity_business_lines.sql)，前置为 0069；自动迁移与手动 SQL 二选一。测试见 identity/test_user_business.py、identity/test_business_lines_migration.py。真实 MySQL 未配置专用测试连接时不宣称已验证。
+
+## 业务分工与角色状态统一保存
+
+成员编辑顺序为“平台访问 → 负责业务分工 → 角色来源 → 个人角色 → 生效权限预览”。业务分工不再单独保存或重新读取，统一使用底部“保存角色与状态”。GET /api/identity/users/{id}/access 追加 business（与原业务详情同结构）；PUT 同路径追加 business: {businessLines, revision}，与原 roles/customRoles/enabled/version 一次提交。
+
+AccessService 在 identity 事务及人员锁内校验角色预览版本、业务分工版本、登录启用条件、自身账号保护和当前飞书岗位，复用 user_business_service.apply_business，业务、角色、状态与两类审计全部原子提交。业务未改动时不增加业务版本；未匹配岗位或不在职的成员也可保留原业务并维护访问权限，不能借此更改负责业务。旧客户端省略 business 时保留原业务。独立 /business 接口暂留一个版本供上一版客户端，前后端统一部署后可移除兼容入口。本次没有新增数据库迁移。
+
+验证见 test_unified_user_access.py（原子保存、两个版本冲突、业务写入后的故障回滚及无岗位访问维护）和 test_unified_user_access_mysql.py（专用随机 MySQL 库并发；无连接则跳过）。

@@ -27,6 +27,23 @@ after(async () => {
   await server?.close();
 });
 
+test("跟进业务归属随节点和分页往返，并原样提交后端", async (t) => {
+  const bodies = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return Response.json({ items: [], availability: { allowed: false, reason: "尚未接入" } });
+  });
+  for (const businessLine of ["all", "trade", "ecommerce"]) {
+    const query = boardQuery.readBoardQuery(new URLSearchParams({ businessLine, node: "done", page: "3" }));
+    const restored = boardQuery.readBoardQuery(boardQuery.writeBoardQuery(query));
+    assert.equal(restored.businessLine, businessLine);
+    assert.equal(restored.node, "done");
+    assert.equal(restored.page, 3);
+    await boardApi.queryTaskBoard(restored);
+    assert.equal(bodies.at(-1).businessLine, businessLine);
+  }
+});
+
 test("流转记录保留后端顺序和步骤号，最早审核为第1步，操作人展示姓名", () => {
   const history = [
     {
@@ -201,6 +218,7 @@ test("跟进查询保留工作台范围，日期为空交给后端按不限处�
 
 test("组合查询地址保留中文、特殊字符、节点与分页，清空条件不残留旧参数", () => {
   const query = {
+    businessLine: "ecommerce",
     groupBy: "supplier",
     keyword: "",
     supplierId: "",
@@ -221,10 +239,10 @@ test("组合查询地址保留中文、特殊字符、节点与分页，清空�
     page: 1,
     pageSize: 20,
   });
-  assert.equal(cleared.toString(), "");
+  assert.equal(cleared.toString(), "businessLine=ecommerce");
 });
 
-test("查询栏展示三个独立可访问输入框，加载时禁止重复查询", () => {
+test("查询栏展示三个独立可访问输入框，业务归属由页头提供，加载时禁止重复查询", () => {
   const html = renderToStaticMarkup(
     createElement(BoardSearch, {
       values: { supplierName: "上海", recordNo: "CD870", purchaseOrderNo: "SUB-200" },
@@ -240,7 +258,7 @@ test("查询栏展示三个独立可访问输入框，加载时禁止重复查�
   assert.equal((html.match(/<label/g) || []).length, 3);
   assert.equal((html.match(/disabled=""/g) || []).length, 3);
   assert.match(html, /查询中/);
-  assert.doesNotMatch(html, /<select/);
+  assert.doesNotMatch(html, /name="businessLine"/);
 });
 
 test("任务金额格式化保留零值、高精度与未知值", () => {

@@ -13,6 +13,7 @@ import {
 } from "../../../shared/components/ui";
 import { useMemberAccess } from "../hooks/useMemberAccess";
 import type { RoleItem } from "../types";
+import { MemberBusinessAssignments } from "./MemberBusinessAssignments";
 
 export function MemberAccessEditor({
   id,
@@ -36,7 +37,8 @@ export function MemberAccessEditor({
     onBusy(state.busy);
     return () => onBusy(false);
   }, [state.busy, onBusy]);
-  const { detail, draft, preview, busy } = state;
+  const { detail, draft, preview } = state;
+  const busy = state.busy;
   const labels = new Map(roles.map((role) => [role.code, role.label]));
   return (
     <Card className="identity-member-editor">
@@ -72,6 +74,12 @@ export function MemberAccessEditor({
               </label>
               <p className="identity-access-muted">关闭后无法登录平台</p>
             </fieldset>
+            <MemberBusinessAssignments
+              detail={detail.business}
+              lines={draft.businessLines}
+              disabled={busy}
+              onChange={state.changeBusiness}
+            />
             <fieldset disabled={busy}>
               <legend>角色来源</legend>
               <label>
@@ -176,7 +184,7 @@ export function MemberAccessEditor({
             }
           />
         )}
-        {state.saved && <p role="status">成员角色与状态已保存</p>}
+        {state.saved && <p role="status">业务分工、角色与状态已保存</p>}
       </CardContent>
       <CardFooter className="identity-access-actions">
         <span className="identity-access-muted">页面内操作仍按业务权限校验</span>

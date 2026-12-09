@@ -20,7 +20,7 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    void getOwnerHistory(item.supplierId, item.companyId, controller.signal)
+    void getOwnerHistory(item.supplierId, item.companyId, controller.signal, item.businessLine)
       .then((result) => {
         if (active) setState({ kind: "ready", items: result.items });
       })
@@ -31,7 +31,7 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
       active = false;
       controller.abort();
     };
-  }, [item.supplierId, item.companyId, retry]);
+  }, [item.supplierId, item.companyId, item.businessLine, retry]);
   return (
     <Dialog title="人员关联变更历史" onClose={onClose} className="supplier-owner-history">
       <CardContent>

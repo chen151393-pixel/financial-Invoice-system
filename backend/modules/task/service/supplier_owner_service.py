@@ -25,12 +25,16 @@ def impact(connection, body):
     if body.effectiveDate.year < 1900 or body.effectiveDate.year > 9998:
         raise ApiError(400, "请选择有效的生效日期")
     tasks = []
-    allowed = body.effectiveDate <= today
+    allowed = body.businessLine == "trade" and body.effectiveDate <= today
     for item, _ in pairs:
         existing = supplier_owner_dao.effective(connection, item.supplierId, item.companyId, today)
         if existing and existing["effective_date"] > body.effectiveDate:
             allowed = False
-        for task in task_owner_dao.open_tasks(connection, item.supplierId, item.companyId):
+        for task in (
+            task_owner_dao.open_tasks(connection, item.supplierId, item.companyId)
+            if body.businessLine == "trade"
+            else []
+        ):
             current = task_owner_dao.at_time(connection, task["id"], datetime.now(UTC).replace(tzinfo=None))
             tasks.append(
                 {
@@ -45,6 +49,8 @@ def impact(connection, body):
         if allowed
         else "未来生效或早于当前归属的变更只用于新业务；任务交接请在实际交接当日操作"
     )
+    if body.businessLine == "ecommerce":
+        reason = "电商开票任务尚未接入，本次只维护人员分工，不能交接外贸任务"
     if body.transferOpenTasks and not allowed:
         raise ApiError(400, reason)
     payload = {
@@ -65,6 +71,47 @@ def impact(connection, body):
     )
 
 
+def apply_owner_change(connection, body, member, actor, now):
+    """复用当前事务追加分工历史及显式任务交接，不自行提交。"""
+    count = 0
+    for item in sorted(body.items, key=lambda item: (item.supplierId, item.companyId)):
+        version_id = supplier_owner_dao.append(
+            connection,
+            item.supplierId,
+            item.companyId,
+            {
+                "member_id": body.memberId,
+                "member_name": member["name"],
+                "effective_date": body.effectiveDate,
+                "reason": body.reason.strip(),
+                "actor": actor,
+            },
+            now,
+        )
+        if body.transferOpenTasks:
+            owner = {"id": version_id, "member_id": body.memberId, "member_name": member["name"]}
+            for task in (
+                task_owner_dao.open_tasks(connection, item.supplierId, item.companyId)
+                if body.businessLine == "trade"
+                else []
+            ):
+                task = task_dao.get(connection, task["id"], lock=True)
+                before = task_owner_dao.at_time(connection, task["id"], now)
+                task_owner_dao.append(
+                    connection,
+                    task["id"],
+                    owner,
+                    now,
+                    body.reason.strip() or "人员交接",
+                    actor,
+                    now,
+                    transfer=True,
+                    previous_member_id=before["member_id"] if before else None,
+                )
+                count += 1
+    return OwnerSaved(saved=len(body.items), transferredTasks=count)
+
+
 class SupplierOwnerService:
     def __init__(self, engine):
         self.engine = engine
@@ -76,14 +123,21 @@ class SupplierOwnerService:
         except SQLAlchemyError:
             raise ApiError(503, "人员关联读取失败，请检查数据库及迁移状态") from None
 
-    def options(self):
-        return self._read(reader.options)
+    def options(self, business_line="trade"):
+        return self._read(lambda connection: reader.options(connection, business_line))
+
+    def members(self, query, business_line="trade"):
+        return self._read(
+            lambda connection: {"items": reader.member_options(connection, query, business_line)}
+        )
 
     def browse(self, query):
         return self._read(lambda connection: reader.browse(connection, query))
 
-    def history(self, supplier_id, company_id):
-        return self._read(lambda connection: reader.history(connection, supplier_id, company_id))
+    def history(self, supplier_id, company_id, business_line="trade"):
+        return self._read(
+            lambda connection: reader.history(connection, supplier_id, company_id, business_line)
+        )
 
     def preview(self, body, actor):
         writable(actor)
@@ -98,39 +152,7 @@ class SupplierOwnerService:
                 if preview.previewToken != body.previewToken:
                     raise ApiError(409, "预览后人员或任务已变化，请重新预览再保存")
                 now = datetime.now(UTC).replace(tzinfo=None)
-                count = 0
-                for item in sorted(body.items, key=lambda item: (item.supplierId, item.companyId)):
-                    version_id = supplier_owner_dao.append(
-                        connection,
-                        item.supplierId,
-                        item.companyId,
-                        {
-                            "member_id": body.memberId,
-                            "member_name": member["name"],
-                            "effective_date": body.effectiveDate,
-                            "reason": body.reason.strip(),
-                            "actor": actor,
-                        },
-                        now,
-                    )
-                    if body.transferOpenTasks:
-                        owner = {"id": version_id, "member_id": body.memberId, "member_name": member["name"]}
-                        for task in task_owner_dao.open_tasks(connection, item.supplierId, item.companyId):
-                            task = task_dao.get(connection, task["id"], lock=True)
-                            before = task_owner_dao.at_time(connection, task["id"], now)
-                            task_owner_dao.append(
-                                connection,
-                                task["id"],
-                                owner,
-                                now,
-                                body.reason.strip() or "人员交接",
-                                actor,
-                                now,
-                                transfer=True,
-                                previous_member_id=before["member_id"] if before else None,
-                            )
-                            count += 1
-                return OwnerSaved(saved=len(body.items), transferredTasks=count)
+                return apply_owner_change(connection, body, member, actor, now)
         except IntegrityError:
             raise ApiError(409, "人员关联已被其他操作修改，请刷新后重新预览") from None
         except SQLAlchemyError:

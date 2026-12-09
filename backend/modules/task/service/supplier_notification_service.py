@@ -13,7 +13,6 @@ from ..dao import (
     event_dao,
     notification_dao,
     notification_delivery_dao,
-    supplier_group_dao,
     supplier_task_dao,
 )
 from ..dao.notification_scope_dao import find_scope
@@ -21,6 +20,7 @@ from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import edit_block, record_block
 from .basis_guard import require_current
 from .delivery_state import now, require_writer
+from .supplier_company_reader import group_for_task
 from .supplier_task_service import pending, revision
 from .task_status_service import change_status
 
@@ -62,7 +62,7 @@ class SupplierNotificationService:
                     if not selected:
                         raise ApiError(409, "当前供应商任务已通知或进入收票阶段")
                     at, members = now(), []
-                    binding = supplier_group_dao.by_supplier(connection, rows[0]["supplier_id"])
+                    binding = group_for_task(connection, rows[0])
                     for row in selected:
                         latest = notification_dao.latest(connection, row["id"])
                         if block := edit_block(row["status"], latest["status"] if latest else None):

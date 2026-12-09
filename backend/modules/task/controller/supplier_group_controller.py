@@ -15,7 +15,6 @@ from ..dto.supplier_group_dto import (
 from ..vo.supplier_group_vo import (
     GroupBinding,
     GroupList,
-    InvoicingSpeed,
     SupplierList,
     SupplierNotify,
     SupplierProfileList,
@@ -29,11 +28,6 @@ def create_router(service, profiles):
     @router.post("/profiles/query", response_model=SupplierProfileList)
     def profile_list(body: SupplierProfileQuery, owner: Owner):
         return profiles.browse(body, owner)
-
-    @router.get("/profiles/invoicing-speed", response_model=InvoicingSpeed)
-    def invoicing_speed(owner: Owner):
-        """近 90 天：通知供应商到发票收齐的平均天数，按供应商从慢到快。"""
-        return profiles.invoicing_speed()
 
     @router.post("/profiles/notify", response_model=SupplierNotify)
     def profile_notify(body: SupplierNotifySave, owner: Owner):
@@ -67,6 +61,21 @@ def create_router(service, profiles):
         response_model=SupplierProfileList,
         tags=["供应商群配置"],
     )
-    # 兼容旧前端一个版本；当前前端已切换到 task 模块路径。
+    for path, endpoint, response in (
+        ("/profiles/notify", profile_notify, SupplierNotify),
+        ("/query", browse, GroupList),
+        ("/suppliers/query", suppliers, SupplierList),
+        ("/wecom/query", wecom_groups, WecomGroupList),
+        ("/wecom/match", match_groups, WecomGroupList),
+        ("/save", save, GroupBinding),
+    ):
+        combined.add_api_route(
+            "/api/task/supplier-groups" + path,
+            endpoint,
+            methods=["POST"],
+            response_model=response,
+            tags=["供应商群配置"],
+        )
+    # 旧 tasks 路径保留一个版本，已知调用方升级后移除。
     combined.include_router(router)
     return combined

@@ -188,3 +188,8 @@
     gap: 4px;
   }
 }
+.identity-business__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-layout);
+}

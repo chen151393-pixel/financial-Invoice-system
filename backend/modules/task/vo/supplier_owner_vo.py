@@ -4,6 +4,8 @@ from pydantic import Field
 
 from backend.core.dto import StrictModel
 
+from .capability import Capability
+
 
 class OwnerVersion(StrictModel):
     id: str
@@ -17,6 +19,7 @@ class OwnerVersion(StrictModel):
 
 
 class OwnerItem(StrictModel):
+    businessLine: str = "trade"
     supplierId: int
     supplierName: str
     nsInternalId: str
@@ -55,10 +58,18 @@ class OwnerOption(StrictModel):
 
 
 class OwnerOptions(StrictModel):
+    businessLine: str = "trade"
+    transfer: Capability = Field(
+        default_factory=lambda: Capability(allowed=True, reason="可显式交接未完成任务")
+    )
     suppliers: list[OwnerOption]
     companies: list[OwnerOption]
     members: list[OwnerOption]
     today: str
+
+
+class OwnerMemberOptions(StrictModel):
+    items: list[OwnerOption]
 
 
 class OwnerHistory(StrictModel):

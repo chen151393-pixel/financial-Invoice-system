@@ -7,6 +7,10 @@ from backend.core.schema import ID, TIMESTAMP, identifier, schema_metadata, tabl
 deliveries = Table(
     "task_notification_deliveries",
     schema_metadata,
+    CheckConstraint(
+        "(group_binding_id IS NOT NULL AND company_config_id IS NULL) OR (group_binding_id IS NULL AND company_config_id IS NOT NULL)",
+        name="ck_task_delivery_binding_scope",
+    ),
     Column("id", ID, primary_key=True, autoincrement=True, comment="发送执行主键"),
     Column(
         "task_id",
@@ -31,8 +35,14 @@ deliveries = Table(
         "group_binding_id",
         ID,
         ForeignKey("task_supplier_groups.id", name="fk_task_delivery_binding"),
-        nullable=False,
+        nullable=True,
         comment="供应商绑定",
+    ),
+    Column(
+        "company_config_id",
+        ID,
+        ForeignKey("task_supplier_company_configs.id", name="fk_task_delivery_company_config"),
+        comment="按采购抬头冻结的开票群配置，与供应商默认绑定二选一",
     ),
     Column("group_binding_version", ID, nullable=False, comment="冻结绑定版本"),
     Column("snapshot_json", JSON, nullable=False, comment="正文、依据与合同清单快照，不含文件字节"),

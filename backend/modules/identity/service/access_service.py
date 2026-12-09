@@ -13,12 +13,14 @@ from backend.core.write_lock import transaction
 from ..dao import audit_dao, department_dao, directory_preview_dao, sync_run_dao, user_dao
 from ..mapper.sync_run_mapper import sync_run, utc_text
 from ..policy.department_policy import ancestors, subtree
-from ..policy.directory_display_policy import directory_groups, display_group_users
+from ..policy.directory_display_policy import covered_departments, directory_groups, display_group_users
 from ..policy.login_policy import feishu_user_id
 from ..policy.role_policy import ROLES, ordered, unknown_roles
+from ..policy.user_business_policy import business_profile
 from ..vo.access_vo import AccessOverview
 from .access_reader import load_index, roles_for
 from .user_access_preview import evaluate
+from .user_business_service import apply_business
 
 
 def _now():
@@ -74,12 +76,14 @@ class AccessService:
                 if row:
                     imported_department_ids.update(ancestors(row["open_department_id"], index.parent_of))
         people = []
+        _, business_departments = covered_departments(index.by_id.values())
         for user in users:
             department_ids = memberships.get(user["id"], set())
             scoped = user["user_id"] in explicit_users or any(
                 index.by_id.get(pk, {}).get("open_department_id") in covered for pk in department_ids
             )
             effective = roles_for(index, user, department_ids, personal.get(user["id"], set()))
+            business = business_profile(user, department_ids, business_departments)
             people.append(
                 {
                     "id": user["id"],
@@ -94,6 +98,15 @@ class AccessService:
                     "personalRoles": ordered(personal.get(user["id"], set())),
                     "roles": effective,
                     "lastLoginAt": utc_text(user["last_login_at"]),
+                    "dutyType": business["dutyType"],
+                    "dutyLabel": business["dutyLabel"],
+                    "businessLines": business["businessLines"],
+                    "purchaseBusinessLines": business["businessLines"]
+                    if business["dutyType"] == "purchase"
+                    else [],
+                    "financeBusinessLines": business["businessLines"]
+                    if business["dutyType"] == "finance"
+                    else [],
                 }
             )
         return AccessOverview(
@@ -207,7 +220,7 @@ class AccessService:
         except SQLAlchemyError:
             raise ApiError(503, "权限保存失败，请检查业务数据库") from None
 
-    def set_user_access(self, user_pk, roles, custom, enabled, actor, version=None):
+    def set_user_access(self, user_pk, roles, custom, enabled, actor, version=None, business=None):
         self.identity.require_manage(actor)
         roles = _check_roles(roles)
 
@@ -229,6 +242,8 @@ class AccessService:
                 "customRoles": user["custom_roles"],
                 "roles": ordered(user_dao.roles_by_user(connection, [user_pk]).get(user_pk, set())),
             }
+            if business is not None:
+                apply_business(connection, user, business, actor, now, allow_unchanged=True)
             user_dao.replace_roles(connection, user_pk, roles, custom, actor, now)
             user_dao.set_enabled(connection, user_pk, enabled, now)
             audit_dao.add(

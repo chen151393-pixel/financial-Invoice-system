@@ -18,7 +18,7 @@ import type {
   SupplierGroupMatchQuery,
   SupplierOption,
 } from "../types/supplier-group";
-import "./supplier-group-editor.css";
+import "./wecom-group-picker.css";
 
 export function WecomGroupPicker({
   supplier,
@@ -61,7 +61,13 @@ export function WecomGroupPicker({
   }, [query, load]);
   function search(refresh = false) {
     setState({ kind: "loading" });
-    setQuery({ supplierId: supplier.supplierId, keyword: keyword(), page: 1, refresh });
+    setQuery({
+      supplierId: supplier.supplierId,
+      businessLine: supplier.businessLine,
+      keyword: keyword(),
+      page: 1,
+      refresh,
+    });
   }
   // 默认名称仍使用服务端的供应商自动匹配；仅修改后的关键词进入手工查找。
   function keyword() {

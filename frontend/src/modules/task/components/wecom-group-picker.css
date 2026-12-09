@@ -1,0 +1,95 @@
+/* 复用现有企微群选择器样式，作用域限于选择器。 */
+.sg-picker-heading h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.sg-picker-results summary {
+  padding: 4px 0;
+  color: var(--color-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 400;
+}
+.sg-picker {
+  min-width: 0;
+}
+.sg-picker-heading p {
+  margin: 4px 0 16px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.sg-picker .ui-filter-bar {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.sg-picker .ui-field--grow {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: none;
+}
+.sg-picker .ui-filter-bar__actions {
+  flex-wrap: wrap;
+}
+.sg-picker .ui-state {
+  margin-top: 16px;
+  padding: 32px 16px;
+  background: var(--color-canvas);
+  border-radius: var(--radius-control);
+}
+.sg-picker .it-help,
+.sg-picker-count {
+  margin: 12px 0 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.sg-picker .it-help p {
+  margin: 4px 0;
+}
+.sg-picker-results {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.sg-picker-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.sg-picker-results li:last-child {
+  border-bottom: 0;
+}
+.sg-picker-results li[data-selected] {
+  background: var(--color-primary-soft);
+}
+.sg-picker-results li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sg-picker-results strong {
+  font-size: 13px;
+}
+.sg-picker-results small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.sg-picker-results p {
+  margin: 4px 0;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.sg-picker-results li > button {
+  flex-shrink: 0;
+}
+.sg-picker .ui-pagination {
+  flex-wrap: wrap;
+}

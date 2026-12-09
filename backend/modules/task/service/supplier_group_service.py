@@ -30,7 +30,8 @@ class SupplierGroupService:
     def capability(actor):
         allowed = not actor.startswith("service:")
         return Capability(
-            allowed=allowed, reason="可维护供应商默认通知群" if allowed else "服务身份只读，不能维护群配置"
+            allowed=allowed,
+            reason="可维护供应商采购开票群配置" if allowed else "服务身份只读，不能维护群配置",
         )
 
     def _authorize(self, actor):
@@ -39,6 +40,7 @@ class SupplierGroupService:
 
     def browse(self, query, actor):
         found = self.directory.search(query.keyword)["supplier_ids"] if query.keyword else []
+        scope_ids = self.directory.supplier_ids(query.businessLine)
         try:
             with self.engine.connect() as connection:
                 total, rows = supplier_group_dao.page(
@@ -48,10 +50,13 @@ class SupplierGroupService:
                     supplier_ids=found,
                     offset=(query.page - 1) * query.pageSize,
                     limit=query.pageSize,
+                    scope_ids=scope_ids,
                 )
         except SQLAlchemyError:
             raise ApiError(503, "群配置读取失败，请检查业务数据库及迁移状态") from None
-        suppliers = self.directory.describe(supplier_ids=[row["supplier_id"] for row in rows])["suppliers"]
+        suppliers = self.directory.describe(
+            supplier_ids=[row["supplier_id"] for row in rows], business_line=query.businessLine
+        )["suppliers"]
         return GroupList(
             items=[binding(row, suppliers.get(row["supplier_id"], {})) for row in rows],
             total=total,
@@ -62,7 +67,9 @@ class SupplierGroupService:
         )
 
     def supplier_options(self, query):
-        result = self.directory.suppliers(query.account, query.keyword, query.page, query.pageSize)
+        result = self.directory.suppliers(
+            query.account, query.keyword, query.page, query.pageSize, business_line=query.businessLine
+        )
         try:
             with self.engine.connect() as connection:
                 bindings = supplier_group_dao.by_suppliers(connection, [row["id"] for row in result["items"]])
@@ -71,7 +78,7 @@ class SupplierGroupService:
         return SupplierList(
             items=[
                 {
-                    "account": row["ns_account"],
+                    "account": row["ns_account"] or "",
                     "supplierId": str(row["id"]),
                     "supplierName": row["name"],
                     "binding": binding(bindings[row["id"]], row) if row["id"] in bindings else None,
@@ -122,7 +129,9 @@ class SupplierGroupService:
     def match_wecom(self, query, actor):
         self._authorize(actor)
         supplier_id = int(query.supplierId)
-        supplier = self.directory.describe(supplier_ids=[supplier_id])["suppliers"].get(supplier_id)
+        supplier = self.directory.describe(supplier_ids=[supplier_id], business_line=query.businessLine)[
+            "suppliers"
+        ].get(supplier_id)
         if not supplier or not supplier["active"]:
             raise ApiError(404, "供应商不存在或已停用，请重新选择")
         catalog = self.catalog.groups(refresh=query.refresh)
@@ -154,7 +163,9 @@ class SupplierGroupService:
     def save(self, body, actor):
         self._authorize(actor)
         supplier_id = int(body.supplierId)
-        supplier = self.directory.describe(supplier_ids=[supplier_id])["suppliers"].get(supplier_id)
+        supplier = self.directory.describe(supplier_ids=[supplier_id], business_line=body.businessLine)[
+            "suppliers"
+        ].get(supplier_id)
         if not supplier or not supplier["active"]:
             raise ApiError(404, "供应商不存在或已停用，请重新选择")
         try:

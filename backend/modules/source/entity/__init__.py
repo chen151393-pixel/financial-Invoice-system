@@ -4,6 +4,7 @@ from .company import companies
 from .customs_declaration import customs_declarations
 from .customs_line import customs_lines
 from .customs_purchase_link import customs_purchase_links
+from .logistics_declaration import logistics_declarations, logistics_versions
 from .parent_order import parent_orders
 from .parent_order_line import parent_order_lines
 from .purchase_order import purchase_orders
@@ -12,7 +13,7 @@ from .raw_record import raw_records
 from .sales_order import sales_orders
 from .supplier import suppliers
 
-# 同步保存所需的全部表，供业务库连接检查使用
+# NS 同步保存所需的表，供 NS 来源业务库连接检查使用；物流使用独立来源表。
 SOURCE_TABLES = tuple(
     table.name
     for table in (
@@ -31,6 +32,8 @@ SOURCE_TABLES = tuple(
 )
 
 __all__ = [
+    "logistics_declarations",
+    "logistics_versions",
     "SOURCE_TABLES",
     "companies",
     "customs_declarations",

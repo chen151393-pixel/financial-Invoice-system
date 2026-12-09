@@ -14,12 +14,13 @@ from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.modules.identity.public import actor_names
 
-from ..dao import notification_dao, notification_delivery_dao, supplier_group_dao, task_dao
+from ..dao import notification_dao, notification_delivery_dao, task_dao
 from ..dao.notification_scope_dao import find_scope
 from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import OFFLINE_CONTENT, OFFLINE_NOTE, batch_record_block
 from ..vo.notification_vo import NotificationBatchResult
 from .basis_guard import require_current
+from .supplier_company_reader import group_for_task
 from .task_status_service import change_status
 
 SAVE_ERROR = "登记未能保存，请刷新核实后再操作"
@@ -51,9 +52,7 @@ def _record(connection, task_id, note, actor, now, notified_on):
             day_start = datetime.combine(notified_on, time.min, BEIJING).astimezone(UTC).replace(tzinfo=None)
             sent_at = max(day_start, created_at)
     if latest is None or latest["status"] != "draft":
-        group = (
-            supplier_group_dao.by_supplier(connection, task["supplier_id"]) if task["supplier_id"] else None
-        )
+        group = group_for_task(connection, task) if task["supplier_id"] else None
         bound = group if group and group["enabled"] else None
         notification_dao.insert_version(
             connection,

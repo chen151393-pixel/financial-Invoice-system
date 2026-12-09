@@ -1,10 +1,10 @@
-"""人员页的三个展示分组；不参与同步范围、角色继承或登录资格计算。"""
+"""通讯录展示及分工候选复用的部门分组；不改变同步范围、角色继承或登录资格。"""
 
 from .department_policy import ancestors, subtree
 
 DIRECTORY_GROUPS = (
     ("purchase", "采购部门", {"采购", "采购部", "采购组"}),
-    ("finance", "财务部门", {"财务", "财务部"}),
+    ("finance", "财务部门", {"财务", "财务部", "财务组"}),
     ("intelligence", "智能化部门", {"智能化部", "数字与智能化部"}),
 )
 
@@ -33,8 +33,8 @@ def directory_groups(departments):
     return result
 
 
-def display_group_users(users, memberships, departments, selected):
-    """筛选在分页前执行；成员去重，部门列显示范围内实际所属部门的飞书原名。"""
+def covered_departments(departments):
+    """复用明确名称与下级部门范围，缺少目标部门时返回空集合。"""
     rows = list(departments)
     parents = {row["open_department_id"]: row["parent_open_id"] for row in rows if row["active"]}
     groups = directory_groups(rows)
@@ -43,6 +43,13 @@ def display_group_users(users, memberships, departments, selected):
         roots = [row["open_department_id"] for row in rows if row["id"] in group["departmentIds"]]
         branch = subtree(roots, parents)
         covered[group["key"]] = {row["id"] for row in rows if row["open_department_id"] in branch}
+    return groups, covered
+
+
+def display_group_users(users, memberships, departments, selected):
+    """筛选在分页前执行；成员去重，部门列显示范围内实际所属部门的飞书原名。"""
+    rows = list(departments)
+    groups, covered = covered_departments(rows)
     wanted = set().union(*(ids for key, ids in covered.items() if selected in ("all", key)))
     return [
         user.model_copy(

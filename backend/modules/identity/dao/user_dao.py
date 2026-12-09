@@ -116,3 +116,16 @@ def touch_login(connection, user_pk, now):
 
 def set_enabled(connection, user_pk, enabled, now):
     connection.execute(update(users).where(users.c.id == user_pk).values(enabled=enabled, updated_at=now))
+
+
+def set_business_lines(connection, user_pk, lines, revision, now):
+    result = connection.execute(
+        update(users)
+        .where(users.c.id == user_pk, users.c.business_revision == revision)
+        .values(
+            business_lines=lines,
+            business_revision=revision + 1,
+            updated_at=now,
+        )
+    )
+    return result.rowcount == 1

@@ -25,7 +25,7 @@ def binding(row, supplier):
         chatId=row["chat_id"],
         employee=row["owner_name"],
         userid=row["owner_userid"],
-        account=supplier.get("ns_account", ""),
+        account=supplier.get("ns_account") or "",
         supplierId=str(row["supplier_id"]),
         supplierName=supplier.get("name") or "供应商待确认",
         revision=row["version"],

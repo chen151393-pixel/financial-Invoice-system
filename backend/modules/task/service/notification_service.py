@@ -7,13 +7,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 
-from ..dao import notification_dao, notification_delivery_dao, supplier_group_dao, task_dao
+from ..dao import notification_dao, notification_delivery_dao, task_dao
 from ..dao.notification_scope_dao import find_scope
 from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import edit_block, record_block
 from .basis_guard import require_current
 from .notification_batch_service import record_batch
 from .notification_group_service import record_groups
+from .supplier_company_reader import group_for_task
 from .task_status_service import change_status
 
 
@@ -56,11 +57,7 @@ class NotificationService:
                 raise ApiError(409, "通知已被修改，请刷新页面后核对最新内容")
             if not body.message:
                 raise ApiError(400, "通知内容不能为空")
-            group = (
-                supplier_group_dao.by_supplier(connection, task["supplier_id"])
-                if task["supplier_id"]
-                else None
-            )
+            group = group_for_task(connection, task) if task["supplier_id"] else None
             # 群名与默认群一致时记录群 ID，供以后接入企微自动发送；手填的其他群只记录名称。
             chat_id = (
                 group["chat_id"]
