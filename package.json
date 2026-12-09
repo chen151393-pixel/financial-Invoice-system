@@ -28,10 +28,14 @@
     "db:upgrade": "node scripts/python.mjs -m backend.manage upgrade",
     "db:sql:mysql": "node scripts/python.mjs -m backend.manage mysql-sql",
     "db:map": "node scripts/python.mjs -m backend.manage schema-map",
+    "review:map": "node scripts/python.mjs -m scripts.review_map",
+    "review:export": "node scripts/python.mjs -m scripts.review_map.export_mysql",
+    "review:check": "node scripts/python.mjs -m scripts.review_map --check && node scripts/python.mjs -m ruff check --config backend/pyproject.toml scripts/review_map && npm run check:architecture",
+    "review:verify": "node scripts/python.mjs -m scripts.review_map --verify-output",
     "db:business:check": "node scripts/python.mjs -m backend.manage business-check",
     "db:business:upgrade": "node scripts/python.mjs -m backend.manage business-upgrade",
     "db:business:sql": "node scripts/python.mjs -m backend.manage business-sql",
-    "check": "npm run lint && npm run lint:api && npm run typecheck && npm run check:architecture && npm run format:check && npm test"
+    "check": "npm run lint && npm run lint:api && npm run typecheck && npm run review:check && npm run format:check && npm test"
   },
   "type": "module"
 }

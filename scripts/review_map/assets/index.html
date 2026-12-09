@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="__POLICY__" />
+    <title>代码与数据库审查地图</title>
+    <style>
+      __CSS__
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#detail">跳到审查内容</a>
+    <header class="page-header">
+      <div>
+        <h1>代码与数据库审查地图</h1>
+        <p>从模块到表，再到字段与源码位置。</p>
+      </div>
+      <span class="scope">本地结构快照 · 未连接数据库</span>
+    </header>
+    <section class="snapshot" aria-label="快照来源">
+      <p id="summary"></p>
+      <details>
+        <summary id="snapshot-label">查看快照来源与未提交范围</summary>
+        <div id="snapshot-detail"></div>
+      </details>
+    </section>
+    <div class="workspace">
+      <aside aria-label="数据表浏览">
+        <label for="module">所属模块</label>
+        <select id="module">
+          <option value="all">全部模块</option>
+        </select>
+        <label for="search">查表、字段或中文说明</label>
+        <input id="search" type="search" placeholder="例如：发票、amount、purchase_basis" />
+        <p id="result-count" role="status" aria-live="polite"></p>
+        <nav id="tables" aria-label="数据表列表"></nav>
+      </aside>
+      <main>
+        <nav class="views" aria-label="审查视图">
+          <button data-view="tables" aria-pressed="true">表与字段</button>
+          <button data-view="code" aria-pressed="false">模块与代码</button>
+          <button data-view="events" aria-pressed="false">事件订阅</button>
+          <button data-view="issues" aria-pressed="false">待审查项</button>
+          <button data-view="database" aria-pressed="false">正式库对照</button>
+        </nav>
+        <section id="detail" tabindex="-1" aria-label="审查内容">
+          <p class="muted">正在读取本地结构快照…</p>
+        </section>
+      </main>
+    </div>
+    <noscript
+      >此审查地图需要浏览器 JavaScript。结构原始数据保存在同目录 review-map.json，不含业务行。</noscript
+    >
+    <script id="review-data" type="application/json">
+      __DATA__
+    </script>
+    <script type="module">
+      __JS__;
+    </script>
+  </body>
+</html>

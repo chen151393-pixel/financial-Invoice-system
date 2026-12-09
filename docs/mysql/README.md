@@ -2,6 +2,8 @@
 
 ## 当前代码与迁移入口
 
+需要交互式查表、字段、关系和源码位置时，使用[代码与数据库审查地图](../code-review-map.md)。地图从实体及离线迁移生成，可另外附加只读导出的目标库结构，明确区分本地定义与实际部署；不会修改数据库。
+
 需要查看每张表用途和字段含义，先读[当前表设计与字段字典](current-data-dictionary.md)：按当前实体与迁移解释业务表及字段，最新表数和迁移版本统一查[生成图](schema-map.md)，另说明 `schema_version`。其中已定义但未接入的表单独标注；不代表已核实目标数据库部署状态。
 
 2026-10-15 的 4e 切换后，当前结构以[架构数据库设计](../architecture/database.md)为准。迁移统一位于 `backend/migrations`，从 `0001_baseline` 开始，最新版本见[表与迁移对照](schema-map.md)，版本表为 `schema_version`。`npm.cmd run db:upgrade` 支持空库初始化，也支持既存 v2 表的在线升级；`db:business:upgrade` 是同一入口的兼容别名。
