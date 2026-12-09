@@ -74,7 +74,7 @@ def test_health_groups_runs_by_source_and_beijing_day(engine):
     result = SyncHealthService(engine).health(now=NOW)
     assert result.dates[0] == "2026-10-14" and result.dates[-1] == "2026-10-27" and len(result.dates) == 14
     rows = {row.key: {day.date: day for day in row.days} for row in result.rows}
-    assert [row.label for row in result.rows] == ["NS 报关单", "NS 子采购", "柠檬云发票"]
+    assert [row.label for row in result.rows] == ["物流系统报关单", "NS 报关单", "NS 子采购", "柠檬云发票"]
     today = rows["ns-customs"]["2026-10-27"]
     assert (today.status, today.label, today.runs, today.failed) == ("partial", "部分成功", 2, 1)
     assert rows["ns-purchase"]["2026-10-20"].status == "success"

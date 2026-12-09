@@ -8,29 +8,48 @@ import { LemonInvoicePanel } from "../modules/sync/LemonInvoicePanel";
 import { LemonBindingPanel } from "../modules/sync/LemonBindingPanel";
 import { LemonBackgroundPanel } from "../modules/sync/pages/LemonBackgroundPanel";
 import { NsSyncPanel } from "../modules/sync/pages/NsSyncPanel";
+import { LogisticsSyncPanel } from "../modules/sync/pages/LogisticsSyncPanel";
 import { InvoiceImportPage } from "../modules/invoice/pages/InvoiceImportPage";
 
 export default function SyncWorkspacePage() {
   const { pathname } = useLocation();
   const navigateView = useViewNavigate();
-  const source = pathname === paths.syncNs ? "ns" : pathname === paths.syncLemon ? "lemon" : "overview";
+  const source =
+    pathname === paths.syncNs
+      ? "ns"
+      : pathname === paths.syncLemon
+        ? "lemon"
+        : pathname === paths.syncLogistics
+          ? "logistics"
+          : "overview";
   return (
     <AppFrame
       groups={navigation}
       activeId="sync"
       onNavigate={navigateView}
-      title={source === "ns" ? "NS 数据同步" : source === "lemon" ? "柠檬云数据同步" : "数据同步中心"}
+      title={
+        source === "ns"
+          ? "NS 数据同步"
+          : source === "lemon"
+            ? "柠檬云数据同步"
+            : source === "logistics"
+              ? "物流系统数据同步"
+              : "数据同步中心"
+      }
       breadcrumb={source === "overview" ? undefined : <Link to={paths.sync}>数据同步</Link>}
       description={
         source === "ns"
           ? "按单据类型和日期范围从 NS 正式环境拉取报关单与子采购，或配置每日定时同步"
           : source === "lemon"
             ? "柠檬云各公司账套的进项发票：后台定时同步、即时拉取与 Excel 导入"
-            : "NS 正式环境的报关与子采购、柠檬云各公司账套的进项发票"
+            : source === "logistics"
+              ? "电商报关单与明细：手动补拉、定时计划与执行记录（接口待接入）"
+              : "NS 报关与子采购、柠檬云进项发票，以及待接入的物流系统电商报关数据"
       }
     >
       <SyncPage source={source}>
         {source === "ns" && <NsSyncPanel />}
+        {source === "logistics" && <LogisticsSyncPanel />}
         {source === "lemon" && (
           <>
             <LemonBackgroundPanel />

@@ -18,6 +18,7 @@ from .integrations.contract_archive import ContractArchive
 from .integrations.feishu import FeishuClient
 from .integrations.lemon.existing_account import LemonExistingAccount
 from .integrations.lemon.invoice_client import LemonInvoiceClient
+from .integrations.logistics.client import LogisticsClient
 from .integrations.model_extraction import create_extractor
 from .integrations.netsuite.client import NetSuite
 from .integrations.netsuite.subpo_contract import connection_settings
@@ -28,6 +29,7 @@ from .modules.identity.controller.access_controller import create_router as iden
 from .modules.identity.controller.feishu_controller import create_router as feishu_login_router
 from .modules.identity.controller.role_page_controller import create_router as role_page_router
 from .modules.identity.controller.session_controller import create_router as identity_router
+from .modules.identity.controller.user_business_controller import create_router as user_business_router
 from .modules.identity.service.access_reader import AccessReader
 from .modules.identity.service.access_service import AccessService
 from .modules.identity.service.directory_preview_service import DirectoryPreviewService
@@ -37,6 +39,7 @@ from .modules.identity.service.feishu_login_service import FeishuLoginService
 from .modules.identity.service.role_page_service import RolePageService
 from .modules.identity.service.session_service import IdentityService
 from .modules.identity.service.user_access_preview import UserAccessPreviewService
+from .modules.identity.service.user_business_service import UserBusinessService
 from .modules.invoice.controller.invoice_controller import create_router as invoice_router
 from .modules.invoice.public import InvoiceChanged, InvoiceChanging, InvoicesImported, LemonInvoicesStored
 from .modules.invoice.service.import_service import ImportService
@@ -70,6 +73,7 @@ from .modules.review.service.calculation_worker import CalculationWorker
 from .modules.review.service.customs_approval_service import CustomsApprovalService
 from .modules.review.service.customs_import_service import CustomsImportService
 from .modules.review.service.customs_import_worker import CustomsImportWorker
+from .modules.review.service.customs_origin_refresh_service import on_logistics_origins_changed
 from .modules.review.service.customs_receipt_service import CustomsReceiptService
 from .modules.review.service.purchase_basis_service import on_source_changed
 from .modules.review.service.review_service import ReviewService
@@ -128,23 +132,38 @@ from .modules.settlement.service.overview_service import OverviewService as Sett
 from .modules.settlement.service.package_service import PackageService as SettlementPackageService
 from .modules.settlement.service.party_service import PartyService as SettlementPartyService
 from .modules.settlement.service.receivable_service import ReceivableService as SettlementReceivableService
+from .modules.source.controller.logistics_declaration_controller import (
+    create_router as logistics_source_router,
+)
 from .modules.source.controller.relation_rebuild_controller import create_router as source_relation_router
+from .modules.source.controller.supplier_controller import create_router as source_supplier_router
 from .modules.source.controller.vendor_bill_controller import create_router as vendor_bill_router
 from .modules.source.public import DeclarationService, SourceChanged, SourceDirectory
 from .modules.source.public import SubpoContractSource as SourceContracts
+from .modules.source.service.logistics_declaration_service import (
+    LogisticsDeclarationService,
+    on_logistics_declarations_fetched,
+    on_logistics_snapshot_completed,
+)
 from .modules.source.service.relation_rebuild_service import RelationRebuildService
 from .modules.source.service.relation_rebuild_worker import RelationRebuildWorker
 from .modules.source.service.storage_service import StorageService as SourceStorageService
+from .modules.source.service.supplier_service import SupplierService
 from .modules.source.service.vendor_bill_query_service import VendorBillQueryService
 from .modules.sync.controller import create_router as sync_router
 from .modules.sync.controller.lemon_batch_controller import create_router as lemon_batch_router
 from .modules.sync.controller.lemon_binding_controller import create_router as lemon_binding_router
 from .modules.sync.controller.lemon_invoice_controller import create_router as lemon_invoice_router
+from .modules.sync.controller.logistics_controller import create_router as logistics_router
 from .modules.sync.controller.ns_plan_controller import create_router as ns_plan_router
 from .modules.sync.controller.ns_run_controller import create_router as ns_run_router
 from .modules.sync.controller.sync_health_controller import create_router as sync_health_router
 from .modules.sync.controller.sync_history_controller import create_router as sync_history_router
-from .modules.sync.public import LemonInvoicesFetched
+from .modules.sync.public import (
+    LemonInvoicesFetched,
+    LogisticsDeclarationsFetched,
+    LogisticsSnapshotCompleted,
+)
 from .modules.sync.pull_service import PullService
 from .modules.sync.service import ConnectionService
 from .modules.sync.service.lemon_account_service import LemonAccountService
@@ -154,6 +173,9 @@ from .modules.sync.service.lemon_invoice_service import LemonInvoiceService, on_
 from .modules.sync.service.lemon_job_service import LemonJobService
 from .modules.sync.service.lemon_plan_service import LemonPlanService
 from .modules.sync.service.lemon_worker import LemonWorker
+from .modules.sync.service.logistics_job_service import LogisticsJobService
+from .modules.sync.service.logistics_plan_service import LogisticsPlanService
+from .modules.sync.service.logistics_worker import LogisticsWorker
 from .modules.sync.service.ns_batch_service import NsBatchService
 from .modules.sync.service.ns_job_service import NsJobService
 from .modules.sync.service.ns_plan_service import NsPlanService
@@ -163,11 +185,13 @@ from .modules.sync.service.sync_health_service import SyncHealthService
 from .modules.sync.service.sync_history_service import SyncHistoryService
 from .modules.task.controller.board_controller import create_router as task_board_router
 from .modules.task.controller.delivery_controller import create_router as delivery_router
-from .modules.task.controller.external_group_controller import create_router as external_group_router
 from .modules.task.controller.recovery_controller import create_router as task_recovery_router
 from .modules.task.controller.signed_contract_controller import create_router as signed_contract_router
 from .modules.task.controller.signed_upload_controller import JSON_BODY_LIMITS
 from .modules.task.controller.signed_upload_controller import create_router as signed_upload_router
+from .modules.task.controller.supplier_configuration_controller import (
+    create_router as supplier_configuration_router,
+)
 from .modules.task.controller.supplier_group_controller import create_router as task_group_router
 from .modules.task.controller.supplier_owner_controller import create_router as supplier_owner_router
 from .modules.task.controller.supplier_task_controller import create_router as supplier_task_router
@@ -181,9 +205,6 @@ from .modules.task.service.delivery_receipt_service import DeliveryReceiptServic
 from .modules.task.service.delivery_reconcile_service import DeliveryReconcileService
 from .modules.task.service.delivery_submit_service import DeliverySubmitService
 from .modules.task.service.document_service import DocumentService
-from .modules.task.service.external_group_service import ExternalGroupService
-from .modules.task.service.group_import_preview import GroupImportPreview
-from .modules.task.service.group_import_service import GroupImportService
 from .modules.task.service.notification_service import NotificationService
 from .modules.task.service.progress_service import on_allocation_changed
 from .modules.task.service.recovery_service import RecoveryService
@@ -191,6 +212,7 @@ from .modules.task.service.signed_contract_service import SignedContractService
 from .modules.task.service.signed_upload_service import SignedUploadService
 from .modules.task.service.signed_upload_store import SignedUploadStore
 from .modules.task.service.signed_upload_worker import SignedUploadWorker
+from .modules.task.service.supplier_configuration_service import SupplierConfigurationService
 from .modules.task.service.supplier_group_service import SupplierGroupService as TaskGroupService
 from .modules.task.service.supplier_notification_service import SupplierNotificationService
 from .modules.task.service.supplier_owner_service import SupplierOwnerService
@@ -239,6 +261,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
             app.state.signed_upload_worker.start()
             app.state.lemon_worker.start()
             app.state.ns_plan_worker.start()
+            app.state.logistics_worker.start()
             app.state.review_calculation_worker.start()
             app.state.customs_import_worker.start()
             app.state.source_relation_worker.start()
@@ -266,6 +289,8 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
                 await asyncio.to_thread(app.state.lemon_worker.stop)
             if hasattr(app.state, "ns_plan_worker"):
                 await asyncio.to_thread(app.state.ns_plan_worker.stop)
+            if hasattr(app.state, "logistics_worker"):
+                await asyncio.to_thread(app.state.logistics_worker.stop)
             if hasattr(app.state, "contract_worker"):
                 await asyncio.to_thread(app.state.contract_worker.stop)
             if hasattr(app.state, "ns_runs"):
@@ -306,6 +331,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
     )
     register_error_handlers(app)
     app.include_router(identity_router(identity, settings, feishu))
+    app.include_router(user_business_router(UserBusinessService(engine, identity)))
     app.include_router(
         feishu_login_router(FeishuLoginService(engine, feishu, identity, identity.access, settings), settings)
     )
@@ -338,6 +364,9 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
 def create_events(*, writeback_queue_enabled=True):
     """关联写的订阅次序：任务生成/换版先于匹配重算，订阅方复用同一事务。"""
     events = EventBus()
+    events.subscribe(LogisticsDeclarationsFetched, on_logistics_declarations_fetched)
+    events.subscribe(LogisticsSnapshotCompleted, on_logistics_snapshot_completed)
+    events.subscribe(LogisticsSnapshotCompleted, on_logistics_origins_changed)
     from .modules.review.public import CustomsReceiptsSaved
 
     events.subscribe(CustomsReceiptsSaved, on_customs_receipts_saved)
@@ -363,6 +392,18 @@ def create_events(*, writeback_queue_enabled=True):
 
 def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invoices):
     events = create_events(writeback_queue_enabled=settings.writeback_queue_enabled)
+    logistics_jobs = LogisticsJobService(
+        engine, LogisticsClient(settings), events, app.state.identity.require_admin
+    )
+    logistics_plans = LogisticsPlanService(logistics_jobs)
+    app.state.logistics_jobs = logistics_jobs
+    app.state.logistics_worker = LogisticsWorker(logistics_plans, logistics_jobs)
+    app.include_router(logistics_router(logistics_jobs, logistics_plans))
+    app.include_router(
+        logistics_source_router(
+            LogisticsDeclarationService(engine, logistics_jobs.scope, app.state.identity.require_admin)
+        )
+    )
     lemon_accounts = LemonAccountService(app.state.lemon_binding, lemon_invoices)
     lemon_service = LemonInvoiceService(lemon_accounts, events)
     app.include_router(lemon_invoice_router(lemon_accounts, lemon_service))
@@ -384,18 +425,25 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         settings.review_unit_price_tolerance_cny,
         task_reader=review_task_outcomes,
     )
-    app.state.review_calculations = CalculationService(review)
+    from .modules.source.public import customs_origins_by_number
+
+    customs_origin_reader = partial(customs_origins_by_number, logistics_scope=logistics_jobs.scope)
+    app.state.review_calculations = CalculationService(review, customs_origin_reader=customs_origin_reader)
     app.state.review_calculation_worker = CalculationWorker(app.state.review_calculations)
     app.include_router(review_router(review))
     customs_receipts = CustomsReceiptService(
-        engine, task_reader=review_task_outcomes, events=events, title_reader=lemon_accounts.receipt_titles
+        engine,
+        task_reader=review_task_outcomes,
+        events=events,
+        title_reader=lemon_accounts.receipt_titles,
+        origin_reader=customs_origin_reader,
     )
     customs_imports = CustomsImportService(engine, customs_receipts, settings.customs_import_root)
     app.state.customs_import_worker = CustomsImportWorker(customs_imports)
     app.include_router(
         customs_receipt_router(
             customs_receipts,
-            CustomsApprovalService(engine, events),
+            CustomsApprovalService(engine, events, origin_reader=customs_origin_reader),
             customs_imports,
         )
     )
@@ -522,13 +570,6 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     directory = SourceDirectory(engine)
-    app.include_router(
-        external_group_router(
-            GroupImportPreview(engine, directory),
-            GroupImportService(engine, directory),
-            ExternalGroupService(engine, directory),
-        )
-    )
     archive = ContractArchive(settings.subpo_archive_root)
     contracts = SourceContracts(contract_ns, ContractContextReader(engine).read)
     task_queries = TaskService(
@@ -537,6 +578,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     supplier_tasks = SupplierTaskService(task_queries)
     app.include_router(supplier_task_router(supplier_tasks, SupplierNotificationService(supplier_tasks)))
     app.include_router(supplier_owner_router(SupplierOwnerService(engine)))
+    app.include_router(source_supplier_router(SupplierService(engine)))
     messaging = WeComMessaging(wecom)
     receipts = DeliveryReceiptService(engine, messaging)
     app.include_router(
@@ -551,12 +593,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.state.contract_worker = ContractWorker(engine, documents, declaration_documents)
     app.state.wecom_directory = WecomDirectoryService(engine, wecom)
     app.state.wecom_directory_worker = WecomDirectoryWorker(app.state.wecom_directory)
-    app.include_router(
-        task_group_router(
-            TaskGroupService(engine, directory, wecom, app.state.wecom_directory),
-            SupplierProfileService(engine, directory),
-        )
-    )
+    supplier_groups = TaskGroupService(engine, directory, wecom, app.state.wecom_directory)
+    app.include_router(task_group_router(supplier_groups, SupplierProfileService(engine, directory)))
+    app.include_router(supplier_configuration_router(SupplierConfigurationService(engine, supplier_groups)))
     app.include_router(
         task_router(
             task_queries,
@@ -567,7 +606,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     app.include_router(task_board_router(TaskBoardService(engine, directory, task_queries)))
-    app.include_router(task_recovery_router(RecoveryService(engine)))
+    app.include_router(task_recovery_router(RecoveryService(engine, logistics_scope=logistics_jobs.scope)))
     signed_contracts = SignedContractService(engine, directory, archive)
     app.include_router(signed_contract_router(signed_contracts))
     upload_store = SignedUploadStore(settings.signed_upload_root)
@@ -619,4 +658,4 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.include_router(ns_plan_router(ns_plans, ns_batches))
     app.include_router(sync_history_router(SyncHistoryService(engine, ns_batches, batches)))
     app.state.ns_plan_worker = NsPlanWorker(ns_plans, NsJobService(ns_batches, ns_plans))
-    app.include_router(sync_health_router(SyncHealthService(engine)))
+    app.include_router(sync_health_router(SyncHealthService(engine, logistics_jobs.scope)))

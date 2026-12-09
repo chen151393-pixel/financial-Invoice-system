@@ -77,6 +77,10 @@
   background: var(--color-warning-surface);
   color: var(--color-feedback);
 }
+.sync-source__logo--logistics {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
 .sync-source__facts {
   display: flex;
   gap: var(--space-layout);

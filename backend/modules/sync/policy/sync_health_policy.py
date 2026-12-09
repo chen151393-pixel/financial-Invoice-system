@@ -20,8 +20,9 @@ BATCH_OUTCOMES = {
 }
 MANUAL_OUTCOMES = {"completed": "success", "failed": "failed", "running": "running"}
 
-# 行：NS 报关单、NS 子采购、柠檬云发票
+# 行：物流报关资料、NS 报关单、NS 子采购、柠檬云发票
 ROWS = (
+    ("logistics", "物流系统报关单"),
     ("ns-customs", "NS 报关单"),
     ("ns-purchase", "NS 子采购"),
     ("lemon", "柠檬云发票"),

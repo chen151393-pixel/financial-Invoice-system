@@ -93,6 +93,17 @@ test("合并记录覆盖加载、错误与空结果", () => {
   );
 });
 
+test("物流来源读取独立真实记录，不混入其他平台的记录、统计或旧错误", () => {
+  const html = render({ state: { ...state, source: "logistics", error: "旧来源错误" } });
+  assert.match(html, /物流系统同步执行记录/);
+  assert.match(html, /正在读取物流执行记录/);
+  assert.doesNotMatch(html, /同步接口尚未接入/);
+  assert.match(html, /手动与定时统一记录/);
+  assert.match(html, /<select[^>]*disabled=""/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>刷新记录/);
+  assert.doesNotMatch(html, /lemon-batch|ns-batch|已完成 2|旧来源错误|正在读取执行记录/);
+});
+
 test("合并记录接口把筛选交给后端", async () => {
   const calls = [];
   const original = globalThis.fetch;

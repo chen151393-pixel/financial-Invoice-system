@@ -9,6 +9,7 @@ from ..policy.lemon_binding_policy import configuration_reason
 from ..policy.lemon_detail_policy import edition_view
 from ..vo.lemon_invoice_vo import run_view
 from .invoice_account_service import invoice_accounts
+from .lemon_account_catalog_service import LemonAccountCatalogService
 
 
 class LemonAccountService:
@@ -20,12 +21,15 @@ class LemonAccountService:
         return invoice_accounts(self.binding, owner)
 
     def receipt_titles(self):
-        """供回执导入读取授权账套名称，不暴露凭据、不切换同步账套。"""
+        """优先读取人工确认的本地抬头；未导入时沿用上游授权查询。"""
+        if self.engine is None:
+            raise ApiError(503, "业务数据库未配置")
+        titles = LemonAccountCatalogService(self.engine, self.binding.system_scope()).titles()
+        if titles:
+            return titles
         reason = configuration_reason(self.binding.settings)
         if reason:
             raise ApiError(503, reason)
-        if self.engine is None:
-            raise ApiError(503, "业务数据库未配置")
         with self.engine.connect() as connection:
             row = bindings.get(connection, self.binding.system_scope())
         if not row or row["status"] != "bound":

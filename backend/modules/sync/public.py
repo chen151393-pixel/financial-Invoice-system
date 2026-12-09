@@ -3,6 +3,24 @@
 from dataclasses import dataclass
 from datetime import date
 
+from backend.integrations.logistics.contract import FINAL_PROTOCOL
+
+
+@dataclass(frozen=True)
+class LogisticsDeclarationsFetched:
+    scope: str
+    job_id: int
+    records: tuple[dict, ...]
+    protocol: str = FINAL_PROTOCOL
+
+
+@dataclass(frozen=True)
+class LogisticsSnapshotCompleted:
+    scope: str
+    job_id: int
+    container_no: str
+    protocol: str = FINAL_PROTOCOL
+
 
 @dataclass(frozen=True)
 class LemonInvoicesFetched:

@@ -1,0 +1,239 @@
+"""两表最终版本契约、旧身份隔离和人工切换审核的针对性回归。"""
+
+from copy import deepcopy
+from datetime import datetime
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from backend.core.errors import ApiError
+from backend.integrations.logistics.contract import FINAL_PROTOCOL, LEGACY_PROTOCOL
+from backend.modules.source.entity.logistics_declaration import logistics_declarations, logistics_versions
+from backend.modules.source.public import customs_origins_by_number
+from backend.modules.source.service.logistics_declaration_service import on_logistics_declarations_fetched
+from backend.modules.sync.dao import logistics_plan_dao
+from backend.modules.sync.dto.logistics_dto import LogisticsCutoverConfirmation, LogisticsPlan
+from backend.modules.sync.dto.logistics_response_dto import LogisticsDeclaration
+from backend.modules.sync.entity.logistics_job import logistics_jobs, logistics_pages
+from backend.tests.sync.test_logistics_sync import count, page, record, run, start
+from backend.tests.sync.test_logistics_sync import flow as flow
+from pydantic import ValidationError
+from sqlalchemy import select, update
+
+
+def legacy(flow, identity="old-source", job_id=90001):
+    raw = record()
+    raw["declarationId"] = identity
+    raw["returnVersionId"] = "old-return-version"
+    raw["importedAt"] = "2026-12-01T01:00:00Z"
+    for key in ("versionId", "versionNo", "confirmedAt", "publishedAt"):
+        raw.pop(key)
+    with flow.context.engine.begin() as connection:
+        on_logistics_declarations_fetched(
+            connection,
+            SimpleNamespace(scope=flow.jobs.scope, job_id=job_id, records=(raw,), protocol=LEGACY_PROTOCOL),
+        )
+    return raw
+
+
+def test_document_sample_nullable_times_precision_auxiliary_fields_are_preserved():
+    raw = record()
+    raw["rows"][0].update(
+        quantity="3.0000000000",
+        unitPrice="1.3330000000",
+        totalAmount="4.0100000000",
+        taxMode="照章征税",
+        originCountry=None,
+    )
+    raw["header"]["grossWeight"] = "12.3400000000"
+    raw["confirmedAt"] = "2026-12-09T10:00:00.000+08:00"
+    parsed = LogisticsDeclaration.model_validate(raw).model_dump()
+    assert parsed["importedAt"] is None and parsed["priceEditedAt"] is None
+    assert parsed["confirmedAt"] == raw["confirmedAt"] and parsed["publishedAt"] == raw["publishedAt"]
+    assert parsed["rows"][0]["totalAmount"] == "4.0100000000"
+    assert parsed["rows"][0]["taxMode"] == "照章征税"
+    assert parsed["rows"][0]["originCountry"] is None
+    assert parsed["header"]["grossWeight"] == "12.3400000000"
+    assert parsed["rows"][0]["sequence"] == "01" and parsed["rows"][0]["hsCode"] == "0012345678"
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("importedAt", "2026-12-09T01:00:00Z"),
+        ("priceEditedAt", "2026-12-09T01:00:00Z"),
+        ("versionNo", 0),
+        ("versionNo", True),
+        ("versionNo", "2"),
+        ("versionId", "ABCDEF" * 10),
+        ("declarationId", "a" * 63),
+        ("declarationId", "A" * 64),
+        ("returnVersionId", "b" * 64),
+        ("confirmedAt", "2026-12-09T10:00:00"),
+        ("publishedAt", "2026-02-30T03:00:00Z"),
+        ("confirmedAt", None),
+        ("rows", []),
+    ],
+)
+def test_invalid_two_table_response_is_rejected(field, value):
+    raw = record()
+    raw[field] = value
+    with pytest.raises(ValidationError):
+        LogisticsDeclaration.model_validate(raw)
+
+
+def test_row_limit_and_header_numeric_strings():
+    raw = record()
+    raw["rows"] *= 500
+    assert len(LogisticsDeclaration.model_validate(raw).rows) == 500
+    raw["rows"].append(deepcopy(raw["rows"][0]))
+    with pytest.raises(ValidationError):
+        LogisticsDeclaration.model_validate(raw)
+    raw = record()
+    raw["header"]["grossWeight"] = 12.34
+    with pytest.raises(ValidationError):
+        LogisticsDeclaration.model_validate(raw)
+
+
+def test_page_cannot_exceed_limit_and_does_not_replace_previous_source(flow):
+    run(flow, [record()])
+    flow.responses.append(page([record(version="v2"), record("d2")]))
+    job = start(flow, limit=1)
+    flow.jobs.step()
+    failed = flow.jobs.read("admin", job["requestId"])
+    assert failed["phase"] == "failed" and "超过本页" in failed["error"]
+    assert count(flow, logistics_declarations) == count(flow, logistics_versions) == 1
+
+
+def test_old_job_is_stopped_without_fetching_or_reusing_its_cursor(flow):
+    flow.responses.append(page([record()], True, "old-cursor"))
+    job = start(flow)
+    flow.jobs.step()
+    with flow.context.engine.begin() as connection:
+        connection.execute(update(logistics_jobs).values(protocol=LEGACY_PROTOCOL))
+    flow.jobs.step()
+    assert len(flow.calls) == 1 and count(flow, logistics_pages) == 1
+    assert flow.jobs.read("admin", job["requestId"])["phase"] == "failed"
+    with pytest.raises(ApiError, match="旧接口轮次"):
+        start(flow, request_id=job["requestId"])
+    assert count(flow, logistics_declarations) == 0
+
+
+def test_legacy_plan_never_auto_enqueues_final_protocol(flow):
+    flow.plans.save("admin", LogisticsPlan(revision=0, enabled=True, times=["02:00"]))
+    with flow.context.engine.begin() as connection:
+        previous = logistics_plan_dao.get(connection, flow.jobs.scope)
+        logistics_plan_dao.save(connection, flow.jobs.scope, previous, {"protocol": LEGACY_PROTOCOL})
+    flow.plans.tick(datetime(2099, 1, 1))
+    assert count(flow, logistics_jobs) == 0
+    assert not flow.plans.configuration("admin")["plan"]["enabled"]
+
+
+def test_legacy_sources_require_manual_confirmation_and_are_never_marked_revoked(flow):
+    old = legacy(flow)
+    with pytest.raises(ApiError, match="人工核对"):
+        start(flow)
+
+    with pytest.raises(ApiError, match="人工核对"):
+        flow.plans.save("admin", LogisticsPlan(revision=0, enabled=True, times=["02:00"]))
+    result = run(flow, [record()], "CN-001")
+    assert result["result"]["missing"] == 0
+    rows = flow.sources.list("admin", "", 1, 20)["items"]
+    assert len(rows) == 2
+    old_row = next(row for row in rows if row["external_id"] == old["declarationId"])
+    final = next(row for row in rows if row["protocol"] == FINAL_PROTOCOL)
+    assert old_row["is_active"] and old_row["version_id"] == "old-return-version"
+    assert final["review_required"] and final["version_no"] == 1
+    state = flow.plans.configuration("admin")["cutover"]
+    body = LogisticsCutoverConfirmation(
+        requestId=str(uuid4()),
+        legacyDigest=state["legacyDigest"],
+        reviewed=True,
+        reference="人工映射核对表 EC-001",
+    )
+    with pytest.raises(ApiError):
+        flow.jobs.cutover.confirm("service:feishu", body)
+    confirmed = flow.jobs.cutover.confirm("admin", body)
+    assert confirmed["confirmed"] and confirmed["confirmation"]["reviewedBy"] == "admin"
+    assert not flow.plans.configuration("admin")["plan"]["enabled"]
+    assert run(flow, [record()])["result"]["missing"] == 0
+    assert flow.sources.detail("admin", old_row["id"])["declaration"]["snapshot"] == old
+    # 审核确认不修改任何逐份资料的待复核状态，不自动开票。
+    assert flow.sources.detail("admin", final["id"])["declaration"]["review_required"]
+    assert count(flow, logistics_declarations) == 2
+
+
+def test_same_container_titles_keep_their_own_numbers_versions_and_saved_precision(flow):
+    first, second = record(), record("d2", version="v2")
+    first["customsTitle"] = "采购抬头甲"
+    second["customsTitle"] = "采购抬头乙"
+    second["declarationNo"] = "009999999999999999"
+    second["rows"][0].update(
+        quantity="3.0000000000", unitPrice="1.3330000000", totalAmount="4.0100000000", taxMode="照章征税"
+    )
+    result = run(flow, [first, second], "CN-001")
+    assert result["phase"] == "completed" and result["result"]["created"] == 2
+    rows = flow.sources.list("admin", "CN-001", 1, 20)["items"]
+    found = {row["customs_title"]: row for row in rows}
+    assert found["采购抬头甲"]["declaration_no"] == first["declarationNo"]
+    assert found["采购抬头乙"]["declaration_no"] == second["declarationNo"]
+    assert found["采购抬头乙"]["version_no"] == 2
+    saved = flow.sources.detail("admin", found["采购抬头乙"]["id"])["declaration"]["snapshot"]
+    assert saved["versionId"] == second["versionId"] and saved["importedAt"] is None
+    assert saved["rows"][0]["totalAmount"] == "4.0100000000" and saved["rows"][0]["taxMode"] == "照章征税"
+
+
+def test_confirmation_requires_an_explicit_boolean_and_preserves_previous_audit(flow):
+    old = legacy(flow)
+    state = flow.plans.configuration("admin")["cutover"]
+    for value in (False, 1, "true"):
+        with pytest.raises(ValidationError):
+            LogisticsCutoverConfirmation(
+                requestId=str(uuid4()), legacyDigest=state["legacyDigest"], reviewed=value, reference="审核表"
+            )
+    body = LogisticsCutoverConfirmation(
+        requestId=str(uuid4()), legacyDigest=state["legacyDigest"], reviewed=True, reference="首轮审核表"
+    )
+    flow.jobs.cutover.confirm("admin", body)
+    assert flow.jobs.cutover.confirm("admin", body)["confirmation"]["requestId"] == body.requestId
+    legacy(flow, "another-old-id", 90002)
+    changed = flow.plans.configuration("admin")["cutover"]
+    next_body = LogisticsCutoverConfirmation(
+        requestId=str(uuid4()), legacyDigest=changed["legacyDigest"], reviewed=True, reference="更新审核表"
+    )
+    receipt = flow.jobs.cutover.confirm("admin", next_body)["confirmation"]
+    assert receipt["history"][0]["reference"] == "首轮审核表"
+    with flow.context.engine.connect() as connection:
+        source = (
+            connection.execute(
+                select(logistics_declarations).where(
+                    logistics_declarations.c.external_id == old["declarationId"]
+                )
+            )
+            .mappings()
+            .one()
+        )
+    assert source["review_required"]
+
+
+def test_legacy_review_confirmation_expires_if_legacy_evidence_changes(flow):
+    legacy(flow)
+    state = flow.plans.configuration("admin")["cutover"]
+    body = LogisticsCutoverConfirmation(
+        requestId=str(uuid4()), legacyDigest=state["legacyDigest"], reviewed=True, reference="人工核对表"
+    )
+    flow.jobs.cutover.confirm("admin", body)
+    legacy(flow, "another-old-id", 90002)
+    with pytest.raises(ApiError, match="范围已变化"):
+        flow.jobs.cutover.confirm("admin", body)
+    with pytest.raises(ApiError, match="人工核对"):
+        start(flow)
+
+
+def test_old_source_is_unresolved_rather_than_a_current_final_origin(flow):
+    old = legacy(flow)
+    with flow.context.engine.connect() as connection:
+        origin = customs_origins_by_number(
+            connection, [old["declarationNo"]], logistics_scope=flow.jobs.scope
+        )[old["declarationNo"]]
+    assert origin["sourceSystem"] == "unresolved" and "旧回传" in origin["sourceReason"]

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from functools import partial
 
 from alembic import command
 from alembic.config import Config
@@ -63,6 +64,20 @@ def upgrade_unified(database_url):
         engine.dispose()
 
 
+def _review_calculations(service, settings):
+    """运维命令沿用网页的物流环境，不能把电商来源重建为未关联或外贸。"""
+    from .integrations.logistics.client import LogisticsClient
+    from .modules.review.service.calculation_service import CalculationService
+    from .modules.source.public import customs_origins_by_number
+    from .modules.sync.service.logistics_job_service import logistics_scope
+
+    reader = partial(
+        customs_origins_by_number,
+        logistics_scope=logistics_scope(LogisticsClient(settings).base_url),
+    )
+    return CalculationService(service, customs_origin_reader=reader)
+
+
 def main():
     parser = argparse.ArgumentParser(description="业务库迁移与版本核验")
     parser.add_argument(
@@ -96,7 +111,6 @@ def main():
     settings = load_settings()
     if args.command == "rebuild-source-links":
         from .app import create_events
-        from .modules.review.service.calculation_service import CalculationService
         from .modules.review.service.review_service import ReviewService
         from .modules.source.public import DeclarationService
         from .modules.source.service.relation_rebuild_service import RelationRebuildService
@@ -114,7 +128,7 @@ def main():
             service = ReviewService(
                 engine, DeclarationService(engine), events, settings.review_unit_price_tolerance_cny
             )
-            CalculationService(service).rebuild()
+            _review_calculations(service, settings).rebuild()
             if not results or any(row["status"] == "skipped" for row in results):
                 raise SystemExit("未找到目标或有本地依据不足的单据，详见结果；未调用 NS")
             print("本地关联与财务快照重建完成；未调用 NS、未自动审核")
@@ -123,7 +137,6 @@ def main():
         return
     if args.command == "rebuild-review":
         from .core.events import EventBus
-        from .modules.review.service.calculation_service import CalculationService
         from .modules.review.service.review_service import ReviewService
         from .modules.source.public import DeclarationService
 
@@ -135,7 +148,7 @@ def main():
             service = ReviewService(
                 engine, DeclarationService(engine), EventBus(), settings.review_unit_price_tolerance_cny
             )
-            count = CalculationService(service).rebuild()
+            count = _review_calculations(service, settings).rebuild()
             print(f"财务审核查询快照补算完成：{count} 个账套；未调用 NS、未写入审核记录")
         finally:
             engine.dispose()

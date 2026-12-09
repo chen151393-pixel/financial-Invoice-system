@@ -21,6 +21,8 @@ export type SyncRecordList = {
   plans: { ns: PlanState; lemon: PlanState };
 };
 export type SyncSource = "" | "ns" | "lemon";
+/** 物流使用独立作业列表，不传入 NS/柠檬云合并记录接口。 */
+export type SyncSourceFilter = SyncSource | "logistics";
 export const sourceOptions: readonly (readonly [SyncSource, string])[] = [
   ["", "全部来源"],
   ["ns", "NetSuite"],

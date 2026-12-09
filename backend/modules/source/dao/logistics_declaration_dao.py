@@ -1,0 +1,119 @@
+"""物流来源及观察版本表访问，不访问同步表。"""
+
+from sqlalchemy import func, insert, select, update
+
+from ..entity.logistics_declaration import logistics_declarations as heads
+from ..entity.logistics_declaration import logistics_versions as versions
+
+
+def get(connection, scope, external_id):
+    return (
+        connection.execute(
+            select(heads)
+            .where(heads.c.scope_key == scope, heads.c.external_id == external_id)
+            .with_for_update()
+        )
+        .mappings()
+        .first()
+    )
+
+
+def create(connection, values):
+    return connection.execute(insert(heads).values(**values)).inserted_primary_key[0]
+
+
+def change(connection, head_id, values):
+    connection.execute(update(heads).where(heads.c.id == head_id).values(**values))
+
+
+def version(connection, values):
+    connection.execute(insert(versions).values(**values))
+
+
+def missing(connection, scope, job_id, container_no, protocol):
+    query = select(heads).where(
+        heads.c.scope_key == scope,
+        heads.c.protocol == protocol,
+        heads.c.is_active.is_(True),
+        heads.c.last_job_id != job_id,
+    )
+    if container_no:
+        query = query.where(heads.c.container_no == container_no)
+    return connection.execute(query.order_by(heads.c.id).with_for_update()).mappings().all()
+
+
+def legacy_evidence(connection, scope, protocol):
+    return connection.execute(
+        select(heads.c.id, heads.c.external_id, heads.c.revision, heads.c.content_sha256)
+        .where(heads.c.scope_key == scope, heads.c.protocol == protocol)
+        .order_by(heads.c.id)
+    ).yield_per(500)
+
+
+def legacy_exists(connection, scope, protocol):
+    return (
+        connection.execute(
+            select(heads.c.id).where(heads.c.scope_key == scope, heads.c.protocol == protocol).limit(1)
+        ).first()
+        is not None
+    )
+
+
+def run_counts(connection, job_id):
+    created = connection.execute(
+        select(func.count())
+        .select_from(versions)
+        .where(versions.c.job_id == job_id, versions.c.revision == 1)
+    ).scalar_one()
+    changed = connection.execute(
+        select(func.count())
+        .select_from(versions)
+        .where(versions.c.job_id == job_id, versions.c.revision > 1, versions.c.is_active.is_(True))
+    ).scalar_one()
+    disappeared = connection.execute(
+        select(func.count())
+        .select_from(versions)
+        .where(versions.c.job_id == job_id, versions.c.is_active.is_(False))
+    ).scalar_one()
+    return {"created": created, "updated": changed, "missing": disappeared}
+
+
+def listing(connection, scope, container_no, page, size):
+    where = [heads.c.scope_key == scope]
+    if container_no:
+        where.append(heads.c.container_no == container_no)
+    total = connection.execute(select(func.count()).select_from(heads).where(*where)).scalar_one()
+    columns = [column for column in heads.c if column.name != "snapshot"]
+    columns.extend(
+        [
+            heads.c.snapshot["versionNo"].as_integer().label("version_no"),
+            heads.c.snapshot["confirmedAt"].as_string().label("confirmed_at"),
+            heads.c.snapshot["publishedAt"].as_string().label("published_at"),
+        ]
+    )
+    rows = (
+        connection.execute(
+            select(*columns).where(*where).order_by(heads.c.id.desc()).offset((page - 1) * size).limit(size)
+        )
+        .mappings()
+        .all()
+    )
+    return rows, total
+
+
+def detail(connection, scope, head_id):
+    head = (
+        connection.execute(select(heads).where(heads.c.scope_key == scope, heads.c.id == head_id))
+        .mappings()
+        .first()
+    )
+    history = (
+        connection.execute(
+            select(versions).where(versions.c.declaration_id == head_id).order_by(versions.c.revision.desc())
+        )
+        .mappings()
+        .all()
+        if head
+        else []
+    )
+    return head, history

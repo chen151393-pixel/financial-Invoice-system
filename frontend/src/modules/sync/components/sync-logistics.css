@@ -1,0 +1,43 @@
+/* 物流系统沿用同步页基准，仅补充状态条及窄屏表单约束。 */
+.sync-logistics {
+  min-width: 0;
+}
+
+.sync-logistics__detail {
+  width: min(1100px, calc(100vw - 32px));
+}
+.sync-logistics .ui-tabs {
+  padding-inline: var(--space-layout);
+}
+.sync-logistics__status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.sync-logistics__status > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-small);
+  padding: var(--space-control) var(--space-layout);
+}
+.sync-logistics__status > div + div {
+  border-left: 1px solid var(--color-border);
+}
+.sync-logistics__status dt,
+.sync-logistics__status small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.sync-logistics__status dd {
+  margin: 0;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .sync-logistics__status {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sync-logistics__status > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+  }
+}

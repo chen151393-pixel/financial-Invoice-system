@@ -12,8 +12,9 @@ import {
 } from "../../../shared/components/ui";
 import type { useSyncRecords } from "../hooks/useSyncRecords";
 import { phaseOptions, syncTime } from "../types/background";
-import { sourceOptions, type SyncRecord, type SyncSource } from "../types/history";
+import { sourceOptions, type SyncRecord, type SyncSourceFilter } from "../types/history";
 import { statusTone } from "../types/ns-plan";
+import { LogisticsSyncRecords } from "./LogisticsSyncRecords";
 
 const detailPath = (row: SyncRecord) =>
   row.source === "lemon" ? syncBatchPath(row.requestId) : syncNsBatchPath(row.requestId, row.recordType);
@@ -77,27 +78,41 @@ const columns: Column<SyncRecord>[] = [
 /** 同步中心的合并执行记录：NS 与柠檬云发票按执行时间倒序，数量与分页来自后端。 */
 export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords> }) {
   const { data, error, refresh, change, phase, source } = state;
+  const logistics = source === "logistics";
   return (
     <section className="sync-background sync-background--flush" aria-label="同步执行记录">
       <div className="sync-background__head" id="sync-platforms">
         <div className="sync-background__title">
           <h2>同步执行记录</h2>
-          <small>NS 与柠檬云发票 · 按执行时间倒序 · 北京时间</small>
+          <small>NS、柠檬云发票与物流系统 · 按执行时间倒序 · 北京时间</small>
         </div>
         <div className="sync-background__inline">
           <label>
             来源
-            <select value={source} onChange={(event) => change({ source: event.target.value as SyncSource })}>
+            <select
+              value={source}
+              onChange={(event) =>
+                change({
+                  source: event.target.value as SyncSourceFilter,
+                  ...(event.target.value === "logistics" ? { phase: "" } : {}),
+                })
+              }
+            >
               {sourceOptions.map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {value === "" ? "全部来源（NS、柠檬云）" : label}
                 </option>
               ))}
+              <option value="logistics">物流系统</option>
             </select>
           </label>
           <label>
             任务状态
-            <select value={phase} onChange={(event) => change({ phase: event.target.value })}>
+            <select
+              value={logistics ? "" : phase}
+              disabled={logistics}
+              onChange={(event) => change({ phase: event.target.value })}
+            >
               {phaseOptions.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -105,11 +120,14 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
               ))}
             </select>
           </label>
-          <Button onClick={refresh}>刷新记录</Button>
+          <Button onClick={refresh} disabled={logistics}>
+            刷新记录
+          </Button>
         </div>
       </div>
       <div className="sync-background__body">
-        {data && (
+        {logistics && <LogisticsSyncRecords />}
+        {!logistics && data && (
           <div className="sync-background__inline">
             {phaseOptions
               .filter(([value]) => value && (data.counts[value] ?? 0) > 0)
@@ -120,12 +138,13 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
               ))}
           </div>
         )}
-        {error && data && (
+        {!logistics && error && data && (
           <p role="alert" className="sync-background__error">
             {error}；以下记录可能不是最新状态。
           </p>
         )}
-        {!data &&
+        {!logistics &&
+          !data &&
           (error ? (
             <ErrorState
               title="执行记录读取失败"
@@ -135,13 +154,13 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
           ) : (
             <Skeleton label="正在读取执行记录" />
           ))}
-        {data && data.items.length === 0 && (
+        {!logistics && data && data.items.length === 0 && (
           <EmptyState
             title="当前条件下没有执行记录"
             description="NS 手动补拉、定时计划或柠檬云后台拉取执行后，记录会在这里显示。"
           />
         )}
-        {data && data.items.length > 0 && (
+        {!logistics && data && data.items.length > 0 && (
           <>
             <DataTable
               label="同步执行记录表"
@@ -164,8 +183,9 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
           </>
         )}
         <small>
-          NS 手动补拉每次分页保存记一条，只显示当前登录身份的记录；定时计划与柠檬云按批次汇总。NS 的新增 /
-          更新包含关联补齐的单据。
+          {logistics
+            ? "物流按完整当前状态查询轮次记录，失败不会覆盖已有来源。"
+            : "此列表汇总 NS 与柠檬云记录；物流系统请切换来源查看独立执行记录。NS 手动分页只显示当前身份，定时计划按批次汇总；新增 / 更新包含关联补齐。"}
         </small>
       </div>
     </section>

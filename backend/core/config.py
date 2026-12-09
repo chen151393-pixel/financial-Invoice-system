@@ -91,6 +91,8 @@ class Settings:
     lemon_app_secret: str = field(default="", repr=False)
     lemon_host: str = "https://open2.ningmengyun.com"
     lemon_redirect_uri: str = ""
+    logistics_base_url: str = ""
+    logistics_api_token: str = field(default="", repr=False)
 
     @property
     def feishu_redirect_uri(self):
@@ -296,6 +298,8 @@ def load_settings(source=None):
     if allowlist != ("*",) and any(not re.fullmatch(r"[1-9][0-9]{0,19}", v) for v in allowlist):
         raise ValueError("WRITEBACK_VENDOR_ALLOWLIST 须为逗号分隔的 NS 供应商内部 ID，或单独的 *")
     return Settings(
+        logistics_base_url=get("LOGISTICS_BASE_URL").strip().rstrip("/"),
+        logistics_api_token=get("LOGISTICS_CUSTOMS_API_TOKEN").strip(),
         account=account,
         client_id=get("NETSUITE_CLIENT_ID"),
         certificate_id=get("NETSUITE_CERTIFICATE_ID"),

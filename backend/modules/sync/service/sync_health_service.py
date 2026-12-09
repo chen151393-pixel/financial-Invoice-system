@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 
-from ..dao import lemon_run_dao, ns_run_dao, sync_run_dao
+from ..dao import lemon_run_dao, logistics_job_dao, ns_run_dao, sync_run_dao
 from ..policy.sync_health_policy import (
     BATCH_OUTCOMES,
     BATCH_SOURCES,
@@ -31,8 +31,9 @@ def _local_date(at):
 
 
 class SyncHealthService:
-    def __init__(self, engine):
+    def __init__(self, engine, logistics_scope=None):
         self.engine = engine
+        self.logistics_scope = logistics_scope
 
     def health(self, now=None):
         now = now or datetime.now(timezone.utc)
@@ -45,9 +46,14 @@ class SyncHealthService:
                 ns = ns_run_dao.since(connection, start)
                 batches = sync_run_dao.since(connection, start)
                 manual = lemon_run_dao.manual_since(connection, start)
+                logistics = logistics_job_dao.since(connection, start, self.logistics_scope)
         except SQLAlchemyError:
             raise ApiError(503, "同步记录读取失败，请检查业务数据库及迁移状态") from None
         outcomes = defaultdict(list)
+        for row in logistics:
+            outcome = BATCH_OUTCOMES.get(row["phase"])
+            if outcome:
+                outcomes[("logistics", _local_date(row["created_at"]))].append(outcome)
         for row in ns:
             key, outcome = NS_KINDS.get(row["kind"]), NS_OUTCOMES.get(row["status"])
             if key and outcome:

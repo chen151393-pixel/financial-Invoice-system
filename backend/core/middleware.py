@@ -98,7 +98,6 @@ class RequestGuard:
                     in {
                         "/api/invoices/import/preview",
                         "/api/invoices/import/confirm",
-                        "/api/tasks/external-groups/import/preview",
                     }
                     else 128 * 1024
                 )
