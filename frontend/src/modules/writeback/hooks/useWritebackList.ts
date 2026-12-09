@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { listTasks } from "../api";
 import type { TaskList, TaskQuery, WritebackGroup } from "../types";
+import type { BusinessLine } from "../../../shared/components/ui";
 
 const groups: WritebackGroup[] = ["pending", "executing", "applied", "attention", "stale"];
 export function readTaskQuery(params: URLSearchParams): TaskQuery {
@@ -10,6 +11,7 @@ export function readTaskQuery(params: URLSearchParams): TaskQuery {
   const page = Number(params.get("page") || 1);
   const pageSize = Number(params.get("pageSize") || 20);
   return {
+    businessLine: (params.get("businessLine") || "all") as BusinessLine,
     keyword: params.get("keyword") || "",
     taskNo: params.get("taskNo") || "",
     invoiceNo: params.get("invoiceNo") || "",
@@ -33,7 +35,10 @@ export function useWritebackList() {
   const [refresh, setRefresh] = useState(0);
   const requestKey = JSON.stringify([query, refresh]);
   const loading = result.key !== requestKey;
-  const { data, error } = result;
+  // 切换业务归属后不展示其他范围的旧卡片；失败仍保留同一范围的历史结果。
+  const data =
+    result.data?.businessLine && result.data.businessLine !== query.businessLine ? null : result.data;
+  const error = result.error;
   const live = useLiveQuery({
     queryKey: requestKey,
     read: (signal) => listTasks(query, signal),
@@ -48,6 +53,7 @@ export function useWritebackList() {
   function change(patch: Partial<TaskQuery>) {
     const next = { ...query, ...patch };
     const values = new URLSearchParams();
+    values.set("businessLine", next.businessLine || "all");
     if (next.keyword) values.set("keyword", next.keyword);
     for (const key of ["taskNo", "invoiceNo", "supplierName", "parentOrderNo"] as const) {
       if (next[key]) values.set(key, next[key]);

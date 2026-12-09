@@ -9,12 +9,12 @@ from ..dao import (
     declaration_document_dao,
     event_dao,
     supplier_owner_dao,
-    supplier_setting_dao,
     task_dao,
     task_line_dao,
     task_owner_dao,
 )
 from ..policy.task_policy import group_key
+from .supplier_company_reader import notify_for_pairs
 from .supplier_owner_reader import china_today
 from .task_status_service import change_status
 
@@ -58,12 +58,12 @@ def on_review_approved(connection, event):
         change_status(connection, task, "superseded", event.approved_by, "开票依据换版，生成后继任务", now)
     task_line_dao.supersede(connection, changed_tasks, now)
     # 供应商档案关闭通知的，不生成开票任务（2026-10-23 业务确认，只影响之后的审核）
-    muted = supplier_setting_dao.disabled(
-        connection, sorted({line.supplier_id for line in replacements.values() if line.supplier_id})
+    notified = notify_for_pairs(
+        connection, {(line.supplier_id, line.company_id) for line in replacements.values()}
     )
     groups = {}
     for line in replacements.values():
-        if line.supplier_id in muted:
+        if not notified[(line.supplier_id, line.company_id)]:
             continue
         key = group_key(line.supplier_id, line.company_id, line.currency, line.purchase_order_id)
         groups.setdefault(key, []).append(line)
@@ -102,6 +102,8 @@ def _create(connection, event, key, lines, now, predecessors):
         connection,
         {
             "review_id": event.review_id,
+            # 现行事件仅由 NS 采购双审放行产生，不从页面或供应商名称推断归属。
+            "business_line": "trade",
             "predecessor_task_ids": predecessors,
             "review_revision": event.revision,
             "ns_account": event.ns_account,

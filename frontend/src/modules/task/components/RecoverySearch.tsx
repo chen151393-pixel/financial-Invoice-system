@@ -73,9 +73,9 @@ export function RecoverySearch({
       }
     >
       <div className="ui-field rv-month">
-        <span>开票月份</span>
+        <span>出口月份</span>
         <Segmented
-          label="开票月份"
+          label="出口月份"
           value={month}
           options={months}
           disabled={busy}

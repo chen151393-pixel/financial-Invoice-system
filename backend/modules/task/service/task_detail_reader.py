@@ -12,11 +12,11 @@ from ..dao import (
     notification_dao,
     notification_delivery_dao,
     signed_contract_dao,
-    supplier_group_dao,
     task_line_dao,
 )
 from ..policy.delivery_policy import ACTIVE
 from .basis_guard import CHANGED, changed_task_ids
+from .supplier_company_reader import groups_for_tasks
 
 
 def read_details(connection, rows, *, invoice_files_reader):
@@ -47,9 +47,7 @@ def read_details(connection, rows, *, invoice_files_reader):
         [event["actor"] for history in events.values() for event in history]
         + [file["uploaded_by"] for invoice in invoice_files for file in invoice["files"].values()],
     )
-    bindings = supplier_group_dao.by_suppliers(
-        connection, sorted({row["supplier_id"] for row in rows if row["supplier_id"]})
-    )
+    bindings = groups_for_tasks(connection, rows)
     signed = signed_contract_dao.by_orders(connection, sorted({line["purchase_order_id"] for line in lines}))
     return {
         "lines": lines,
@@ -77,7 +75,7 @@ def read_details(connection, rows, *, invoice_files_reader):
                 "scopes": scopes.get(row["id"], []),
                 "actor_names": people,
                 "invoice_files": invoice_files,
-                "binding": bindings.get(row["supplier_id"]),
+                "binding": bindings.get(row["id"]),
             }
             for row in rows
         },

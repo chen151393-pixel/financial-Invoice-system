@@ -1,5 +1,6 @@
 // 与后端 TaskBoard VO 一致；节点归类、计数与下一步提示均由后端给出，前端不推断。
 import type { Capability, TaskStep, TaskSummary } from "./task";
+import type { BusinessAvailability, BusinessLine } from "../../../shared/components/ui";
 
 export type BoardNodeKey = "documents" | "notification" | "invoices" | "comparison" | "completion" | "done";
 
@@ -54,6 +55,8 @@ export interface NotifyGroupBatchResult {
 }
 
 export interface TaskBoard {
+  businessLine?: BusinessLine;
+  availability?: BusinessAvailability;
   nodes: BoardNode[];
   openTotal: number;
   items: BoardItem[];
@@ -65,6 +68,7 @@ export interface TaskBoard {
 }
 
 export interface TaskBoardQuery {
+  businessLine?: BusinessLine;
   groupBy?: "supplier" | "declaration";
   // 兼容发票工作台和旧跟进链接的报关单范围，由后端校验和筛选。
   stage?: string;

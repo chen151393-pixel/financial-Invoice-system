@@ -1,6 +1,6 @@
 """任务和整票指针存取；调用方管理事务和状态。"""
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import false, func, or_, select
 
 from ..entity import invoice_guards, tasks
 
@@ -93,6 +93,8 @@ def parent_order_matches(number, dialect):
 
 def search_clauses(criteria, dialect):
     clauses = keyword_clauses(criteria.keyword)
+    # 全部仅包含首期已接入的外贸，查询范围不改变执行状态、锁或队列。
+    clauses.append(false() if criteria.businessLine == "ecommerce" else tasks.c.business_line == "trade")
     for field, column in (
         (criteria.taskNo, tasks.c.task_no),
         (criteria.invoiceNo, tasks.c.invoice_no),

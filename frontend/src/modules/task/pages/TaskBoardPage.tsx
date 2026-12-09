@@ -6,12 +6,14 @@ import { paths } from "../../../app/paths";
 import {
   Alert,
   Button,
+  BusinessLineFilter,
   Card,
   CardFooter,
   CardHeader,
   EmptyState,
   ErrorState,
   Pagination,
+  PageHeaderControls,
   Skeleton,
   Segmented,
 } from "../../../shared/components/ui";
@@ -61,6 +63,7 @@ export function TaskBoardPage({
   const live = useLiveQuery({
     queryKey: JSON.stringify([query, refresh]),
     paused: uploading || selecting || batch !== null,
+    start: () => setState({ kind: "loading" }),
     read: (signal) => queryTaskBoard(query, signal),
     receive: (data) => {
       setState({ kind: "ready", data });
@@ -134,8 +137,10 @@ export function TaskBoardPage({
     });
   }
 
-  const busy = state.kind === "loading";
-  const board = state.kind === "ready" ? state.data : last;
+  const candidate = state.kind === "ready" ? state.data : last;
+  const board = candidate?.businessLine && candidate.businessLine !== query.businessLine ? null : candidate;
+  const busy = state.kind === "loading" || (state.kind === "ready" && !board);
+  const unavailable = board?.availability?.allowed === false;
   const nodeLabel = query.node
     ? (board?.nodes.find((node) => node.key === query.node)?.label ?? "任务")
     : query.stage
@@ -152,15 +157,24 @@ export function TaskBoardPage({
   const filtered = Boolean(scoped || Object.values(searchValues).some(Boolean));
   // 后端允许登记的本页任务；勾选只在这些任务中生效
   const selectable =
-    state.kind === "ready" ? state.data.items.filter((item) => item.notifyRecord.allowed) : [];
+    state.kind === "ready" && board && !unavailable
+      ? state.data.items.filter((item) => item.notifyRecord.allowed)
+      : [];
   const chosen = selectable.filter((item) => selected.includes(item.task.id));
   const chosenTargets = chosen.flatMap((item) => item.notifyTargets);
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
 
   return (
     <div className="tb">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
-      {board ? (
+      <PageHeaderControls>
+        <BusinessLineFilter
+          value={query.businessLine}
+          disabled={busy || uploading || selecting || batch !== null}
+          onChange={(businessLine) => change({ businessLine, supplierId: "", keyword: "" })}
+        />
+      </PageHeaderControls>
+      <LiveRefreshNotice error={live.error} />
+      {board && !unavailable ? (
         <BoardNodeCards
           nodes={board.nodes}
           openTotal={board.openTotal}
@@ -176,7 +190,7 @@ export function TaskBoardPage({
         <CardHeader
           title={<span id="tb-list-title">{nodeLabel}</span>}
           description={
-            state.kind === "ready"
+            state.kind === "ready" && board && !unavailable
               ? `共 ${state.data.total} 个任务 · ${query.node === "done" ? "最新完成的在前" : "等待最久的在前"}`
               : undefined
           }
@@ -212,17 +226,17 @@ export function TaskBoardPage({
                 <Button
                   size="sm"
                   variant="primary"
-                  disabled={busy || !selectable.length}
+                  disabled={busy || unavailable || !selectable.length}
                   title={!busy && !selectable.length ? "本页没有可登记已通知的任务" : undefined}
                   onClick={() => setSelecting(true)}
                 >
                   批量登记已通知
                 </Button>
               )}
-              <Button size="sm" disabled={busy} onClick={() => setUploading(true)}>
+              <Button size="sm" disabled={busy || unavailable} onClick={() => setUploading(true)}>
                 批量上传回签合同
               </Button>
-              {renderInvoiceUpload?.({ disabled: busy, onUploaded: reload })}
+              {renderInvoiceUpload?.({ disabled: busy || unavailable, onUploaded: reload })}
             </>
           }
         />
@@ -247,6 +261,13 @@ export function TaskBoardPage({
           }
           onRefresh={reload}
         />
+        {board?.businessLine === "all" && board.availability && (
+          <div className="tb-scope">
+            <Alert tone="info" title="业务范围">
+              {board.availability.reason}
+            </Alert>
+          </div>
+        )}
 
         {scoped && (
           <div className="tb-scope">
@@ -346,7 +367,10 @@ export function TaskBoardPage({
           )}
 
           {state.kind === "ready" &&
-            (state.data.items.length ? (
+            board &&
+            (unavailable ? (
+              <EmptyState title="电商开票流程尚未接入" description={board?.availability?.reason} />
+            ) : state.data.items.length ? (
               state.data.items.map((item) => (
                 <BoardTaskItem
                   key={item.task.id}
@@ -389,7 +413,7 @@ export function TaskBoardPage({
             ))}
         </section>
 
-        {state.kind === "ready" && state.data.total > 0 && (
+        {state.kind === "ready" && board && !unavailable && state.data.total > 0 && (
           <CardFooter>
             <Pagination
               label="开票任务分页"

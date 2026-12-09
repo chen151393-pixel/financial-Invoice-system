@@ -8,6 +8,13 @@ tasks = Table(
     schema_metadata,
     Column("id", ID, primary_key=True, autoincrement=True, comment="回写任务主键"),
     Column("task_no", String(40), nullable=False, unique=True, comment="唯一任务编号"),
+    Column(
+        "business_line",
+        String(20),
+        nullable=False,
+        server_default="trade",
+        comment="审核入队时冻结的业务归属：trade 外贸、ecommerce 电商；首期仅外贸",
+    ),
     Column("invoice_id", ID, nullable=False, comment="发票逻辑引用"),
     Column("fingerprint", String(64), nullable=False, comment="审核快照摘要"),
     Column("ns_account", String(100), nullable=False, comment="目标账套"),
@@ -29,6 +36,7 @@ tasks = Table(
     *timestamps(),
     UniqueConstraint("invoice_id", "fingerprint", name="uq_writeback_invoice_snapshot"),
     Index("ix_writeback_queue", "ns_account", "state", "next_query_at"),
+    Index("ix_writeback_line_state_id", "business_line", "state", "id"),
     comment="发票回写准备任务，不执行 NS 写操作",
     **table_options,
 )

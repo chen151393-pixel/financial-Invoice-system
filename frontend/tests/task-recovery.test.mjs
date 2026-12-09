@@ -26,6 +26,23 @@ after(async () => {
   await server?.close();
 });
 
+test("应收业务归属在月份、分页与导出请求中保持一致", async (t) => {
+  const bodies = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return Response.json({ items: [] });
+  });
+  for (const businessLine of ["all", "trade", "ecommerce"]) {
+    const query = { ...queryState.initialRecoveryQuery, businessLine, month: "2026-11", page: 2 };
+    const restored = queryState.readRecoveryQuery(queryState.writeRecoveryQuery(query));
+    assert.deepEqual(restored, query);
+    await api.queryRecovery(restored);
+    await api.exportRecovery(restored);
+    assert.equal(bodies.at(-1).businessLine, businessLine);
+    assert.deepEqual(bodies.at(-1), bodies.at(-2));
+  }
+});
+
 const summary = (tasks, amount, suppliers = 1, unknown = 0) => ({ tasks, suppliers, amount, unknown });
 const task = (id, values = {}) => ({
   taskId: id,
@@ -34,7 +51,8 @@ const task = (id, values = {}) => ({
   expected: "100.00",
   received: "0.00",
   outstanding: "100.00",
-  approvedOn: "2026-10-19",
+  exportDate: "2026-10-19",
+  approvedOn: "2026-12-07",
   dueDate: "2026-11-30",
   collected: false,
   node: "invoices",
@@ -44,7 +62,7 @@ const task = (id, values = {}) => ({
 const board = {
   today: "2026-11-09",
   month: "2026-10",
-  monthLabel: "10月开票",
+  monthLabel: "10月出口",
   dueDate: "2026-11-30",
   defaultMonth: "2026-11",
   cards: {
@@ -132,7 +150,10 @@ test("看板接口路径与地址条件往返", async (t) => {
   );
   assert.equal(calls[0].body.memberId, "none");
   const params = queryState.writeRecoveryQuery({ ...query, view: "overdue", page: 2 });
-  assert.equal(params.toString(), "month=all&memberId=none&orderNo=POE1&view=overdue&page=2");
+  assert.equal(
+    params.toString(),
+    "businessLine=all&month=all&memberId=none&orderNo=POE1&view=overdue&page=2",
+  );
   assert.deepEqual(queryState.readRecoveryQuery(params), { ...query, view: "overdue", page: 2 });
   assert.equal(queryState.readRecoveryQuery(new URLSearchParams("view=fake&page=0")).view, "outstanding");
   assert.equal(paths.viewPath("invoice-recovery"), "/invoice-recovery");
@@ -142,17 +163,17 @@ test("概况卡展示后端数字并以选中状态表示当前清单", () => {
   const markup = render(
     createElement(RecoveryStats, { board, view: "outstanding", disabled: false, onSelect() {} }),
   );
-  assert.match(markup, /10月开票应收回/);
+  assert.match(markup, /10月出口应收回/);
   assert.match(markup, /333 个/);
   assert.match(markup, /¥2,534,636.70 · 24 家 · 剩 21 天 · 2 个金额待确认/);
-  assert.match(markup, /逾期未收回 · 8月、9月开票/);
+  assert.match(markup, /逾期未收回 · 8月、9月出口/);
   assert.match(markup, /超 30 天 1 个/);
   assert.equal(markup.match(/aria-pressed="true"/g).length, 1);
 });
 
 test("三张图卡：月份未到期标注、低回收率警示、集中度图例", () => {
   const markup = render(createElement(RecoveryCharts, { board, activeMember: "6", onBuyer() {} }));
-  assert.match(markup, /按开票月份回收/);
+  assert.match(markup, /按出口月份回收/);
   assert.doesNotMatch(markup, /通知月份|8月通知/);
   assert.match(markup, /93.5%/);
   assert.match(markup, /回收中/);
@@ -176,7 +197,8 @@ test("清单按组展开，任务链接回开票跟进，超出部分折叠", ()
     tasks: 5,
     amount: "500.00",
     unknown: 0,
-    approvedOn: "2026-10-19",
+    exportDate: "2026-10-19",
+    approvedOn: "2026-12-07",
     dueDate: "2026-11-30",
     daysLeft: -3,
     items: ["1", "2", "3", "4", "5"].map((id) => task(id)),
@@ -196,9 +218,10 @@ test("清单按组展开，任务链接回开票跟进，超出部分折叠", ()
     createElement(RecoveryTable, { groups: [group], view: "due", expanded: new Set(["1-3"]), onToggle() {} }),
   );
   assert.match(open, /应开金额/);
-  assert.match(open, /财务审核通过日期/);
+  assert.match(open, /海关出口日期/);
+  assert.match(open, /出口 → 到期/);
   assert.match(open, /2026-10-19/);
-  assert.doesNotMatch(open, /通知日期/);
+  assert.doesNotMatch(open, /通知日期|财务审核通过日期|2026-12-07/);
   assert.equal(open.match(/在开票跟进中查看/g).length, 4);
   assert.match(open, /href="\/tasks\/1"/);
   assert.match(open, /显示其余 1 个任务/);
@@ -215,7 +238,7 @@ test("查询栏一行：月份分段含全部，采购员含未指定", () => {
     }),
   );
   assert.match(markup, />全部</);
-  assert.match(markup, /开票月份/);
+  assert.match(markup, /出口月份/);
   assert.doesNotMatch(markup, /通知月份/);
   const selectedMonths = [...markup.matchAll(/<button\b[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)];
   assert.deepEqual(

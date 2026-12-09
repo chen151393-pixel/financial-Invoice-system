@@ -2,7 +2,7 @@
 
 from datetime import UTC
 
-from backend.modules.source.public import unit_label
+from backend.core.unit_labels import unit_label
 
 from ..policy.followup_policy import fields as followup_fields
 from ..policy.stage_policy import STAGE_LABELS, task_stage
@@ -39,6 +39,7 @@ def order_numbers(lines, names):
 def summary(task, lines, names, contact=None):
     supplier = names["suppliers"].get(task["supplier_id"]) or {}
     return TaskSummary(
+        businessLine=task["business_line"],
         id=str(task["id"]),
         account=task["ns_account"],
         recordNumber=task["record_no"] or "",

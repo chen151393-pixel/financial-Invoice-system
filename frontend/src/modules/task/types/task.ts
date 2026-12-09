@@ -14,6 +14,7 @@ export type TaskStatus =
   | "superseded";
 
 export interface TaskSummary {
+  businessLine?: "trade" | "ecommerce";
   id: string;
   account: string;
   recordNumber: string;

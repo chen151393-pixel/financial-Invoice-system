@@ -23,6 +23,7 @@ TaskStatus = Literal[
 
 
 class TaskSummary(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     id: str
     account: str
     recordNumber: str
@@ -266,6 +267,10 @@ class BoardItem(StrictModel):
 
 
 class TaskBoard(StrictModel):
+    businessLine: Literal["all", "trade", "ecommerce"] = "trade"
+    availability: Capability = Field(
+        default_factory=lambda: Capability(allowed=True, reason="当前为外贸任务。")
+    )
     nodes: list[BoardNode]
     # 进行中（未完成、未被替代）的任务总数
     openTotal: int

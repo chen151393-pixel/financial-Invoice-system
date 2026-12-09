@@ -3,6 +3,9 @@ import { Link } from "react-router";
 import { writebackRequestPath } from "../../../app/paths";
 import {
   Button,
+  BusinessLineFilter,
+  PageHeaderControls,
+  Alert,
   Card,
   CardHeader,
   CardFooter,
@@ -23,6 +26,7 @@ import "../writeback.css";
 
 export function WritebackListPage() {
   const { query, data, error, loading, change, reload, selected, liveError } = useWritebackList();
+  const unavailable = data?.availability?.allowed === false;
   function select(group: WritebackGroup | "") {
     change({ group, state: "", page: 1 });
   }
@@ -48,8 +52,15 @@ export function WritebackListPage() {
   );
   return (
     <div className="wb-prepare">
+      <PageHeaderControls>
+        <BusinessLineFilter
+          value={query.businessLine}
+          disabled={loading}
+          onChange={(businessLine) => change({ businessLine, page: 1 })}
+        />
+      </PageHeaderControls>
       <LiveRefreshNotice error={liveError} />
-      {data?.counts ? (
+      {data?.counts && !unavailable ? (
         <WritebackStats counts={data.counts} selected={selected} onSelect={select} />
       ) : loading ? (
         <Skeleton rows={1} label="正在读取回写概况" />
@@ -57,20 +68,24 @@ export function WritebackListPage() {
       <Card className="wb-task-list">
         <CardHeader
           title="回写任务"
-          description="概况按当前查询条件统计，不受状态和分页影响；历史扫描任务须人工核实。"
+          description={
+            unavailable ? undefined : "概况按当前查询条件统计，不受状态和分页影响；历史扫描任务须人工核实。"
+          }
           actions={
             <>
-              <Segmented<keyof typeof groupLabels>
-                label="按回写状态筛选"
-                value={selected}
-                disabled={loading}
-                options={(Object.keys(groupLabels) as (keyof typeof groupLabels)[]).map((key) => ({
-                  value: key,
-                  label: groupLabels[key],
-                  count: data?.counts?.[key],
-                }))}
-                onChange={(value) => select(value === "all" ? "" : value)}
-              />
+              {!unavailable && (
+                <Segmented<keyof typeof groupLabels>
+                  label="按回写状态筛选"
+                  value={selected}
+                  disabled={loading}
+                  options={(Object.keys(groupLabels) as (keyof typeof groupLabels)[]).map((key) => ({
+                    value: key,
+                    label: groupLabels[key],
+                    count: data?.counts?.[key],
+                  }))}
+                  onChange={(value) => select(value === "all" ? "" : value)}
+                />
+              )}
               <Button disabled={loading} onClick={reload}>
                 刷新列表
               </Button>
@@ -84,6 +99,11 @@ export function WritebackListPage() {
           onSearch={change}
           onReset={reset}
         />
+        {data?.businessLine === "all" && data.availability && (
+          <Alert tone="info" title="业务范围">
+            {data.availability.reason}
+          </Alert>
+        )}
         {loading ? (
           <Skeleton label="正在加载回写任务" />
         ) : error ? (
@@ -92,6 +112,8 @@ export function WritebackListPage() {
             message={error}
             action={<Button onClick={reload}>重新加载</Button>}
           />
+        ) : unavailable ? (
+          <EmptyState title="电商 NS 回写尚未接入" description={data?.availability?.reason} />
         ) : data?.items.length ? (
           <DataTable
             label="回写任务"
@@ -127,7 +149,7 @@ export function WritebackListPage() {
             action={filtered ? <Button onClick={reset}>查看全部任务</Button> : undefined}
           />
         )}
-        {data && !loading && !error && (
+        {data && !unavailable && !loading && !error && (
           <CardFooter>
             <Pagination
               label="回写任务分页"

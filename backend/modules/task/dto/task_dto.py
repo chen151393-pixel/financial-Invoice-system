@@ -45,6 +45,7 @@ class TaskBoardQuery(TaskScopeQuery):
     上线后只同步 NS 正式环境，任务台不提供 NS 环境筛选。
     """
 
+    businessLine: Literal["all", "trade", "ecommerce"] = "trade"
     keyword: str = Field(default="", max_length=120)
     groupBy: Literal["supplier", "declaration"] = "declaration"
     supplierName: str = Field(default="", max_length=120)

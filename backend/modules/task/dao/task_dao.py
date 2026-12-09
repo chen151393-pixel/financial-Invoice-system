@@ -7,6 +7,7 @@ from ..entity import task_lines, tasks
 GROUP_COLUMNS = {"supplier": tasks.c.supplier_id, "declaration": tasks.c.customs_declaration_id}
 BOARD_COLUMNS = (
     tasks.c.id,
+    tasks.c.business_line,
     tasks.c.ns_account,
     tasks.c.supplier_id,
     tasks.c.company_id,
@@ -79,12 +80,16 @@ def conditions(
     record_no="",
     matching_supplier_ids=None,
     matching_order_ids=None,
+    business_line=None,
 ):
     """scope：current（未被替代）/ superseded / all；关键字匹配 CD 编号、供应商或子采购单；可按供应商筛选。
 
     declaration_ids：业务状态、报关单创建日期等条件预先算出的报关单 ID 集合；None 为不限，空集合无结果。
     """
     result = []
+    if business_line is not None:
+        # 首期“全部”仅包含已接入的外贸；电商不能借未接入规则参与金额和办理范围。
+        result.append(false() if business_line == "ecommerce" else tasks.c.business_line == "trade")
     # 独立条件取交集；空匹配集合必须返回空结果，不能按未筛选处理。
     if record_no:
         result.append(tasks.c.record_no.contains(record_no, autoescape=True))
@@ -174,7 +179,7 @@ def declaration_statuses(connection, account):
     return result
 
 
-def supplier_ids(connection, account):
+def supplier_ids(connection, account, *, business_line=None):
     """未被替代的任务涉及的供应商，供筛选下拉使用。"""
     query = (
         select(tasks.c.supplier_id)
@@ -183,6 +188,8 @@ def supplier_ids(connection, account):
     )
     if account:
         query = query.where(tasks.c.ns_account == account)
+    if business_line is not None:
+        query = query.where(false() if business_line == "ecommerce" else tasks.c.business_line == "trade")
     return list(connection.execute(query).scalars())
 
 

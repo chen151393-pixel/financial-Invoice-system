@@ -1,4 +1,4 @@
-"""应收看板：财务审核月份、回收期限、金额、采购员、真实审核链路及页面授权。"""
+"""应收看板：海关出口月份、回收期限、金额、采购员、真实审核链路及页面授权。"""
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -6,7 +6,6 @@ from decimal import Decimal
 import pytest
 from backend.app import create_app
 from backend.core.config import load_settings
-from backend.core.errors import ApiError
 from backend.modules.identity.policy.api_page_policy import required_pages
 from backend.modules.review.public import review_approval_times
 from backend.modules.task.dto.notification_dto import NotificationBatchRecord
@@ -49,6 +48,7 @@ def row(task_id, month="2026-10", *, supplier=1, company=3, member="5", status="
         "node": "invoices",
         "node_label": "待供应商开票",
         "approved_on": approved_day,
+        "export_on": approved_day,
         "month": month,
         "due": policy.due_date(month),
         "collected": policy.collected(status),
@@ -135,7 +135,7 @@ def test_board_filters_views_and_pagination():
         row(4, "2026-11", supplier=4, name="诸暨华毅", status="completed", company=4),
     ]
     board = RecoveryService.board(rows, RecoveryQuery(), TODAY)
-    assert board.month == "2026-11" and board.dueDate == "2026-12-31" and board.monthLabel == "11月开票"
+    assert board.month == "2026-11" and board.dueDate == "2026-12-31" and board.monthLabel == "11月出口"
     assert board.cards.due.tasks == 3 and board.cards.outstanding.tasks == 2
     assert board.cards.overdue.tasks == 1 and board.list.summary.tasks == 2
     assert [o.id for o in board.options.buyers] == ["5", "none"]
@@ -218,7 +218,9 @@ def notify(services, task_id, day):
     assert services["notifications"].record_batch(body, USER).recorded
 
 
-def test_real_task_enters_cohort_on_finance_approval_without_notification(engine, app_services, approved):
+def test_real_task_enters_export_month_before_notification_and_after_late_approval(
+    engine, app_services, approved
+):
     task_id = approved["id"]
     service = RecoveryService(engine)
     now = datetime(2026, 11, 27, 4, tzinfo=UTC)
@@ -230,8 +232,9 @@ def test_real_task_enters_cohort_on_finance_approval_without_notification(engine
         )
         connection.execute(
             text("UPDATE review_records SET approved_at=:approved WHERE id=:id"),
-            {"approved": datetime(2026, 10, 19, 2), "id": approved["review_id"]},
+            {"approved": datetime(2026, 11, 2, 2), "id": approved["review_id"]},
         )
+        connection.execute(text("UPDATE review_customs_receipts SET export_date='2026-10-19'"))
         connection.execute(
             text(
                 "INSERT INTO task_supplier_owners (supplier_id, company_id, member_id, member_name, "
@@ -245,7 +248,7 @@ def test_real_task_enters_cohort_on_finance_approval_without_notification(engine
             },
         )
     month = "2026-10"
-    # 合同尚未归档、没有通知记录，也按财务审核日期进入开票月份；读取不改变流程事实。
+    # 10月出口、11月审核；合同尚未归档且没有通知，也归10月应收，读取不改变流程。
     pending = service.browse(RecoveryQuery(month=month, view="due"), now)
     assert pending.cards.due.tasks == 1 and pending.cards.outstanding.tasks == 1
     assert pending.list.items[0].items[0].node == "documents"
@@ -254,13 +257,14 @@ def test_real_task_enters_cohort_on_finance_approval_without_notification(engine
         assert connection.execute(text("SELECT status FROM task_tasks")).scalar() == "documents_pending"
     prepare_all(app_services, task_id)
     notify(app_services, task_id, today - timedelta(days=1))
-    # 11月才通知不挪动10月财务审核的月份，也不重复计数。
+    # 11月才通知不挪动10月出口的月份，也不重复计数。
     assert service.browse(RecoveryQuery(month="2026-11"), now).cards.due.tasks == 0
     board = service.browse(RecoveryQuery(month=month, view="due"), now)
     assert board.cards.due.tasks == 1 and board.cards.due.amount == "120.50"
     assert board.cards.outstanding.amount == "120.50" and board.cards.overdue.tasks == 0
     group = board.list.items[0]
-    assert group.approvedOn == group.items[0].approvedOn == "2026-10-19"
+    assert group.exportDate == group.items[0].exportDate == "2026-10-19"
+    assert group.approvedOn == group.items[0].approvedOn == "2026-11-02"
     assert group.notifiedOn == group.approvedOn  # 旧客户端的一版本日期别名。
     assert group.memberName == "纪琴" and group.items[0].recordNo == "CD870"
     assert group.items[0].nodeLabel == "待供应商开票" and group.dueDate == policy.due_date(month).isoformat()
@@ -275,8 +279,9 @@ def test_real_task_enters_cohort_on_finance_approval_without_notification(engine
     assert done.cards.overdue.tasks == 0 and done.list.total == 1
     exported = service.export(RecoveryQuery(month=month, view="collected", pageSize=1), later)
     lines = exported.content.lstrip("\ufeff").splitlines()
-    assert exported.count == 1 and lines[0].startswith("开票月份,供应商") and "CD870" in lines[1]
-    assert "财务审核通过日期" in lines[0] and "2026-10-19" in lines[1]
+    assert exported.count == 1 and lines[0].startswith("出口月份,供应商") and "CD870" in lines[1]
+    assert "海关出口日期" in lines[0] and "2026-10-19" in lines[1]
+    assert "2026-11-02" not in lines[1]
     assert exported.filename == f"invoice-recovery-{month}-collected.csv"
 
 
@@ -287,7 +292,9 @@ def test_real_task_enters_cohort_on_finance_approval_without_notification(engine
         (datetime(2026, 10, 31, 16), "2026-11", "2026-11-01"),
     ],
 )
-def test_approval_month_uses_china_date_not_task_generation_date(engine, approved, approved_at, month, day):
+def test_export_date_is_a_calendar_date_independent_of_approval_and_generation(
+    engine, approved, approved_at, month, day
+):
     with engine.begin() as connection:
         connection.execute(
             text("UPDATE review_records SET approved_at=:time WHERE id=:id"),
@@ -295,14 +302,15 @@ def test_approval_month_uses_china_date_not_task_generation_date(engine, approve
         )
         # 双审核后放行可能晚于财务审核，不能按任务创建时间误归到12月。
         connection.execute(text("UPDATE task_tasks SET created_at=:time"), {"time": datetime(2026, 12, 2)})
+        connection.execute(text("UPDATE review_customs_receipts SET export_date=:day"), {"day": day})
     board = RecoveryService(engine).browse(
         RecoveryQuery(month=month, view="due"), datetime(2026, 12, 15, tzinfo=UTC)
     )
     assert board.cards.due.tasks == 1
-    assert board.list.items[0].items[0].approvedOn == day
+    assert board.list.items[0].items[0].exportDate == day
 
 
-def test_reapproval_counts_only_successor_in_its_finance_approval_month(ns, engine, app_services, approved):
+def test_reapproval_counts_only_successor_and_keeps_original_export_month(ns, engine, app_services, approved):
     with engine.begin() as connection:
         connection.execute(
             text("UPDATE review_records SET approved_at=:time WHERE id=:id"),
@@ -322,16 +330,20 @@ def test_reapproval_counts_only_successor_in_its_finance_approval_month(ns, engi
         assert times[new["review_id"]] == datetime(2026, 11, 2)
     service = RecoveryService(engine)
     now = datetime(2026, 11, 27, tzinfo=UTC)
-    assert service.browse(RecoveryQuery(month="2026-10"), now).cards.due.tasks == 0
+    assert service.browse(RecoveryQuery(month="2026-11"), now).cards.due.tasks == 0
+    assert service.browse(RecoveryQuery(month="2026-10"), now).cards.due.tasks == 1
     current = service.browse(RecoveryQuery(month="all", view="due"), now)
     assert current.cards.due.tasks == 1 and current.cards.due.amount == "119.00"
     assert current.list.items[0].items[0].approvedOn == "2026-11-02"
+    assert current.list.items[0].items[0].exportDate == "2026-10-29"
 
 
-def test_missing_approval_date_cannot_fall_back_to_task_creation(engine, approved, monkeypatch):
+def test_missing_approval_audit_date_does_not_replace_real_export_date(engine, approved, monkeypatch):
     monkeypatch.setattr("backend.modules.task.service.recovery_service.review_approval_times", lambda *_: {})
-    with pytest.raises(ApiError, match="缺少财务审核通过记录"):
-        RecoveryService(engine).browse(RecoveryQuery(month="all"))
+    board = RecoveryService(engine).browse(RecoveryQuery(month="all"))
+    assert board.cards.due.tasks == 1 and board.unclassified.tasks == 0
+    assert board.list.items[0].items[0].exportDate == "2026-10-29"
+    assert board.list.items[0].items[0].approvedOn is None
 
 
 def test_http_route_and_page_permission(engine, env):

@@ -6,11 +6,12 @@ from decimal import Decimal
 
 from backend.modules.source.public import workbench_line_labels
 
-from ..dao import notification_dao, supplier_group_dao, workbench_task_dao
+from ..dao import notification_dao, workbench_task_dao
 from ..policy.board_policy import NODE_LABELS
 from ..policy.followup_policy import amounts
 from ..policy.task_policy import OPEN_STATUSES, STATUS_LABELS, STATUS_REASONS
 from .board_facts import board_facts
+from .supplier_company_reader import groups_for_tasks
 
 
 def waiting_days(created_at, now):
@@ -23,13 +24,13 @@ UNBOUND_NAME_LIMIT = 5
 
 def unbound_notify_suppliers(connection, tasks):
     """tasks：workbench_tasks 的结果（调用方可先按账套筛选）。
-    处于“待通知供应商”节点、但供应商没有绑定任何企微开票群的任务，按供应商汇总：
+    处于“待通知供应商”节点、但当前采购抬头没有有效企微群绑定记录的任务，按供应商汇总：
     {suppliers: 家数, tasks: 任务数, names: 任务最多的前 5 家名称}。
-    “未绑定”与供应商档案的“未绑定”筛选同一口径（没有任何绑定，停用的绑定不算未绑定）。"""
-    bound = set(supplier_group_dao.supplier_ids(connection))
+    优先读取抬头配置，未独立维护时沿用默认群；停用但保留的绑定不算未绑定。"""
+    bindings = groups_for_tasks(connection, tasks)
     found = defaultdict(lambda: {"tasks": 0, "name": ""})
     for task in tasks:
-        if task["node"] != "notification" or task["supplier_id"] in bound:
+        if task["node"] != "notification" or bindings.get(task["id"]):
             continue
         own = found[task["supplier_id"]]
         own["tasks"] += 1
@@ -42,8 +43,8 @@ def unbound_notify_suppliers(connection, tasks):
     }
 
 
-def workbench_tasks(connection, now, *, task_ids=None):
-    tasks, lines = workbench_task_dao.read(connection, task_ids)
+def workbench_tasks(connection, now, *, task_ids=None, business_line=None):
+    tasks, lines = workbench_task_dao.read(connection, task_ids, business_line=business_line)
     context = workbench_line_labels(connection, [line["purchase_line_id"] for line in lines])
     grouped = defaultdict(list)
     for line in lines:

@@ -208,7 +208,7 @@ export function TaskDetailPage({
   const superseded = data.sourceStatus === "superseded";
   return (
     <div className="it-page itd-page">
-      <LiveRefreshNotice paused={live.paused} error={live.error} />
+      <LiveRefreshNotice error={live.error} />
       {data.task.predecessorTaskIds?.length > 0 && (
         <p className="itd-predecessors">
           前序任务：

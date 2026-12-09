@@ -2,7 +2,8 @@
 
 from collections import defaultdict
 
-from ..dao import supplier_setting_dao, task_dao, task_line_dao
+from ..dao import task_dao, task_line_dao
+from .supplier_company_reader import notify_for_pairs
 
 
 def review_task_outcomes(connection, lines):
@@ -21,8 +22,7 @@ def review_task_outcomes(connection, lines):
         for line in task_lines
         if line["task_id"] in active_tasks
     }
-    suppliers = sorted({line["supplier_id"] for line in lines if line["supplier_id"]})
-    muted = supplier_setting_dao.disabled(connection, suppliers)
+    notified = notify_for_pairs(connection, {(line["supplier_id"], line["company_id"]) for line in lines})
     results = defaultdict(lambda: {"created": set(), "reused": set(), "muted": 0, "missing": 0})
     for line in lines:
         review_id = line["review_id"]
@@ -30,7 +30,7 @@ def review_task_outcomes(connection, lines):
         task = by_basis.get((line["purchase_line_id"], line["purchase_basis_id"]))
         if task:
             result["created" if task["review_id"] == review_id else "reused"].add(task["id"])
-        elif line["supplier_id"] in muted:
+        elif not notified[(line["supplier_id"], line["company_id"])]:
             result["muted"] += 1
         else:
             result["missing"] += 1

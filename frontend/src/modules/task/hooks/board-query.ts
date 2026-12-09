@@ -1,4 +1,5 @@
 import type { BoardNodeKey, TaskBoardQuery } from "../types/board";
+import type { BusinessLine } from "../../../shared/components/ui";
 
 const NODE_KEYS: readonly BoardNodeKey[] = [
   "documents",
@@ -27,6 +28,7 @@ function pageNumber(value: string | null, fallback: number) {
 /** 地址只保存查询与分页状态；业务过滤和参数合法性由后端处理。 */
 export function readBoardQuery(params: URLSearchParams): TaskBoardQuery {
   return {
+    businessLine: (params.get("businessLine") || "all") as BusinessLine,
     groupBy: params.get("groupBy") === "declaration" ? "declaration" : "supplier",
     keyword: params.get("keyword") || "",
     supplierId: params.get("supplierId") || "",
@@ -39,6 +41,7 @@ export function readBoardQuery(params: URLSearchParams): TaskBoardQuery {
 
 export function writeBoardQuery(query: TaskBoardQuery): URLSearchParams {
   const params = new URLSearchParams();
+  params.set("businessLine", query.businessLine || "all");
   if (query.groupBy === "declaration") params.set("groupBy", query.groupBy);
   for (const key of TEXT_KEYS) if (query[key]) params.set(key, query[key]);
   if (query.node) params.set("node", query.node);

@@ -13,6 +13,7 @@ from backend.core.errors import ApiError
 from ..dao import notification_dao, supplier_task_dao, task_dao
 from ..mapper import task_mapper
 from ..policy.board_policy import NODE_HINTS, NODE_LABELS, NODES, next_action
+from ..policy.business_line_policy import availability
 from ..policy.notification_group_policy import member_revision, record_block
 from ..policy.supplier_task_policy import board_item as merge_board_item
 from ..policy.supplier_task_policy import steps_and_node
@@ -63,6 +64,7 @@ class TaskBoardService:
                     record_no=query.recordNo,
                     matching_supplier_ids=filters["supplier_ids"],
                     matching_order_ids=filters["order_ids"],
+                    business_line=query.businessLine,
                 )
                 if query.groupBy == "supplier":
                     return self._supplier_board(connection, query, where, offset)
@@ -103,12 +105,14 @@ class TaskBoardService:
                 page_rows = [loaded[task_id] for task_id in page_ids]
                 facts = board_facts(connection, page_rows, node_facts=facts)
                 contacts = notification_dao.latest_sent_by_tasks(connection, page_ids)
-                supplier_ids = task_dao.supplier_ids(connection, "")
+                supplier_ids = task_dao.supplier_ids(connection, "", business_line=query.businessLine)
         except SQLAlchemyError:
             raise ApiError(503, READ_ERROR) from None
         page_lines = [line for row in page_rows for line in facts[row["id"]]["lines"]]
         names = self.queries.names(page_rows, page_lines)
         return TaskBoard(
+            businessLine=query.businessLine,
+            availability=availability(query.businessLine),
             nodes=[
                 BoardNode(key=key, label=NODE_LABELS[key], hint=NODE_HINTS[key], count=counts[key])
                 for key in NODES
@@ -177,13 +181,17 @@ class TaskBoardService:
             for key in page_keys
         ]
         return TaskBoard(
+            businessLine=query.businessLine,
+            availability=availability(query.businessLine),
             nodes=[
                 BoardNode(key=key, label=NODE_LABELS[key], hint=NODE_HINTS[key], count=counts[key])
                 for key in NODES
             ],
             openTotal=sum(node != "done" for node in nodes.values()),
             items=items,
-            suppliers=self.queries.supplier_options(task_dao.supplier_ids(connection, "")),
+            suppliers=self.queries.supplier_options(
+                task_dao.supplier_ids(connection, "", business_line=query.businessLine)
+            ),
             total=len(selected),
             page=query.page,
             pageSize=query.pageSize,

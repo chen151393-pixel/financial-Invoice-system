@@ -8,6 +8,7 @@ Id = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,18}$")]
 
 
 class TaskQuery(StrictModel):
+    businessLine: Literal["all", "trade", "ecommerce"] = "trade"
     keyword: str = Field(default="", max_length=100)
     taskNo: str = Field(default="", max_length=100)
     invoiceNo: str = Field(default="", max_length=100)

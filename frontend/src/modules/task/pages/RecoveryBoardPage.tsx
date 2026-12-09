@@ -3,6 +3,8 @@ import {
   Alert,
   Badge,
   Button,
+  BusinessLineFilter,
+  PageHeaderControls,
   Card,
   CardHeader,
   EmptyState,
@@ -40,18 +42,71 @@ export function RecoveryBoardPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const board = state.data;
   const busy = state.kind === "loading";
-  if (!board) {
-    return state.kind === "error" ? (
-      <ErrorState
-        title="应收看板读取失败"
-        message={state.message}
-        action={<Button onClick={reload}>重试</Button>}
+  const scopeControl = (
+    <PageHeaderControls>
+      <BusinessLineFilter
+        value={query.businessLine}
+        disabled={busy}
+        onChange={(businessLine) =>
+          search({
+            ...query,
+            businessLine,
+            memberId: "",
+            companyId: "",
+            supplierName: "",
+            orderNo: "",
+            page: 1,
+          })
+        }
       />
-    ) : (
-      <Skeleton rows={6} label="正在读取应收看板" />
+    </PageHeaderControls>
+  );
+  if (!board) {
+    return (
+      <>
+        {scopeControl}
+        {state.kind === "error" ? (
+          <ErrorState
+            title="应收看板读取失败"
+            message={state.message}
+            action={<Button onClick={reload}>重试</Button>}
+          />
+        ) : (
+          <Skeleton rows={6} label="正在读取应收看板" />
+        )}
+      </>
     );
   }
   const list = board.list;
+  const scopeChanged = Boolean(board.businessLine && board.businessLine !== query.businessLine);
+  if (scopeChanged || board.availability?.allowed === false) {
+    return (
+      <div className="rv-page" aria-busy={busy}>
+        {scopeControl}
+        <RecoverySearch
+          key="scope-query"
+          board={board}
+          query={query}
+          busy={busy}
+          onSearch={search}
+          onRefresh={reload}
+        />
+        {state.kind === "error" ? (
+          <ErrorState
+            title="应收看板读取失败"
+            message={state.message}
+            action={<Button onClick={reload}>重试</Button>}
+          />
+        ) : scopeChanged ? (
+          <Skeleton label="正在读取当前业务归属的应收看板" />
+        ) : (
+          <Card>
+            <EmptyState title="电商开票流程尚未接入" description={board.availability?.reason} />
+          </Card>
+        )}
+      </div>
+    );
+  }
   const amountLabel = list.view === "outstanding" || list.view === "overdue" ? "未收回" : "应开";
   function toggle(key: string) {
     setExpanded((current) => {
@@ -64,6 +119,7 @@ export function RecoveryBoardPage() {
   const allOpen = list.items.length > 0 && list.items.every((group) => expanded.has(group.key));
   return (
     <div className="rv-page" aria-busy={busy}>
+      {scopeControl}
       {state.kind === "error" && (
         <Alert tone="danger" title="刷新失败，仍显示上次结果">
           {state.message}
@@ -75,7 +131,24 @@ export function RecoveryBoardPage() {
         disabled={busy}
         onSelect={(view) => search({ ...query, view, page: 1 })}
       />
-      <RecoverySearch board={board} query={query} busy={busy} onSearch={search} onRefresh={reload} />
+      <RecoverySearch
+        key="scope-query"
+        board={board}
+        query={query}
+        busy={busy}
+        onSearch={search}
+        onRefresh={reload}
+      />
+      {Boolean(board.unclassified?.tasks) && (
+        <Alert tone="warning" title="出口日期待核实">
+          {board.unclassified?.reason}
+        </Alert>
+      )}
+      {board.businessLine === "all" && board.availability && (
+        <Alert tone="info" title="业务范围">
+          {board.availability.reason}
+        </Alert>
+      )}
 
       <SectionTitle
         title="回收概况"
@@ -119,7 +192,7 @@ export function RecoveryBoardPage() {
               >
                 {allOpen ? "收起全部" : "展开全部"}
               </Button>
-              <Button disabled={exporting || !list.total} onClick={() => void download()}>
+              <Button disabled={busy || exporting || !list.total} onClick={() => void download()}>
                 {exporting ? "导出中…" : "导出清单"}
               </Button>
             </>
@@ -135,7 +208,7 @@ export function RecoveryBoardPage() {
         ) : (
           <EmptyState
             title={`没有${VIEW_TITLES[list.view]}的任务`}
-            description="可切换开票月份或上方卡片，或清除筛选条件后再看"
+            description="可切换出口月份或上方卡片，或清除筛选条件后再看"
           />
         )}
         {list.total > 0 && (

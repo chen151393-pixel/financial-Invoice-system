@@ -1,6 +1,12 @@
 """应收看板响应；金额为两位小数字符串，应开缺失的任务只计件数（unknown）。"""
 
+from typing import Literal
+
+from pydantic import Field
+
 from backend.core.dto import StrictModel
+
+from .capability import Capability
 
 
 class RecoverySummary(StrictModel):
@@ -71,15 +77,17 @@ class RecoveryConcentration(StrictModel):
 
 
 class RecoveryTask(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     taskId: str
     recordNo: str
     orders: list[str]
     expected: str | None = None
     received: str | None = None
     outstanding: str | None = None
-    approvedOn: str
+    exportDate: str
+    approvedOn: str | None = None
     # 旧看板客户端的日期字段别名；一版本后移除，不表示供应商实际通知时间。
-    notifiedOn: str
+    notifiedOn: str | None = None
     dueDate: str
     collected: bool
     node: str
@@ -87,6 +95,7 @@ class RecoveryTask(StrictModel):
 
 
 class RecoveryGroup(StrictModel):
+    businessLine: Literal["trade", "ecommerce"] = "trade"
     key: str
     supplierId: int | None = None
     supplierName: str
@@ -97,8 +106,9 @@ class RecoveryGroup(StrictModel):
     tasks: int
     amount: str
     unknown: int
-    approvedOn: str
-    notifiedOn: str
+    exportDate: str
+    approvedOn: str | None = None
+    notifiedOn: str | None = None
     dueDate: str
     daysLeft: int | None = None
     items: list[RecoveryTask]
@@ -125,12 +135,22 @@ class RecoveryOptions(StrictModel):
     months: list[RecoveryOption]
 
 
+class RecoveryUnclassified(StrictModel):
+    tasks: int = 0
+    reason: str = ""
+
+
 class RecoveryBoard(StrictModel):
+    businessLine: Literal["all", "trade", "ecommerce"] = "trade"
+    availability: Capability = Field(
+        default_factory=lambda: Capability(allowed=True, reason="当前为外贸任务。")
+    )
     today: str
     month: str
     monthLabel: str
     dueDate: str | None = None
     defaultMonth: str
+    unclassified: RecoveryUnclassified = Field(default_factory=RecoveryUnclassified)
     cards: RecoveryCards
     months: list[RecoveryMonth]
     recentRate: float | None = None
@@ -144,3 +164,5 @@ class RecoveryExport(StrictModel):
     filename: str
     content: str
     count: int
+    excludedTasks: int = 0
+    notice: str = ""

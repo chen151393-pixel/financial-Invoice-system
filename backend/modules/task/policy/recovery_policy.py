@@ -1,7 +1,8 @@
 """应收看板口径，纯函数，只读。
 
-- 开票月份：任务所关联财务审核记录的通过日期（北京时间）所在月份，不要求通知已发送。
-- 回收期限：开票月份的次月最后一天（中国日期）；当天仍算未逾期。
+- 应收月份：任务所关联真实海关报关单的出口日期所在月份，不要求通知已发送。
+- 回收期限：出口月份的次月最后一天（中国日期）；当天仍算未逾期。
+- 日期缺失或报关来源不唯一：由 Service 标记为待核实，不以审核、通知、NS 日期兜底。
 - 已收回：发票全部收齐，即任务进入 资料待补齐 或 已完成；部分收票仍算未收回，金额取未收部分。
 - 采购员：供应商 × 采购抬头 的当前负责人（今天已生效的最新版本）；没有负责人为“未指定”。
 - 金额：应开金额缺失的任务按件数统计，金额不计入合计，并在 unknown 中给出件数，不以 0 冒充。
@@ -40,7 +41,7 @@ def due_date(month):
 
 
 def default_month(today):
-    """每次查询按北京时间日期默认显示当月开票任务。"""
+    """每次查询按北京时间日期默认显示当月出口任务。"""
     return month_of(today)
 
 
@@ -134,7 +135,7 @@ def months(rows, today):
                 "month": month,
                 "label": month_label(month),
                 "dueDate": due.isoformat(),
-                # closed 已过期限；due 本月到期；open 本月审核通过、尚在回收期
+                # closed 已过期限；due 本月到期；open 本月出口、尚在回收期
                 "state": "closed" if due < today else "open" if month == current else "due",
                 "tasks": len(own),
                 "collected": done,
@@ -223,12 +224,14 @@ def groups(rows, view, today):
         grouped[(row["supplier_id"], row["company_id"])].append(row)
     result = []
     for (supplier_id, company_id), own in grouped.items():
-        own.sort(key=lambda row: (-(amount_of(row) or ZERO), row["approved_on"], row["id"]))
+        own.sort(key=lambda row: (-(amount_of(row) or ZERO), row["export_on"], row["id"]))
         amount, unknown = total([amount_of(row) for row in own])
         due = min(row["due"] for row in own)
+        approved = min((row["approved_on"] for row in own if row["approved_on"]), default=None)
         result.append(
             {
                 "key": f"{supplier_id or 0}-{company_id or 0}",
+                "businessLine": own[0].get("business_line", "trade"),
                 "supplierId": supplier_id,
                 "supplierName": own[0]["supplier"],
                 "companyId": company_id,
@@ -238,22 +241,25 @@ def groups(rows, view, today):
                 "tasks": len(own),
                 "amount": money(amount),
                 "unknown": unknown,
-                "approvedOn": min(row["approved_on"] for row in own).isoformat(),
-                # 旧看板客户端兼容一版本；升级到 approvedOn 后删除此日期别名。
-                "notifiedOn": min(row["approved_on"] for row in own).isoformat(),
+                "exportDate": min(row["export_on"] for row in own).isoformat(),
+                # 旧客户端兼容一版本：保留真实审核日期，不再用于月份、期限或排序。
+                "approvedOn": approved.isoformat() if approved else None,
+                "notifiedOn": approved.isoformat() if approved else None,
                 "dueDate": due.isoformat(),
                 # 未收回才有剩余天数；负数为已逾期天数
                 "daysLeft": (due - today).days if any(not row["collected"] for row in own) else None,
                 "items": [
                     {
                         "taskId": str(row["id"]),
+                        "businessLine": row.get("business_line", "trade"),
                         "recordNo": row["record_no"] or "",
                         "orders": row["orders"],
                         "expected": money(row["expected"]),
                         "received": money(row["received"]),
                         "outstanding": money(open_amount(row)),
-                        "approvedOn": row["approved_on"].isoformat(),
-                        "notifiedOn": row["approved_on"].isoformat(),
+                        "exportDate": row["export_on"].isoformat(),
+                        "approvedOn": row["approved_on"].isoformat() if row["approved_on"] else None,
+                        "notifiedOn": row["approved_on"].isoformat() if row["approved_on"] else None,
                         "dueDate": row["due"].isoformat(),
                         "collected": row["collected"],
                         "node": row["node"],

@@ -1,4 +1,7 @@
+import type { BusinessAvailability, BusinessLine } from "../../shared/components/ui";
+
 export interface TaskSummary {
+  businessLine?: "trade" | "ecommerce";
   id: string;
   taskNo: string;
   invoiceId: string;
@@ -15,6 +18,8 @@ export interface TaskSummary {
   writeback: { allowed: boolean; reason: string };
 }
 export interface TaskList {
+  businessLine?: BusinessLine;
+  availability?: BusinessAvailability;
   items: TaskSummary[];
   total: number;
   page: number;
@@ -25,6 +30,7 @@ export interface TaskList {
 }
 export type WritebackGroup = "pending" | "executing" | "applied" | "attention" | "stale";
 export interface TaskQuery {
+  businessLine?: BusinessLine;
   keyword: string;
   taskNo: string;
   invoiceNo: string;

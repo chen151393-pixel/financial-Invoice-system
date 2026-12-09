@@ -1,0 +1,114 @@
+"""采购首期业务归属：冻结身份、统计分页导出一致，未接入电商不冒充空台账。"""
+
+from datetime import UTC, datetime
+
+import pytest
+from backend.core.errors import ApiError
+from backend.modules.task.dao import task_dao
+from backend.modules.task.dto.recovery_dto import RecoveryQuery
+from backend.modules.task.dto.task_dto import TaskBoardQuery
+from backend.modules.task.entity import tasks
+from backend.modules.task.service.recovery_service import RecoveryService
+from backend.modules.task.service.task_board_service import TaskBoardService
+from backend.modules.writeback.dto.task_dto import TaskQuery
+from backend.modules.writeback.entity import tasks as writeback_tasks
+from backend.tests.test_matching import world as world
+from backend.tests.test_task import app_services as app_services
+from backend.tests.test_task import approved as approved
+from backend.tests.test_task import engine as engine
+from backend.tests.test_task import ns as ns
+from backend.tests.test_writeback_prepare import prepared as prepared
+from pydantic import ValidationError
+from sqlalchemy import select
+
+
+@pytest.mark.parametrize("model", [RecoveryQuery, TaskBoardQuery, TaskQuery])
+def test_legacy_default_and_strict_query_values(model):
+    assert model().businessLine == "trade"
+    for value in ("all", "trade", "ecommerce"):
+        assert model(businessLine=value).businessLine == value
+    with pytest.raises(ValidationError):
+        model(businessLine="other")
+
+
+@pytest.mark.parametrize("group_by", ["supplier", "declaration"])
+def test_board_filters_before_grouping_counts_and_paging(engine, app_services, approved, group_by):
+    assert approved["business_line"] == "trade"
+    # 隔离的未来电商记录刻意复用同一供应商、抬头、账套，不能被合并办理扩入外贸。
+    with engine.begin() as connection:
+        values = dict(connection.execute(select(tasks).where(tasks.c.id == approved["id"])).mappings().one())
+        values.pop("id")
+        values.update(business_line="ecommerce", group_key="f" * 64)
+        connection.execute(tasks.insert().values(**values))
+    service = TaskBoardService(engine, app_services["tasks"].directory, app_services["tasks"])
+    for line in ("all", "trade"):
+        result = service.browse(TaskBoardQuery(businessLine=line, groupBy=group_by, pageSize=1))
+        assert result.availability.allowed and result.businessLine == line
+        assert result.total == result.openTotal == 1
+        assert sum(node.count for node in result.nodes) == 1
+        assert result.items[0].task.businessLine == "trade"
+        assert result.items[0].task.id == str(approved["id"])
+        assert result.items[0].taskIds in ([], [str(approved["id"])])
+    empty = service.browse(TaskBoardQuery(businessLine="ecommerce", groupBy=group_by))
+    assert not empty.availability.allowed and "尚未接入" in empty.availability.reason
+    assert not empty.items and not empty.suppliers
+    assert empty.total == empty.openTotal == sum(node.count for node in empty.nodes) == 0
+    with engine.connect() as connection:
+        assert task_dao.get(connection, approved["id"])["status"] == approved["status"]
+
+
+def test_recovery_scope_controls_cards_options_and_export(engine, approved):
+    with engine.begin() as connection:
+        values = dict(connection.execute(select(tasks).where(tasks.c.id == approved["id"])).mappings().one())
+        values.pop("id")
+        values.update(business_line="ecommerce", group_key="e" * 64, review_id=987654)
+        connection.execute(tasks.insert().values(**values))
+    service = RecoveryService(engine)
+    now = datetime.now(UTC)
+    results = []
+    for line in ("trade", "all"):
+        query = RecoveryQuery(businessLine=line, month="all", view="due", pageSize=1)
+        result = service.browse(query, now)
+        results.append(result)
+        assert result.cards.due.tasks == result.list.summary.tasks == 1
+        assert result.list.items[0].items[0].taskId == str(approved["id"])
+        assert service.export(query, now).count == 1
+    assert results[0].cards == results[1].cards
+    assert results[0].options == results[1].options
+    empty = service.browse(RecoveryQuery(businessLine="ecommerce"), now)
+    assert not empty.availability.allowed and "尚未接入" in empty.availability.reason
+    assert not empty.list.items and not empty.options.companies
+    assert empty.cards.due.tasks == 0
+    with pytest.raises(ApiError, match="尚未接入") as error:
+        service.export(RecoveryQuery(businessLine="ecommerce"), now)
+    assert error.value.status == 409
+
+
+def test_writeback_counts_and_paging_share_scope_without_changing_snapshot(engine, prepared):
+    with engine.begin() as connection:
+        original = dict(
+            connection.execute(select(writeback_tasks).where(writeback_tasks.c.id == prepared.task_id))
+            .mappings()
+            .one()
+        )
+        values = {key: value for key, value in original.items() if key != "id"}
+        values.update(business_line="ecommerce", task_no="FUTURE-ECOMMERCE", fingerprint="e" * 64)
+        connection.execute(writeback_tasks.insert().values(**values))
+    assert original["business_line"] == "trade"
+    for line in ("all", "trade"):
+        result = prepared.service.list(TaskQuery(businessLine=line, pageSize=1))
+        assert result["total"] == result["counts"]["all"] == 1
+        assert result["items"][0]["businessLine"] == "trade"
+        assert sum(item["count"] for item in result["states"]) == 1
+        page = prepared.service.list(TaskQuery(businessLine=line, page=2, pageSize=1))
+        assert not page["items"] and page["counts"] == result["counts"]
+    empty = prepared.service.list(TaskQuery(businessLine="ecommerce"))
+    assert not empty["availability"]["allowed"] and "尚未接入" in empty["availability"]["reason"]
+    assert empty["total"] == empty["counts"]["all"] == 0 and not empty["items"]
+    with engine.connect() as connection:
+        current = dict(
+            connection.execute(select(writeback_tasks).where(writeback_tasks.c.id == prepared.task_id))
+            .mappings()
+            .one()
+        )
+    assert current == original

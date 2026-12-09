@@ -1,12 +1,14 @@
 """工作台当前任务事实，包含已完成但不包含已被替代版本。"""
 
-from sqlalchemy import select
+from sqlalchemy import false, select
 
 from ..entity import task_lines, tasks
 
 
-def read(connection, task_ids=None):
+def read(connection, task_ids=None, *, business_line=None):
     where = [tasks.c.status != "superseded"]
+    if business_line is not None:
+        where.append(false() if business_line == "ecommerce" else tasks.c.business_line == "trade")
     if task_ids is not None:
         if not task_ids:
             return [], []

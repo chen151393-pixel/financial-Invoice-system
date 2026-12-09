@@ -1,7 +1,7 @@
-"""应收看板：按财务审核通过月份审计开票任务的发票回收，只读，不改变任务与节点。
+"""应收看板：按真实海关出口月份审计开票任务的发票回收，只读，不改变任务与节点。
 
 任务金额、当前节点与供应商、子采购单号沿用工作台读取（workbench_tasks），与开票跟进任务台一致；
-开票月份取任务对应财务审核版本的通过日期，采购员取当前负责人。口径见 recovery_policy。
+应收月份取当前真实海关回执出口日期，采购员取当前负责人。口径见 recovery_policy。
 """
 
 import csv
@@ -12,11 +12,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
-from backend.modules.review.public import review_approval_times
+from backend.modules.review.public import customs_export_dates, review_approval_times
 from backend.modules.source.public import supplier_owner_directory
 
 from ..dao import supplier_owner_dao
 from ..policy import recovery_policy as policy
+from ..policy.business_line_policy import ECOMMERCE_REASON, availability
 from ..vo.recovery_vo import RecoveryBoard, RecoveryExport
 from .supplier_owner_reader import china_today
 from .workbench_reader import workbench_tasks
@@ -35,7 +36,7 @@ def current_owners(records, today):
 
 EXPORT_LIMIT = 100000
 HEADER = (
-    "开票月份",
+    "出口月份",
     "供应商",
     "采购抬头",
     "采购员",
@@ -44,7 +45,7 @@ HEADER = (
     "应开金额",
     "已收金额",
     "未收回金额",
-    "财务审核通过日期",
+    "海关出口日期",
     "回收期限",
     "是否收回",
     "当前节点",
@@ -68,7 +69,7 @@ def export_csv(board):
                 [
                     text_cell(value)
                     for value in (
-                        task.approvedOn[:7],
+                        task.exportDate[:7],
                         group.supplierName,
                         group.companyName,
                         group.memberName,
@@ -77,7 +78,7 @@ def export_csv(board):
                         task.expected or "",
                         task.received or "",
                         task.outstanding or "",
-                        task.approvedOn,
+                        task.exportDate,
                         task.dueDate,
                         "是" if task.collected else "否",
                         task.nodeLabel,
@@ -89,6 +90,8 @@ def export_csv(board):
         filename=f"invoice-recovery-{month}-{board.list.view}.csv",
         content="\ufeff" + output.getvalue(),
         count=count,
+        excludedTasks=board.unclassified.tasks,
+        notice=f"已导出 {count} 个任务；{board.unclassified.reason}" if board.unclassified.tasks else "",
     )
 
 
@@ -98,21 +101,26 @@ def china_date(instant):
 
 
 class RecoveryService:
-    def __init__(self, engine):
+    def __init__(self, engine, *, logistics_scope=""):
         self.engine = engine
+        self.logistics_scope = logistics_scope
 
-    def rows(self, connection, now, today):
-        tasks = workbench_tasks(connection, now)
+    def rows(self, connection, now, today, business_line="trade"):
+        tasks = workbench_tasks(connection, now, business_line=business_line)
         approved = review_approval_times(connection, list({task["review_id"] for task in tasks}))
+        export_dates = customs_export_dates(
+            connection,
+            [task["customs_declaration_id"] for task in tasks],
+            logistics_scope=self.logistics_scope,
+        )
         owners = current_owners(supplier_owner_dao.records(connection), today)
         companies = {row["id"]: row["name"] for row in supplier_owner_directory(connection)["companies"]}
         result = []
         for task in tasks:
             approved_at = approved.get(task["review_id"])
-            if approved_at is None:
-                raise ApiError(503, "开票任务缺少财务审核通过记录，请核实审核数据")
-            approved_on = china_date(approved_at)
-            month = policy.month_of(approved_on)
+            approved_on = china_date(approved_at) if approved_at else None
+            export_on = export_dates.get(task["customs_declaration_id"])
+            month = policy.month_of(export_on) if export_on else None
             owner = owners.get((task["supplier_id"], task["company_id"]))
             result.append(
                 {
@@ -121,8 +129,9 @@ class RecoveryService:
                     "member_key": str(owner["member_id"]) if owner else policy.UNASSIGNED,
                     "member_name": owner["member_name"] if owner else "",
                     "approved_on": approved_on,
+                    "export_on": export_on,
                     "month": month,
-                    "due": policy.due_date(month),
+                    "due": policy.due_date(month) if month else None,
                     "collected": policy.collected(task["status"]),
                 }
             )
@@ -133,26 +142,35 @@ class RecoveryService:
         today = china_today(now)
         try:
             with self.engine.connect() as connection:
-                every = self.rows(connection, now, today)
+                every = self.rows(connection, now, today, query.businessLine)
         except SQLAlchemyError as error:
             raise ApiError(503, READ_ERROR) from error
         return self.board(every, query, today)
 
     def export(self, query, now=None):
         """导出当前条件下清单的全部任务（不分页），逐任务一行。"""
+        if not availability(query.businessLine)["allowed"]:
+            raise ApiError(409, ECOMMERCE_REASON)
         board = self.browse(query.model_copy(update={"page": 1, "pageSize": EXPORT_LIMIT}), now)
         return export_csv(board)
 
     @staticmethod
     def board(every, query, today):
+        every = [
+            row
+            for row in every
+            if query.businessLine != "ecommerce" and row.get("business_line", "trade") == "trade"
+        ]
         default = policy.default_month(today)
         month = query.month or default
         terms = [term.casefold() for term in search_terms(query.supplierName)]
         orders = [term.casefold() for term in search_terms(query.orderNo)]
         scoped = [row for row in every if policy.matches(row, query, terms, orders)]
-        cohort = scoped if month == "all" else [row for row in scoped if row["month"] == month]
-        overdue = [row for row in scoped if policy.is_overdue(row, today)]
-        months, recent = policy.months(scoped, today)
+        dated = [row for row in scoped if row["export_on"] is not None]
+        unclassified = len(scoped) - len(dated)
+        cohort = dated if month == "all" else [row for row in dated if row["month"] == month]
+        overdue = [row for row in dated if policy.is_overdue(row, today)]
+        months, recent = policy.months(dated, today)
         chosen = policy.view_rows(cohort, overdue, query.view)
         groups = policy.groups(chosen, query.view, today)
         total = len(groups)
@@ -162,11 +180,21 @@ class RecoveryService:
             if row["member_key"] != policy.UNASSIGNED:
                 members[row["member_key"]] = row["member_name"]
         companies = {str(row["company_id"]): row["company"] for row in every if row["company_id"]}
-        seen = sorted({row["month"] for row in every} | set(policy.window(today)), reverse=True)
+        seen = sorted(
+            {row["month"] for row in every if row["month"]} | set(policy.window(today)), reverse=True
+        )
         return RecoveryBoard(
+            businessLine=query.businessLine,
+            availability=availability(query.businessLine),
             today=today.isoformat(),
             month=month,
-            monthLabel="全部月份" if month == "all" else f"{policy.month_label(month)}开票",
+            monthLabel="全部月份" if month == "all" else f"{policy.month_label(month)}出口",
+            unclassified={
+                "tasks": unclassified,
+                "reason": f"当前筛选范围有 {unclassified} 个任务缺少真实海关出口日期或报关关联不唯一，暂未计入月份、金额及逾期统计；请核实海关报关单。"
+                if unclassified
+                else "",
+            },
             dueDate=None if month == "all" else policy.due_date(month).isoformat(),
             defaultMonth=default,
             cards=policy.cards(cohort, overdue, month, today),

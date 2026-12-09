@@ -22,6 +22,13 @@ tasks = Table(
         "id", ID, comment="本地自增主键；与 NS 内部 ID、单号分开保存", primary_key=True, autoincrement=True
     ),
     Column("review_id", ID, nullable=False, comment="报关审核记录 ID，指向 review_records.id"),
+    Column(
+        "business_line",
+        String(20),
+        nullable=False,
+        server_default="trade",
+        comment="生成任务时冻结的业务归属：trade 外贸、ecommerce 电商；首期仅外贸",
+    ),
     Column("ns_account", String(100), comment="NS 账套标识，用于隔离正式、沙箱等来源", nullable=False),
     Column(
         "customs_declaration_id",
@@ -66,6 +73,7 @@ tasks = Table(
     UniqueConstraint("review_id", "group_key", name="uq_task_review_group"),
     Index("ix_task_status_supplier", "status", "supplier_id"),
     Index("ix_task_declaration", "customs_declaration_id"),
+    Index("ix_task_line_status_created", "business_line", "status", "created_at", "id"),
     CheckConstraint(
         "status IN ('documents_pending','notify_pending','awaiting_invoice',"
         "'partially_received','documents_incomplete','completed','superseded')",

@@ -72,7 +72,7 @@ export function useRecoveryBoard() {
       link.download = result.filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportNotice(`已导出当前条件下的全部 ${result.count} 个任务`);
+      setExportNotice(result.notice || `已导出当前条件下的全部 ${result.count} 个任务`);
     } catch (error) {
       setExportNotice(`导出失败：${message(error, "请稍后重试")}`);
     } finally {

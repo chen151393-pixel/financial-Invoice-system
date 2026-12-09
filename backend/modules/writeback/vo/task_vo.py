@@ -51,6 +51,7 @@ def writeback(task, gate):
 def summary(task, gate):
     return {
         "id": str(task["id"]),
+        "businessLine": task["business_line"],
         "taskNo": task["task_no"],
         "invoiceId": str(task["invoice_id"]),
         "invoiceNo": task["invoice_no"],

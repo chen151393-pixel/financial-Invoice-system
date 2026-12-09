@@ -36,6 +36,22 @@ before(async () => {
 after(async () => {
   await server?.close();
 });
+
+test("回写业务归属随状态和分页发送，页面不自行筛选结果", async (t) => {
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(String(url));
+    return Response.json({ items: [], total: 0 });
+  });
+  for (const businessLine of ["all", "trade", "ecommerce"]) {
+    const query = readTaskQuery(new URLSearchParams({ businessLine, group: "attention", page: "2" }));
+    await api.listTasks(query);
+    const sent = new URL(urls.at(-1), "http://localhost").searchParams;
+    assert.equal(sent.get("businessLine"), businessLine);
+    assert.equal(sent.get("group"), "attention");
+    assert.equal(sent.get("page"), "2");
+  }
+});
 const render = (component, props) =>
   renderToStaticMarkup(createElement(MemoryRouter, null, createElement(component, props)));
 
@@ -71,6 +87,7 @@ test("回写筛选从网址恢复关键词、分组与分页，非法分页使�
       ),
     ),
     {
+      businessLine: "all",
       keyword: "旧词",
       taskNo: "NSWB-1",
       invoiceNo: "2601",
@@ -83,6 +100,7 @@ test("回写筛选从网址恢复关键词、分组与分页，非法分页使�
     },
   );
   assert.deepEqual(readTaskQuery(new URLSearchParams("group=other&page=-2&pageSize=999")), {
+    businessLine: "all",
     keyword: "",
     taskNo: "",
     invoiceNo: "",

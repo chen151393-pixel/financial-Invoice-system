@@ -40,6 +40,15 @@ class TaskService:
             rows, total = task_dao.page(connection, criteria, GROUP_STATES.get(criteria.group))
             by_state = task_dao.counts_by_state(connection, criteria)
         return {
+            "businessLine": criteria.businessLine,
+            "availability": {
+                "allowed": criteria.businessLine != "ecommerce",
+                "reason": "电商 NS 回写尚未接入，须先明确真实 NS 目标关联。"
+                if criteria.businessLine == "ecommerce"
+                else "当前仅纳入已接入的外贸回写任务；电商 NS 回写尚未接入。"
+                if criteria.businessLine == "all"
+                else "当前为外贸回写任务。",
+            },
             "items": [summary(row, self.gate) for row in rows],
             "total": total,
             "page": criteria.page,
