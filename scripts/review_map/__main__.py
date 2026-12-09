@@ -5,7 +5,7 @@ from pathlib import Path
 
 from backend.core.config import ROOT
 
-from .render import render
+from .render import render, verify_output
 from .snapshot import collect, fingerprint, json_text
 
 
@@ -23,21 +23,10 @@ def main():
     )
     args = parser.parse_args()
     if args.verify_output:
-        import json
-
-        path = args.output / "review-map.json"
-        if not path.is_file():
-            parser.exit(1, "尚未生成审查地图，请先运行 npm.cmd run review:map\n")
-        saved = json.loads(path.read_text(encoding="utf8"))
-        if saved["meta"]["sourceFingerprint"] != fingerprint():
-            parser.exit(1, "审查地图已过期，请重新运行 npm.cmd run review:map\n")
-        if saved.get("databaseSnapshot"):
-            import hashlib
-
-            attached = saved["databaseSnapshot"]
-            path = Path(attached["inputFile"])
-            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != attached["fileSha256"]:
-                parser.exit(1, "附加的库结构快照已变化或缺失，请重新生成审查地图\n")
+        try:
+            verify_output(args.output, fingerprint())
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
         print("审查快照与当前源码一致")
         return
     try:

@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 from scripts.review_map.catalog import schema_catalog
 from scripts.review_map.database_snapshot import canonical_type, compare, load
 from scripts.review_map.export_mysql import main as export_main
-from scripts.review_map.render import digest, inline_json, render
+from scripts.review_map.render import digest, inline_json, render, verify_output
 from scripts.review_map.server import ThreadingHTTPServer, allowed_sources, handler_for, source_page
 from scripts.review_map.snapshot import collect, fingerprint
 from scripts.review_map.sources import scan
@@ -156,6 +156,19 @@ def test_source_fingerprint_tracks_new_code_and_ignores_secrets(tmp_path):
     assert fingerprint(tmp_path) == before
     put(tmp_path, "backend/migrations/versions/0001_example.py", "revision='0001_example'\n")
     assert fingerprint(tmp_path) != before
+
+
+def test_saved_html_must_match_the_json_and_current_source(tmp_path):
+    saved = {"meta": {"sourceFingerprint": "source-hash"}, "tables": []}
+    html = render(saved)
+    put(tmp_path, "review-map.json", json.dumps(saved, sort_keys=True))
+    put(tmp_path, "index.html", html)
+    verify_output(tmp_path, "source-hash")
+    put(tmp_path, "index.html", html + "<!-- stale -->")
+    with pytest.raises(ValueError, match="HTML.*不一致"):
+        verify_output(tmp_path, "source-hash")
+    with pytest.raises(ValueError, match="已过期"):
+        verify_output(tmp_path, "new-source-hash")
 
 
 def test_database_snapshot_preserves_real_differences_and_normalizes_mysql_aliases():

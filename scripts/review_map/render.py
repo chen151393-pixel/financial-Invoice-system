@@ -25,7 +25,7 @@ SCRIPTS = (
 def inline_json(value):
     # 即便字段备注包含 </script> 或 HTML，也只能作为 JSON 文本，不能退出数据节点执行代码。
     return (
-        json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         .replace("&", "\\u0026")
         .replace("<", "\\u003c")
         .replace(">", "\\u003e")
@@ -56,3 +56,19 @@ def render(snapshot):
     style_hashes = " ".join(f"'{digest(value)}'" for value in styles)
     policy = f"default-src 'none'; script-src {script_hashes}; style-src {style_hashes}; connect-src 'none'; base-uri 'none'; form-action 'none'"
     return template.replace("__POLICY__", policy)
+
+
+def verify_output(output, current_fingerprint):
+    path = output / "review-map.json"
+    if not path.is_file() or not (output / "index.html").is_file():
+        raise ValueError("尚未生成完整审查地图，请先运行 npm.cmd run review:map")
+    saved = json.loads(path.read_text(encoding="utf8"))
+    if saved["meta"]["sourceFingerprint"] != current_fingerprint:
+        raise ValueError("审查地图已过期，请重新运行 npm.cmd run review:map")
+    if (output / "index.html").read_text(encoding="utf8") != render(saved):
+        raise ValueError("审查 HTML 与 JSON 快照或生成器不一致，请重新生成地图")
+    if saved.get("databaseSnapshot"):
+        attached = saved["databaseSnapshot"]
+        source = Path(attached["inputFile"])
+        if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != attached["fileSha256"]:
+            raise ValueError("附加的库结构快照已变化或缺失，请重新生成审查地图")
