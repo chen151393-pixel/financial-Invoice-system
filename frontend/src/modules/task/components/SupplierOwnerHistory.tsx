@@ -20,7 +20,7 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    void getOwnerHistory(item.supplierId, item.companyId, controller.signal, item.businessLine)
+    void getOwnerHistory(item.supplierId, controller.signal, item.businessLine)
       .then((result) => {
         if (active) setState({ kind: "ready", items: result.items });
       })
@@ -31,13 +31,11 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
       active = false;
       controller.abort();
     };
-  }, [item.supplierId, item.companyId, item.businessLine, retry]);
+  }, [item.supplierId, item.businessLine, retry]);
   return (
     <Dialog title="人员关联变更历史" onClose={onClose} className="supplier-owner-history">
       <CardContent>
-        <p>
-          {item.supplierName} / {item.companyName}
-        </p>
+        <p>{item.supplierName}</p>
         <Alert>
           按保存版本保留全部记录；生效日期相同时采用较新版本。任务已保存的归属不因补录关系而自动改写。
         </Alert>

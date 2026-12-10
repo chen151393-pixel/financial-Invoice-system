@@ -36,7 +36,6 @@ export function SupplierGroupsPage({
 }) {
   const [master, setMaster] = useState<SupplierProfile | "new" | null>(null);
   const [active, setActive] = useState<SupplierProfile | null>(null);
-  const [activeCompany, setActiveCompany] = useState<number | undefined>(undefined);
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [batch, setBatch] = useState<OwnerItem[] | null>(null);
@@ -49,9 +48,7 @@ export function SupplierGroupsPage({
   const selected = selection.queryKey === queryKey ? selection.ids : [];
   const selectedPairs =
     state.kind === "ready"
-      ? state.data.items.flatMap((item) =>
-          (item.owners || []).filter((owner) => selected.includes(`${item.supplierId}:${owner.companyId}`)),
-        )
+      ? state.data.items.flatMap((item) => (item.owners || []).filter(() => selected.includes(item.supplierId)))
       : [];
   function refresh() {
     setSelection({ queryKey, ids: [] });
@@ -65,11 +62,10 @@ export function SupplierGroupsPage({
   if (state.kind === "ready" && state.data.counts !== counts) setCounts(state.data.counts);
   const ecommerce = query.businessLine === "ecommerce";
   const onBusy = useCallback((value: boolean) => setBusy(value), []);
-  function open(item: SupplierProfile, companyId?: number) {
+  function open(item: SupplierProfile) {
     setFeedback("");
     setSelection({ queryKey, ids: [] });
     setActive(item);
-    setActiveCompany(companyId);
   }
   return (
     <div className="it-page sg-page">
@@ -157,9 +153,7 @@ export function SupplierGroupsPage({
                 items={state.data.items}
                 disabled={busy || master !== null || !state.data.manage.allowed}
                 selectedId={active?.supplierId}
-                selectedCompanyId={activeCompany}
                 onEdit={open}
-                onAddCompany={(item) => open(item)}
                 onEditMaster={renderMasterEditor ? setMaster : undefined}
                 selected={selected}
                 onSelect={
@@ -195,9 +189,8 @@ export function SupplierGroupsPage({
       </Card>
       {active && (
         <SupplierConfigurationDialog
-          key={`${active.businessLine}:${active.supplierId}:${activeCompany ?? "new"}`}
+          key={`${active.businessLine}:${active.supplierId}`}
           supplierId={active.supplierId}
-          companyId={activeCompany}
           businessLine={active.businessLine || "trade"}
           onBusy={onBusy}
           onClose={() => setActive(null)}

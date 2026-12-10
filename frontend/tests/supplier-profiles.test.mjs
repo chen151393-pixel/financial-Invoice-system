@@ -62,27 +62,25 @@ after(async () => {
 
 const ownerRow = {
   supplierId: 1,
-  companyId: 2,
   revision: 3,
   supplierName: "示例供应商",
   account: "prod",
   nsInternalId: "77",
-  companyName: "采购抬头甲",
   groupBound: true,
   current: { id: "8", memberId: "5", memberName: "王萍", effectiveDate: "2026-11-01", revision: 3 },
   scheduled: [{ id: "9", memberName: "范宇洁", effectiveDate: "2026-12-01" }],
   status: "assigned",
 };
 
-test("供应商主列表勾选已有抬头，全选不包含尚未关联抬头的供应商", () => {
+test("供应商主列表按供应商勾选，全选不包含没有人员关系行的供应商", () => {
   const items = [
     {
       supplierId: "1",
       supplierName: "供应商甲",
-      owners: [ownerRow, { ...ownerRow, companyId: 3, companyName: "抬头乙" }],
+      owners: [ownerRow],
       notify: { enabled: true },
     },
-    { supplierId: "2", supplierName: "尚无抬头", owners: [], notify: { enabled: true } },
+    { supplierId: "2", supplierName: "尚无人员关系", owners: [], notify: { enabled: true } },
   ];
   let chosen;
   const view = Table({
@@ -96,54 +94,36 @@ test("供应商主列表勾选已有抬头，全选不包含尚未关联抬头�
   });
   const selection = view.props.columns.find((column) => column.key === "selection");
   selection.header.props.onChange({ target: { checked: true } });
-  assert.deepEqual(chosen, ["1:2", "1:3"]);
-  assert.equal(selection.render(view.props.rows[2]).props.disabled, true);
+  assert.deepEqual(chosen, ["1"]);
+  assert.equal(selection.render(view.props.rows[1]).props.disabled, true);
   const html = renderToStaticMarkup(
     createElement(Table, { items, selected: ["1"], disabled: false, onEdit() {}, onSelect() {} }),
   );
-  for (const value of ["选择本页全部采购抬头关系", "采购抬头甲", "抬头乙", "王萍", "2026-12-01", "范宇洁"])
+  for (const value of ["选择本页全部供应商", "王萍", "2026-12-01", "范宇洁"])
     assert.ok(html.includes(value));
+  assert.doesNotMatch(html, /采购抬头/);
   assert.match(html, /可横向滚动/);
 });
 
-test("不同采购抬头各占一行，群与负责人按同一抬头匹配", () => {
-  const companies = [
-    { id: 2, name: "采购抬头甲" },
-    { id: 3, name: "采购抬头乙" },
-  ];
+test("一供应商一行，群与负责人按供应商级匹配", () => {
   const item = {
     supplierId: "1",
     supplierName: "供应商甲",
-    notify: { enabled: true },
-    owners: [
-      {
-        ...ownerRow,
-        companyId: 3,
-        companyName: "采购抬头乙",
-        current: { ...ownerRow.current, memberName: "乙负责人" },
-        scheduled: [],
-      },
-      { ...ownerRow, current: null, status: "unassigned", scheduled: [] },
-    ],
+    notify: { enabled: false },
+    binding: { groupName: "甲开票群", enabled: true, employee: "群主甲", updatedAt: "2026-12-09T00:00:00Z" },
+    owners: [{ ...ownerRow, current: null, status: "unassigned", scheduled: [] }],
   };
-  item.procurements = companies.map((company) => ({
-    companyId: company.id,
-    companyName: company.name,
-    notify: { enabled: company.id === 2 },
-    binding: { groupName: company.id === 2 ? "甲开票群" : "乙开票群", updatedAt: "2026-12-09T00:00:00Z" },
-    inherited: false,
-  }));
   let edited;
   const view = Table({
     items: [item],
     disabled: false,
-    onEdit: (profile, companyId) => {
-      edited = companyId;
+    onEdit: (profile) => {
+      edited = profile.supplierId;
     },
   });
   assert.deepEqual(
     view.props.rows.map((row) => row.key),
-    ["1:2", "1:3"],
+    ["1"],
   );
   const markup = (row) =>
     renderToStaticMarkup(
@@ -153,20 +133,16 @@ test("不同采购抬头各占一行，群与负责人按同一抬头匹配", ()
         view.props.columns.map((column) => createElement("span", { key: column.key }, column.render(row))),
       ),
     );
-  const first = markup(view.props.rows[0]),
-    second = markup(view.props.rows[1]);
-  assert.match(first, /采购抬头甲/);
-  assert.match(first, /甲开票群/);
-  assert.match(first, /未分配/);
-  assert.doesNotMatch(first, /乙负责人|乙开票群/);
-  assert.match(second, /乙负责人/);
-  assert.match(second, /乙开票群/);
-  assert.match(second, /已关闭通知/);
+  const row = markup(view.props.rows[0]);
+  assert.match(row, /甲开票群/);
+  assert.match(row, /未分配/);
+  assert.match(row, /已关闭通知/);
+  assert.doesNotMatch(row, /王萍/);
   view.props.columns
     .find((column) => column.key === "actions")
-    .render(view.props.rows[1])
+    .render(view.props.rows[0])
     .props.children[0].props.onClick();
-  assert.equal(edited, 3);
+  assert.equal(edited, "1");
 });
 
 test("查询栏使用批量更换负责人入口，未选择范围时禁用", () => {
@@ -188,18 +164,15 @@ test("查询栏使用批量更换负责人入口，未选择范围时禁用", ()
   assert.equal(paths.paths.externalGroups, undefined);
 });
 
-test("抬头配置读取必须返回对应作用域，旧后端不能退回供应商全局保存", async (t) => {
+test("供应商配置读取按供应商定位，不再携带抬头参数", async (t) => {
   const urls = [];
   t.mock.method(globalThis, "fetch", async (url) => {
     urls.push(url);
-    return Response.json({ companyId: 3, companyRevision: 0 });
+    return Response.json({ profile: {}, owners: [], options: {}, manage: { allowed: true, reason: "" } });
   });
-  assert.equal((await configurationApi.getSupplierConfiguration("1", "trade", undefined, 3)).companyId, 3);
-  assert.match(urls[0], /companyId=3/);
-  await assert.rejects(
-    configurationApi.getSupplierConfiguration("1", "trade", undefined, 2),
-    /采购抬头配置接口尚未更新/,
-  );
+  await configurationApi.getSupplierConfiguration("1", "trade");
+  assert.equal(urls[0], "/api/task/supplier-configurations/1?businessLine=trade");
+  assert.doesNotMatch(urls[0], /companyId/);
 });
 
 test("供应商页面移除开票时效、统计口径和KPI提示", () => {
@@ -266,7 +239,6 @@ test("人员维护表单默认保留旧任务归属，必须先预览，不伪�
       items: [ownerRow],
       options: {
         suppliers: [{ id: 1, name: "示例供应商", account: "prod" }],
-        companies: [{ id: 2, name: "采购抬头甲", account: "prod" }],
         members: [{ id: 5, name: "王萍", account: "" }],
         today: "2026-11-13",
       },
@@ -278,8 +250,8 @@ test("人员维护表单默认保留旧任务归属，必须先预览，不伪�
   assert.match(html, /预览变更/);
   assert.match(html, /生效日期/);
   assert.match(html, /历史归属保留/);
-  assert.match(html, /同时交接这些关系下的未完成任务/);
-  assert.doesNotMatch(html, /确认保存|checked=""|保存成功/);
+  assert.match(html, /同时交接这些供应商的未完成任务/);
+  assert.doesNotMatch(html, /采购抬头|确认保存|checked=""|保存成功/);
 });
 
 test("人员关联保存绑定后端预览、版本和交接选择，冲突保留后端错误", async (t) => {
@@ -289,7 +261,7 @@ test("人员关联保存绑定后端预览、版本和交接选择，冲突保�
     return Response.json({ saved: 1, transferredTasks: 0 });
   });
   const body = {
-    items: [{ supplierId: 1, companyId: 2, revision: 3 }],
+    items: [{ supplierId: 1, revision: 3 }],
     memberId: 5,
     effectiveDate: "2026-11-13",
     reason: "人员交接",
@@ -629,7 +601,7 @@ test("电商供应商维护保留业务归属，人员页签与接口不串用�
     return Response.json({ items: [] });
   });
   await ownerApi.getOwnerOptions(undefined, "ecommerce");
-  await ownerApi.getOwnerHistory(9, 2, undefined, "ecommerce");
+  await ownerApi.getOwnerHistory(9, undefined, "ecommerce");
   await api.matchWecomGroups({
     businessLine: "ecommerce",
     supplierId: "9",
@@ -639,7 +611,7 @@ test("电商供应商维护保留业务归属，人员页签与接口不串用�
   });
   await api.saveSupplierNotify("9", false, 1, "ecommerce");
   assert.equal(calls[0].url, "/api/task/supplier-owners/options?businessLine=ecommerce");
-  assert.equal(calls[1].url, "/api/task/supplier-owners/9/2/history?businessLine=ecommerce");
+  assert.equal(calls[1].url, "/api/task/supplier-owners/9/history?businessLine=ecommerce");
   assert.equal(calls[2].body.businessLine, "ecommerce");
   assert.equal(calls[3].body.businessLine, "ecommerce");
 });
@@ -716,7 +688,7 @@ test("通知、企微群与抬头负责人共用表单，统一保存须先预�
           binding: null,
         },
         owners: [{ ...ownerRow, businessLine: "ecommerce" }],
-        options: { suppliers: [], companies: [], members: [], today: "2026-12-09" },
+        options: { suppliers: [], members: [], today: "2026-12-09" },
         manage: { allowed: true, reason: "可维护" },
       },
       busy: false,
@@ -729,7 +701,7 @@ test("通知、企微群与抬头负责人共用表单，统一保存须先预�
       searchWecom: async () => ({ items: [] }),
     }),
   );
-  for (const label of ["通知供应商开票", "绑定企微群", "按采购抬头关联人员", "预览配置", "本次不交接旧任务"])
+  for (const label of ["通知供应商开票", "绑定企微群", "采购负责人", "预览配置"])
     assert.ok(html.includes(label));
   assert.doesNotMatch(html, /确认统一保存|供应商档案视图/);
   assert.match(html, /人员调整备注（选填）/);
@@ -738,7 +710,7 @@ test("通知、企微群与抬头负责人共用表单，统一保存须先预�
   assert.match(html, /开票群随通知开关启停/);
   assert.match(html, /role="combobox"/);
   assert.equal((html.match(/type="checkbox"/g) || []).length, 1);
-  assert.doesNotMatch(html, /本次调整|调整采购抬头甲的负责人/);
+  assert.doesNotMatch(html, /本次调整|按采购抬头关联人员|调整采购抬头甲的负责人/);
   const memberInput = html.match(/<input[^>]*role="combobox"[^>]*>/)?.[0];
   assert.ok(memberInput, "直接提供负责人搜索框");
   assert.doesNotMatch(memberInput, /\bdisabled\b/);

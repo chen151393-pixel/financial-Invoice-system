@@ -1,4 +1,4 @@
-import type { OwnerItem, OwnerOption } from "./supplier-owner";
+import type { OwnerItem } from "./supplier-owner";
 // 与后端供应商群配置 VO 一致。
 export interface GroupFields {
   groupName: string;
@@ -79,19 +79,11 @@ export interface SupplierNotify {
   updatedAt: string | null;
 }
 export interface SupplierProfile extends SupplierOption {
-  procurements?: SupplierProcurement[];
   masterRevision: number;
   owners: OwnerItem[];
   ownerStatus: "assigned" | "unassigned";
   nsInternalId: string;
   notify: SupplierNotify;
-}
-export interface SupplierProcurement {
-  companyId: number;
-  companyName: string;
-  binding: GroupBinding | null;
-  notify: SupplierNotify;
-  inherited: boolean;
 }
 // 上线只同步 NS 正式环境，档案查询不再按 NS 环境筛选（后端参数保留为可选）
 export interface SupplierProfileQuery extends Omit<GroupQuery, "status" | "account"> {
@@ -102,7 +94,6 @@ export interface SupplierProfileQuery extends Omit<GroupQuery, "status" | "accou
   status: GroupQuery["status"] | "unbound" | "bound" | "notify_off" | "assigned" | "unassigned";
 }
 export interface SupplierProfileList extends GroupPage<SupplierProfile> {
-  ownerCompanies?: OwnerOption[];
   manage: GroupList["manage"];
   bulkOwners?: GroupList["manage"];
   // 档案概况，不受关键字与状态筛选影响

@@ -15,7 +15,6 @@ export function useSupplierConfiguration(
   id: string,
   businessLine: string,
   onSaved: (message: string) => void,
-  companyId?: number,
 ) {
   const [state, setState] = useState<
     { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: ConfigurationDetail }
@@ -29,7 +28,7 @@ export function useSupplierConfiguration(
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    void getSupplierConfiguration(id, businessLine, controller.signal, companyId)
+    void getSupplierConfiguration(id, businessLine, controller.signal)
       .then((data) => {
         if (active) setState({ kind: "ready", data });
       })
@@ -41,7 +40,7 @@ export function useSupplierConfiguration(
       active = false;
       controller.abort();
     };
-  }, [id, businessLine, revision, companyId]);
+  }, [id, businessLine, revision]);
   function invalidate() {
     setPreview(null);
     setError("");

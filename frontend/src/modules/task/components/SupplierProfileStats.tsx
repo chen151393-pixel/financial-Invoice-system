@@ -4,7 +4,7 @@ import type { SupplierProfileList, SupplierProfileQuery } from "../types/supplie
 const cards = [
   { key: "all", status: "all", label: "全部供应商", glyph: "全", note: "当前业务归属的供应商" },
   { key: "bound", status: "bound", label: "已绑定开票群", glyph: "群", note: "包含已停用的群绑定" },
-  { key: "unbound", status: "unbound", label: "未绑定开票群", glyph: "未", note: "仍有采购抬头未绑定群" },
+  { key: "unbound", status: "unbound", label: "未绑定开票群", glyph: "未", note: "该供应商尚未绑定群" },
   {
     key: "unassigned",
     status: "unassigned",
@@ -18,7 +18,7 @@ const cards = [
     status: "notify_off",
     label: "已关闭通知",
     glyph: "关",
-    note: "含已关闭通知的采购抬头",
+    note: "已关闭通知的供应商",
   },
 ] as const;
 

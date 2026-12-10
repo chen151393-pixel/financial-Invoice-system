@@ -2,7 +2,6 @@ import type { SupplierProfile } from "./supplier-group";
 import type { OwnerItem, OwnerOptions } from "./supplier-owner";
 
 export interface ConfigurationOwner {
-  companyId: number;
   memberId: number;
   revision: number;
   effectiveDate: string;
@@ -10,9 +9,6 @@ export interface ConfigurationOwner {
 }
 
 export interface ConfigurationChange {
-  companyId?: number;
-  companyRevision?: number;
-  inheritedRevision?: string | null;
   businessLine: "trade" | "ecommerce";
   supplierId: number;
   notifyEnabled: boolean;
@@ -23,11 +19,6 @@ export interface ConfigurationChange {
 }
 
 export interface ConfigurationDetail {
-  companyId?: number | null;
-  companyName?: string;
-  companyRevision?: number;
-  inheritedRevision?: string | null;
-  inherited?: boolean;
   profile: SupplierProfile;
   owners: OwnerItem[];
   options: OwnerOptions;
@@ -35,21 +26,12 @@ export interface ConfigurationDetail {
 }
 
 export interface ConfigurationPreview {
-  companyName?: string;
   previewToken: string;
   supplierName: string;
   businessLine: string;
   notifyEnabled: boolean;
   groupName: string;
   groupEnabled: boolean;
-  ownerChanges: { companyName: string; memberName: string; effectiveDate: string }[];
+  ownerChanges: { memberName: string; effectiveDate: string }[];
   reason: string;
-}
-
-export interface ConfigurationOwnerDraft {
-  key: string;
-  companyId: string;
-  memberId: string;
-  revision: number;
-  existing?: OwnerItem;
 }

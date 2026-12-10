@@ -28,7 +28,6 @@ export function SupplierOwnerEditor({
   embedded?: boolean;
 }) {
   const [supplierId, setSupplierId] = useState(items[0]?.supplierId.toString() || "");
-  const [companyId, setCompanyId] = useState(items[0]?.companyId.toString() || "");
   const [memberId, setMemberId] = useState(items.length === 1 ? items[0].current?.memberId || "" : "");
   const [date, setDate] = useState(options.today);
   const [reason, setReason] = useState("");
@@ -50,11 +49,11 @@ export function SupplierOwnerEditor({
   return (
     <Container className="supplier-owner-editor">
       {embedded ? (
-        <p className="supplier-owner-batch-summary">已选择 {items.length} 条供应商与采购抬头关系</p>
+        <p className="supplier-owner-batch-summary">已选择 {items.length} 家供应商</p>
       ) : (
         <CardHeader
           title={title}
-          description={items.length > 1 ? `已选择 ${items.length} 条供应商与采购抬头关系` : undefined}
+          description={items.length > 1 ? `已选择 ${items.length} 家供应商` : undefined}
         />
       )}
       <form
@@ -65,8 +64,8 @@ export function SupplierOwnerEditor({
           void inspect({
             businessLine: options.businessLine,
             items: items.length
-              ? items.map(({ supplierId, companyId, revision }) => ({ supplierId, companyId, revision }))
-              : [{ supplierId: Number(supplierId), companyId: Number(companyId), revision: 0 }],
+              ? items.map(({ supplierId, revision }) => ({ supplierId, revision }))
+              : [{ supplierId: Number(supplierId), revision: 0 }],
             memberId: Number(memberId),
             effectiveDate: date,
             reason,
@@ -77,44 +76,27 @@ export function SupplierOwnerEditor({
         <CardContent>
           <fieldset disabled={busy}>
             {items.length === 0 ? (
-              <>
-                <Field label="供应商">
-                  <select
-                    ref={firstInput}
-                    required
-                    value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                  >
-                    <option value="">请选择供应商</option>
-                    {options.suppliers.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                        {r.account ? `（${r.account}）` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="采购抬头">
-                  <select required value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
-                    <option value="">请选择采购抬头</option>
-                    {options.companies.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                        {r.account ? `（${r.account}）` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </>
+              <Field label="供应商">
+                <select
+                  ref={firstInput}
+                  required
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                >
+                  <option value="">请选择供应商</option>
+                  {options.suppliers.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                      {r.account ? `（${r.account}）` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             ) : items.length === 1 ? (
               <dl className="supplier-owner-context">
                 <div>
                   <dt>供应商</dt>
                   <dd>{items[0].supplierName}</dd>
-                </div>
-                <div>
-                  <dt>采购抬头</dt>
-                  <dd>{items[0].companyName}</dd>
                 </div>
               </dl>
             ) : (
@@ -122,8 +104,8 @@ export function SupplierOwnerEditor({
                 <summary>查看本次更换范围</summary>
                 <ul>
                   {items.map((r) => (
-                    <li key={`${r.supplierId}:${r.companyId}`}>
-                      {r.supplierName} / {r.companyName}：{r.current?.memberName || "待分配"}
+                    <li key={r.supplierId}>
+                      {r.supplierName}：{r.current?.memberName || "待分配"}
                     </li>
                   ))}
                 </ul>
@@ -170,7 +152,7 @@ export function SupplierOwnerEditor({
                   aria-describedby={`${helpId}-transfer`}
                   onChange={(e) => setTransfer(e.target.checked)}
                 />
-                <span>同时交接这些关系下的未完成任务</span>
+                <span>同时交接这些供应商的未完成任务</span>
               </label>
               <p id={`${helpId}-transfer`} className="supplier-owner-help">
                 {options.transfer?.allowed === false
@@ -196,7 +178,7 @@ export function SupplierOwnerEditor({
             <div className="supplier-owner-feedback" role="status">
               <Alert title="变更预览">
                 <p>
-                  {preview.pairCount} 条关系将于 {preview.effectiveDate} 起归属 {preview.memberName}。
+                  {preview.pairCount} 家供应商将于 {preview.effectiveDate} 起归属 {preview.memberName}。
                 </p>
                 <p>
                   涉及 {preview.openTaskCount} 个未完成任务；本次{transfer ? "一并交接" : "保留原任务归属"}。

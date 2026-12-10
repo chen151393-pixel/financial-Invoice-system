@@ -10,7 +10,6 @@ export interface OwnerVersion {
 }
 export interface OwnerPair {
   supplierId: number;
-  companyId: number;
   revision: number;
 }
 export interface OwnerItem extends OwnerPair {
@@ -18,7 +17,6 @@ export interface OwnerItem extends OwnerPair {
   supplierName: string;
   nsInternalId: string;
   account: string;
-  companyName: string;
   groupBound: boolean;
   current: OwnerVersion | null;
   scheduled: OwnerVersion[];
@@ -33,7 +31,6 @@ export interface OwnerOptions {
   businessLine?: "trade" | "ecommerce";
   transfer?: { allowed: boolean; reason: string };
   suppliers: OwnerOption[];
-  companies: OwnerOption[];
   members: OwnerOption[];
   today: string;
 }

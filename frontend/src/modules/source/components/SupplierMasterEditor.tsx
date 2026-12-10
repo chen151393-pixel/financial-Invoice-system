@@ -34,7 +34,7 @@ export function SupplierMasterEditor({
           </Field>
           <p id={helpId}>业务归属：电商。无需 NS 供应商 ID；与外贸同名的供应商分别保存。</p>
           <Alert>
-            建档后，在“人员关联”中按采购抬头指定负责人；开票群与通知偏好适用于该电商供应商的全部抬头。
+            建档后，在“维护配置”中指定采购负责人；开票群与通知偏好适用于该电商供应商。
           </Alert>
           {error && (
             <Alert tone="danger" title="供应商尚未保存">

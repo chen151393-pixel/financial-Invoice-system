@@ -1,12 +1,11 @@
 import { Badge, Button, DataTable, type Column } from "../../../shared/components/ui";
-import type { SupplierProfile, SupplierProcurement } from "../types/supplier-group";
+import type { SupplierProfile } from "../types/supplier-group";
 import type { OwnerItem } from "../types/supplier-owner";
 import { formatTime } from "./format";
 
-interface ProcurementRow {
+interface ProfileRow {
   key: string;
   profile: SupplierProfile;
-  purchase: SupplierProcurement | null;
   owner?: OwnerItem;
 }
 
@@ -14,53 +13,34 @@ export function SupplierProfilesTable({
   items,
   disabled,
   selectedId,
-  selectedCompanyId,
   onEdit,
   onEditMaster,
-  onAddCompany,
   selected = [],
   onSelect,
 }: {
   items: SupplierProfile[];
   disabled: boolean;
   selectedId?: string;
-  selectedCompanyId?: number;
-  onEdit: (item: SupplierProfile, companyId?: number) => void;
+  onEdit: (item: SupplierProfile) => void;
   onEditMaster?: (item: SupplierProfile) => void;
-  onAddCompany?: (item: SupplierProfile) => void;
   selected?: string[];
   onSelect?: (ids: string[]) => void;
 }) {
-  const rows = items.flatMap<ProcurementRow>((profile) => {
-    // 旧响应只返回供应商默认群时明确标记继承，不冒充已独立配置。
-    const purchases = profile.procurements?.length
-      ? profile.procurements
-      : (profile.owners || []).map((owner) => ({
-          companyId: owner.companyId,
-          companyName: owner.companyName,
-          binding: profile.binding || null,
-          notify: profile.notify,
-          inherited: true,
-        }));
-    return purchases.length
-      ? purchases.map((purchase) => ({
-          key: `${profile.supplierId}:${purchase.companyId}`,
-          profile,
-          purchase,
-          owner: profile.owners?.find((owner) => owner.companyId === purchase.companyId),
-        }))
-      : [{ key: `${profile.supplierId}:none`, profile, purchase: null }];
-  });
+  const rows = items.map<ProfileRow>((profile) => ({
+    key: profile.supplierId,
+    profile,
+    owner: profile.owners?.[0],
+  }));
   const selectable = rows.filter((row) => row.owner);
   const allSelected = selectable.length > 0 && selectable.every((row) => selected.includes(row.key));
-  const columns: Column<ProcurementRow>[] = [
+  const columns: Column<ProfileRow>[] = [
     {
       key: "selection",
       width: "44px",
       header: (
         <input
           type="checkbox"
-          aria-label="选择本页全部采购抬头关系"
+          aria-label="选择本页全部供应商"
           checked={allSelected}
           ref={(element) => {
             if (element)
@@ -73,7 +53,7 @@ export function SupplierProfilesTable({
       render: (row) => (
         <input
           type="checkbox"
-          aria-label={`选择供应商 ${row.profile.supplierName} · ${row.purchase?.companyName || "尚无抬头"}`}
+          aria-label={`选择供应商 ${row.profile.supplierName}`}
           checked={selected.includes(row.key)}
           disabled={disabled || !onSelect || !row.owner}
           onChange={(event) =>
@@ -113,40 +93,27 @@ export function SupplierProfilesTable({
       ),
     },
     {
-      key: "company",
-      header: "采购抬头",
-      render: ({ purchase }) => purchase?.companyName || "尚未关联采购抬头",
-    },
-    {
       key: "notify",
       header: "是否通知开票",
-      render: ({ purchase, profile }) => {
-        const notify = purchase?.notify || profile.notify;
-        return (
-          <Badge tone={notify.enabled ? "success" : "neutral"}>
-            {notify.enabled ? "通知开票" : "已关闭通知"}
-          </Badge>
-        );
-      },
+      render: ({ profile }) => (
+        <Badge tone={profile.notify.enabled ? "success" : "neutral"}>
+          {profile.notify.enabled ? "通知开票" : "已关闭通知"}
+        </Badge>
+      ),
     },
     {
       key: "group",
       header: "企微开票群",
-      render: ({ purchase, profile }) => {
-        const binding = purchase ? purchase.binding : profile.binding;
-        return (
-          <>
-            {binding?.groupName || "尚未绑定开票群"}
-            <span className="it-secondary">
-              {binding
-                ? `${purchase?.inherited ? "供应商默认 · 待按抬头确认" : binding.enabled ? "启用" : "停用"} · 群主：${binding.employee}`
-                : purchase
-                  ? "当前抬头未绑定"
-                  : "请先关联采购抬头"}
-            </span>
-          </>
-        );
-      },
+      render: ({ profile }) => (
+        <>
+          {profile.binding?.groupName || "尚未绑定开票群"}
+          <span className="it-secondary">
+            {profile.binding
+              ? `${profile.binding.enabled ? "启用" : "停用"} · 群主：${profile.binding.employee}`
+              : "请先绑定开票群"}
+          </span>
+        </>
+      ),
     },
     {
       key: "owner",
@@ -168,26 +135,16 @@ export function SupplierProfilesTable({
     {
       key: "time",
       header: "群配置更新时间",
-      render: ({ purchase, profile }) => {
-        const binding = purchase ? purchase.binding : profile.binding;
-        return binding ? formatTime(binding.updatedAt) : "—";
-      },
+      render: ({ profile }) => (profile.binding ? formatTime(profile.binding.updatedAt) : "—"),
     },
     {
       key: "actions",
       header: "操作",
-      render: ({ profile, purchase }) => (
+      render: ({ profile }) => (
         <div className="sg-row">
-          <Button size="sm" disabled={disabled} onClick={() => onEdit(profile, purchase?.companyId)}>
-            {selectedId === profile.supplierId && selectedCompanyId === purchase?.companyId
-              ? "当前维护"
-              : "维护配置"}
+          <Button size="sm" disabled={disabled} onClick={() => onEdit(profile)}>
+            {selectedId === profile.supplierId ? "当前维护" : "维护配置"}
           </Button>
-          {purchase && onAddCompany && (
-            <Button size="sm" disabled={disabled} onClick={() => onAddCompany(profile)}>
-              新增抬头
-            </Button>
-          )}
           {profile.businessLine === "ecommerce" && onEditMaster && (
             <Button size="sm" disabled={disabled} onClick={() => onEditMaster(profile)}>
               修改名称
@@ -203,12 +160,8 @@ export function SupplierProfilesTable({
       rows={rows}
       columns={columns}
       rowKey={(row) => row.key}
-      minWidth={1300}
-      rowTone={(row) =>
-        row.profile.supplierId === selectedId && row.purchase?.companyId === selectedCompanyId
-          ? "accent"
-          : undefined
-      }
+      minWidth={1180}
+      rowTone={(row) => (row.profile.supplierId === selectedId ? "accent" : undefined)}
     />
   );
 }
