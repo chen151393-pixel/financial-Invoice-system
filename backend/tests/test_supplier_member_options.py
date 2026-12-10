@@ -62,7 +62,7 @@ def test_department_change_after_preview_rejected_and_history_remains(setup, eng
         user_dao.replace_departments(connection, 3, [ids["finance"]], now)
     with pytest.raises(ApiError, match="采购部门"):
         service.save(OwnerSave(**body.model_dump(), previewToken=preview.previewToken), ACTOR)
-    assert len(service.history(current.supplierId, current.companyId).items) == 1
+    assert len(service.history(current.supplierId).items) == 1
     with pytest.raises(ApiError, match="采购部门"):
         service.preview(body, ACTOR)
     with engine.begin() as connection:

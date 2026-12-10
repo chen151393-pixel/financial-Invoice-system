@@ -1,7 +1,6 @@
 """群级守卫、人工回退和 HTTP 提交边界。"""
 
 from copy import copy
-from datetime import UTC, datetime
 from uuid import uuid4
 
 import backend.app as app_module
@@ -10,7 +9,7 @@ from alembic import command
 from backend.core.errors import ApiError
 from backend.integrations.wecom_messaging import WeComRejected
 from backend.manage import SCHEMA_INI, _config
-from backend.modules.task.dao import supplier_company_config_dao, task_dao
+from backend.modules.task.dao import supplier_group_dao, task_dao
 from backend.modules.task.dto.delivery_dto import (
     DeliveryPreviewRequest,
     DeliveryRefreshRequest,
@@ -25,32 +24,20 @@ from backend.tests.test_task import USER, FakeWecom, approve, draft, prepare_all
 from backend.tests.test_task import app_services as app_services
 from backend.tests.test_task import approved as approved
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 
-def test_delivery_uses_company_group_and_persists_correct_binding_reference(delivery, engine):
-    with engine.begin() as connection:
+def test_delivery_freezes_supplier_group_binding(delivery, engine):
+    # 供应商级：投递台账冻结供应商默认群绑定，不再有按抬头冻结的配置列。
+    with engine.connect() as connection:
         task = task_dao.get(connection, delivery.task_id)
-        supplier_company_config_dao.save(
-            connection,
-            task["supplier_id"],
-            task["company_id"],
-            0,
-            {
-                "notify_enabled": True,
-                "chat_id": "wr002",
-                "group_name": "上海供应商开票群",
-                "owner_name": "张三",
-                "owner_userid": "zhangsan",
-            },
-            USER,
-            datetime.now(UTC).replace(tzinfo=None),
-        )
+        binding = supplier_group_dao.by_supplier(connection, task["supplier_id"])
+        assert binding and binding["chat_id"] == "wr001"
     delivery.services["notifications"].save_draft(
         delivery.task_id, draft().model_copy(update={"revision": 1}), USER
     )
     preview = delivery.submit.preview(
-        delivery.task_id, DeliveryPreviewRequest(revision=2, groupRevision=1), USER
+        delivery.task_id, DeliveryPreviewRequest(revision=2, groupRevision=binding["version"]), USER
     )
     result = delivery.submit.submit(
         delivery.task_id,
@@ -62,23 +49,25 @@ def test_delivery_uses_company_group_and_persists_correct_binding_reference(deli
         ),
         USER,
     )
-    assert delivery.channel.creates[0][1] == "wr002"
+    assert delivery.channel.creates[0][1] == "wr001"
     with engine.connect() as connection:
+        columns = {row["name"] for row in inspect(connection).get_columns("task_notification_deliveries")}
+        assert "company_config_id" not in columns
         record = (
             connection.execute(
                 text(
-                    "SELECT group_binding_id,company_config_id,snapshot_json FROM task_notification_deliveries WHERE id=:id"
+                    "SELECT group_binding_id,snapshot_json FROM task_notification_deliveries WHERE id=:id"
                 ),
                 {"id": int(result.id)},
             )
             .mappings()
             .one()
         )
-        current = supplier_company_config_dao.get(connection, task["supplier_id"], task["company_id"])
-        assert record["group_binding_id"] is None and record["company_config_id"] == current["id"]
+        assert record["group_binding_id"] == binding["id"]
+        assert "wr001" in str(record["snapshot_json"])
 
 
-def test_company_migration_preserves_frozen_legacy_delivery(delivery, engine):
+def test_migration_preserves_frozen_legacy_delivery(delivery, engine):
     result = delivery.submit.submit(delivery.task_id, request(delivery), USER)
     with engine.connect() as connection:
         before = dict(

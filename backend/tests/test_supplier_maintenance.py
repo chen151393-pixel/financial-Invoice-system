@@ -19,12 +19,10 @@ def test_profile_rows_supply_all_titles_and_versions_for_atomic_batch(setup, eng
     profiles = SupplierProfileService(engine, SourceDirectory(engine))
     listing = profiles.browse(SupplierProfileQuery(), ACTOR)
     pairs = [item for supplier in listing.items for item in supplier.owners]
-    assert {(item.supplierId, item.companyId) for item in pairs} == {
-        (item.supplierId, item.companyId) for item in rows
-    }
+    assert {item.supplierId for item in pairs} == {item.supplierId for item in rows}
     assert len(pairs) == 2
     change = OwnerChange(
-        items=[item.model_dump(include={"supplierId", "companyId", "revision"}) for item in pairs],
+        items=[item.model_dump(include={"supplierId", "revision"}) for item in pairs],
         memberId=2,
         effectiveDate=owners.options().today,
         reason="主列表批量更换",

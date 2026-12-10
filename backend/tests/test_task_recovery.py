@@ -193,6 +193,7 @@ def test_query_validation():
 
 
 def test_current_owner_ignores_future_versions():
+    # 供应商级：历史抬头维度的记录与供应商级新记录按同一 supplier_id 归并，取今天已生效的最新一条。
     records = [
         {
             "supplier_id": 1,
@@ -201,16 +202,16 @@ def test_current_owner_ignores_future_versions():
             "member_name": "纪琴",
             "effective_date": date(2026, 1, 1),
         },
-        {"supplier_id": 1, "company_id": 3, "member_id": 6, "member_name": "王静", "effective_date": TODAY},
+        {"supplier_id": 1, "company_id": 4, "member_id": 6, "member_name": "王静", "effective_date": TODAY},
         {
             "supplier_id": 1,
-            "company_id": 3,
+            "company_id": None,
             "member_id": 7,
             "member_name": "朱新卫",
             "effective_date": date(2027, 1, 1),
         },
     ]
-    assert current_owners(records, TODAY)[(1, 3)]["member_name"] == "王静"
+    assert current_owners(records, TODAY)[1]["member_name"] == "王静"
 
 
 def notify(services, task_id, day):

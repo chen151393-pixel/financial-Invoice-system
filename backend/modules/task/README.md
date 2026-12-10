@@ -210,7 +210,7 @@ documents_pending → notify_pending → awaiting_invoice → partially_received
 
 `task_external_groups`、`task_group_imports` 的实体只供历史结构和迁移核对，历史数据及已执行的 0017／0019／0020 迁移保留，不执行删除表或数据的迁移。发票导入继续复用通用 XLSX 安全检查；正常企微实时群选择绑定继续复用 `group_binding_writer`。
 
-批量更换负责人从供应商主列表选择范围，直接使用档案响应中 `owners` 的供应商、抬头和版本，沿用 `/api/task/supplier-owners/preview`、`/save`。后端仍逐份复核业务线、采购分工、在职、版本和预览；整个批次原子保存，显式交接和历史审计保留。
+批量更换负责人从供应商主列表选择范围，直接使用档案响应中 `owners` 的供应商和版本，沿用 `/api/task/supplier-owners/preview`、`/save`。后端仍逐份复核业务线、采购分工、在职、版本和预览；整个批次原子保存，显式交接和历史审计保留。
 
 ## 审核后自动归档（2026-10-16）
 
@@ -353,23 +353,23 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 
 ## 供应商人员关联与历史归属（2026-11-13）
 
-入口 `/suppliers/owners`，复用供应商档案页面权限 `supplier-profiles`，不额外限定系统管理员。服务身份维持只读。主键为供应商本地 ID × 采购公司本地 ID；两个 ID 已包含 NS 来源身份，不能跨账套关联，也不按名称猜测身份。同一供应商不同抬头可以由不同人员负责，币种不影响这项分工。
+入口 `/suppliers/owners`，复用供应商档案页面权限 `supplier-profiles`，不额外限定系统管理员。服务身份维持只读。主键为该业务线的供应商本地 ID；ID 已包含 NS 来源身份，不能跨账套关联，也不按名称猜测身份。0074 起同一业务线内一家供应商只维护一位负责人，不再按采购抬头拆分；币种不影响这项分工。
 
 | 接口（前缀 `/api/task/supplier-owners`） | 中文说明 |
 | --- | --- |
-| `GET /options` | source 有效供应商、已出现在子采购中的有效采购抬头、identity 已导入的当前成员及北京时间日期；选择负责人不要求对方已启用平台登录 |
-| `POST /query` | `supplierName/companyId/memberId/status/groupStatus/page/pageSize`；status 为 all/assigned/unassigned/scheduled，groupStatus 为 all/bound/unbound。条件取交集并先筛选再分页，单页最多 50 条。行返回 `groupBound`，概况 `counts` 按供应商与采购抬头组合计数，不随筛选或分页变化。已停用的群绑定仍属于已绑定；仅有未来安排的关系归入待生效。 |
-| `GET /{supplierId}/{companyId}/history` | 全部保存版本，含姓名快照、生效日期、操作者、原因和 UTC 保存时间 |
-| `POST /preview` | `{items:[{supplierId,companyId,revision}],memberId,effectiveDate,reason,transferOpenTasks}`，一次最多 100 条，返回变更关系数、未完成任务数、交接能力及 `previewToken` |
+| `GET /options` | source 有效供应商、identity 已导入的当前成员及北京时间日期；选择负责人不要求对方已启用平台登录。不再返回采购抬头目录 |
+| `POST /query` | `supplierName/memberId/status/groupStatus/page/pageSize`；status 为 all/assigned/unassigned/scheduled，groupStatus 为 all/bound/unbound。条件取交集并先筛选再分页，单页最多 50 条。行返回 `groupBound`，概况 `counts` 按供应商计数，不随筛选或分页变化。已停用的群绑定仍属于已绑定；仅有未来安排的关系归入待生效。 |
+| `GET /{supplierId}/history` | 该供应商全部保存版本，含姓名快照、生效日期、操作者、原因和 UTC 保存时间 |
+| `POST /preview` | `{items:[{supplierId,revision}],memberId,effectiveDate,reason,transferOpenTasks}`，一次最多 100 家供应商，返回变更供应商数、未完成任务数、交接能力及 `previewToken` |
 | `POST /save` | 预览参数加 `previewToken`；同一账本短事务内重新校验版本、成员及任务状态，整批成功或整批回滚，返回实际 saved/transferredTasks |
 
-仅新增 `task_supplier_owners` 一张九字段历史表：id、supplier_id、company_id、member_id、member_name、effective_date、reason、actor、created_at。每次变更只追加一行，不另建当前关系与版本表，不保存重复的 revision 和 updated_at；接口 revision 使用该组合最新记录 ID 进行并发校验。生效日期按北京时间解释，未来版本到期后新任务自动采用，无须定时修改历史。相同生效日以最新版本为准；补录旧日期只影响后续生成任务的选择，不倒填历史业务。列表分开显示当前人员与待生效安排。
+仅新增 `task_supplier_owners` 一张九字段历史表：id、supplier_id、company_id、member_id、member_name、effective_date、reason、actor、created_at。每次变更只追加一行，不另建当前关系与版本表，不保存重复的 revision 和 updated_at；接口 revision 使用该供应商最新记录 ID 进行并发校验。0074 起 company_id 允许为空：历史按抬头记录保留原值，供应商级新记录为 NULL。生效日期按北京时间解释，未来版本到期后新任务自动采用，无须定时修改历史。相同生效日以最新版本为准；补录旧日期只影响后续生成任务的选择，不倒填历史业务。列表分开显示当前人员与待生效安排。
 
 任务归属复用既有 `task_events`：创建事件的 `details.owner` 保存生成时的人员快照，显式交接追加 `owner_transferred` 事件，同样保存人员 ID、姓名及分工记录 ID，occurred_at 为实际 UTC 生效时间。新任务无配置时也保存空归属，防止日后误用供应商当前人员归算。默认仅调整新业务；勾选交接才追加未完成任务的人员时间线与 `owner_transferred` 事件，已完成或已被替代的任务不交接。未来日期或早于当前有效版本日期的调整不能提前交接现有任务，预览返回原因；实际交接时再操作。旧任务首次交接前无人员事件时返回未知，不猜测交接前人员，也不额外补写未知记录。
 
 只读门面 `owner_at_time(connection, task_id, occurred_at)` 返回业务发生时的人员快照，时间参数统一为 UTC 无时区时间；未归属时为空。后续 KPI 应按各指标约定的业务发生时点读取归属，并按采购单/依据等业务身份避免任务换版重复计数。本次仅建设人员归属事实，不实现 KPI 分数、权重或采购额统计。
 
-部署先执行迁移 `0043_task_supplier_owners`，只新增上述历史表；手动脚本见 `backend/migrations/manual/0043_task_supplier_owners.sql`，不得与自动迁移重复执行。不自动更新既有人事或业务归属；已有归属数据时禁止直接降级删除。实现按 controller/dto/vo、关联 DAO、任务归属 DAO、reader/service 分层，跨模块只通过 source/identity 只读门面。
+部署先执行迁移 `0043_task_supplier_owners`，只新增上述历史表；手动脚本见 `backend/migrations/manual/0043_task_supplier_owners.sql`，不得与自动迁移重复执行。当前供应商级口径另需 `0074_task_supplier_level_config`（见文末）。不自动更新既有人事或业务归属；已有归属数据时禁止直接降级删除。实现按 controller/dto/vo、关联 DAO、任务归属 DAO、reader/service 分层，跨模块只通过 source/identity 只读门面。
 
 验证：`test_supplier_owners.py` 覆盖日期、历史、整批回滚、预览冲突、新任务快照与显式交接；`test_supplier_owners_mysql.py` 使用专用随机 MySQL 库验证同一预览并发保存。未提供 `BUSINESS_MIGRATION_TEST_SERVER_URL` 时跳过 MySQL 专项，不将 SQLite 结果视为 MySQL 并发验收。
 
@@ -401,7 +401,7 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 - 回收期限：出口月份的次月最后一天，当天仍算未逾期；未指定 `month` 时默认北京时间当前月份，跨月、跨年自动切换；当月无数据也不退回历史月份。显式历史月份继续生效，`month=all` 为全部已确认出口月份。
 - 请求 `month` 与接口路径保持兼容。任务及分组新增 `exportDate`，CSV 列名为“出口月份”“海关出口日期”。`approvedOn/notifiedOn` 保留一个版本供旧客户端兼容，仍表示审核审计日期，缺失可为空，不参与统计；调用方升级到 `exportDate` 后移除。不改通知、审核记录、任务状态或数据库结构。
 - 已收回：发票全部收齐，即任务进入 `documents_incomplete` 或 `completed`；部分收票仍算未收回，金额取未收部分（与跟进列表同一口径）。
-- 采购员：供应商 × 采购抬头当天已生效的最新负责人（`task_supplier_owners`），没有负责人为“未指定”（筛选值 `none`）。
+- 采购员：该业务线供应商当天已生效的最新负责人（`task_supplier_owners`），不按采购抬头拆分；没有负责人为“未指定”（筛选值 `none`）。
 - 逾期卡不受选定出口月份限制：所有已确认出口日期、已过期限且仍未收齐的任务。
 - 金额：应开金额缺失的任务只计件数（`unknown`），不以 0 计入合计。
 - 回收率按任务数计算；任务金额、节点、供应商与子采购单号沿用 `workbench_tasks`，与开票跟进一致。
@@ -411,29 +411,29 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 
 ## 采购供应商按业务归属维护（2026-12-09）
 
-供应商身份来自 source 主档：电商与外贸即使同名也有独立 supplier_id。负责人沿用 `task_supplier_owners` 的供应商＋采购抬头历史，开票群与通知设置沿用现有供应商设置表；不复制台账、不改写既有外贸归属。实际业务键为业务线＋该线供应商＋采购抬头，通知和开票群从 0073 起按业务线＋该线供应商＋采购抬头独立配置；原供应商默认资料保留，尚未独立维护的抬头显式沿用默认值。
+供应商身份来自 source 主档：电商与外贸即使同名也有独立 supplier_id。负责人、开票群与通知设置都按「业务线＋该线供应商」维护：`task_supplier_owners` 的人员历史、`task_supplier_groups` 的群绑定、`task_supplier_settings` 的通知偏好均为供应商级；0074 起不再按采购抬头拆分，抬头只作为任务本身的属性保留。不复制台账、不改写既有外贸归属。
 
-- 人员 `/api/task/supplier-owners/options`、`/{supplierId}/{companyId}/history` 的查询参数、`/query`、`/preview`、`/save` 请求增加 `businessLine: trade | ecommerce`，省略兼容外贸。返回行及 options 带 businessLine，options.transfer 为后端 allowed/reason。跨线供应商 ID 拒绝；预览摘要包含业务归属，电商禁止交接现有外贸任务，保留生效历史与版本冲突保护。
+- 人员 `/api/task/supplier-owners/options`、`/{supplierId}/history` 的查询参数、`/query`、`/preview`、`/save` 请求增加 `businessLine: trade | ecommerce`，省略兼容外贸。`items` 只含 `supplierId/revision`，不再含 `companyId`。返回行及 options 带 businessLine，options.transfer 为后端 allowed/reason。跨线供应商 ID 拒绝；预览摘要包含业务归属，电商禁止交接现有外贸任务，保留生效历史与版本冲突保护。
 - 群和档案接口统一 `/api/task/supplier-groups`。`/profiles/query`、`/profiles/notify`、`/save`、`/wecom/match`、`/query`、`/suppliers/query` 增加 businessLine（默认 trade）；查询、统计、候选和保存均核实主档归属，缺少电商群不借用外贸群。档案行带 businessLine 与 masterRevision。`/api/tasks/supplier-groups` 保留一个版本给旧客户端；这些调用方升级后删除兼容入口。外部群导入入口已经移除。
 - 电商通知设置本阶段仅保存偏好，保存群仍真实核验企微，但不发送消息，不生成任务；外贸关闭通知后不生成新任务、已有任务不变的规则保持。
 
-`/profiles/query` 额外支持 `businessLine=all`：source 在同一查询中合并双线过滤、排序及分页，概况和采购抬头目录覆盖双线；档案行 `businessLine` 保留真实归属。省略参数仍兼容外贸。响应新增 `bulkOwners.allowed/reason`，全部范围不提供混线批量负责人操作，需先选外贸或电商；单行配置仍可按返回的真实归属维护。所有写接口仍只接受 trade/ecommerce，不把 all 当作业务身份。专项验证见 `backend/tests/task/test_supplier_all_scope.py`。
+`/profiles/query` 额外支持 `businessLine=all`：source 在同一查询中合并双线过滤、排序及分页，概况覆盖双线；档案行 `businessLine` 保留真实归属。省略参数仍兼容外贸。响应新增 `bulkOwners.allowed/reason`，全部范围不提供混线批量负责人操作，需先选外贸或电商；单行配置仍可按返回的真实归属维护。所有写接口仍只接受 trade/ecommerce，不把 all 当作业务身份。专项验证见 `backend/tests/task/test_supplier_all_scope.py`。
 
 专项验证见 `test_supplier_business_lines.py`；外贸负责人历史、任务快照、显式交接及档案回归沿用 `test_supplier_owners.py`、`test_supplier_profiles.py`。
 
 ## 供应商统一配置（2026-12-09）
 
-通知、群绑定和按采购抬头的人员变更通过同一用例预览和保存，仍使用现有设置、群绑定、人员历史表，本次无新增迁移。
+通知、群绑定和供应商级负责人变更通过同一用例预览和保存，沿用现有设置、群绑定、人员历史表；0074 起一家供应商只有一个负责人、一个开票群、一套通知偏好，不再按抬头拆分。
 
 | 接口 `/api/task/supplier-configurations` | 请求与响应 |
 | --- | --- |
 | `GET /{supplier_id}?businessLine=trade|ecommerce` | 返回 profile、当前及待生效 owners、真实 options、manage.allowed/reason |
-| `POST /preview` | 请求 businessLine、supplierId、notifyEnabled/notifyRevision、chatId/groupRevision、ownerChanges（companyId、memberId、revision、effectiveDate、reason）；返回绑定操作者和完整变更范围的 previewToken 及中文预览 |
+| `POST /preview` | 请求 businessLine、supplierId、notifyEnabled/notifyRevision、chatId/groupRevision 和至多一条 ownerChanges（memberId、revision、effectiveDate、reason）；返回绑定操作者和完整变更范围的 previewToken 及中文预览 |
 | `POST /save` | 相同请求加 previewToken；同一事务重新校验并保存三类配置，返回 supplierId、savedOwners、message |
 
-业务归属和有效主档经 source 门面核实，人员和抬头来自既有目录。企微只读核验在数据库事务外；预览后群信息变化、操作者不符或任一版本变化均拒绝保存。事务内锁定当前版本，写入失败整批回滚；提交结果未知返回核实提示，禁止自动重放。服务身份不可维护。统一配置不交接已有任务，人员接口继续服务主列表批量操作的显式交接；旧群接口仅为尚未升级的客户端保留，均复用原服务规则。
+业务归属和有效主档经 source 门面核实，人员来自 identity 目录。企微只读核验在数据库事务外；预览后群信息变化、操作者不符或任一版本变化均拒绝保存。事务内锁定当前版本，写入失败整批回滚；提交结果未知返回核实提示，禁止自动重放。服务身份不可维护。统一配置不交接已有任务，人员接口继续服务主列表批量操作的显式交接；旧群接口仅为尚未升级的客户端保留，均复用原服务规则。
 
-档案查询 status 新增 assigned / unassigned，counts 增加 assigned / unassigned，行返回 owners 和 ownerStatus。按供应商去重：至少一个已维护抬头且这些关系全部有当前生效负责人为已分配；无关系、部分缺员、仅有未来安排为未分配。先筛选再分页；六类计数限定业务线与账套，不受名称和状态筛选影响，绑定计数包含停用绑定。
+档案查询 status 新增 assigned / unassigned，counts 增加 assigned / unassigned，行返回 owners 和 ownerStatus。每个供应商只有一条人员关系行：有当前生效负责人为已分配，无关系或仅有未来安排为未分配。先筛选再分页；六类计数限定业务线与账套，不受名称和状态筛选影响，绑定计数包含停用绑定。
 
 验证：`test_supplier_configuration.py` 覆盖完整保存、故障回滚、旧预览及操作者校验、非法成员、六卡与分页、HTTP 权限；`test_supplier_configuration_mysql.py` 验证同一预览并发只提交一次，无专用 MySQL 连接时明确跳过。
 
@@ -445,18 +445,16 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 
 统一配置中通知是唯一启停开关：`notifyEnabled=true` 且已绑定群时启用群；关闭通知时停用但保留群绑定。未绑定群时仍可保存通知偏好，预览明确提示尚未绑定。`groupEnabled` 请求字段仅保留一个版本兼容旧客户端，服务端忽略该值并按通知开关生成预览和保存；新前端不提交该字段。独立旧群接口仍供群导入等现有调用方使用，不改变其协议。
 
-档案 /profiles/query 的 ownerCompanies: [{id, name, account}] 保留上一版列目录协议；目录取当前业务线、账套全部已出现的供应商采购关系，按抬头名称、ID 排序，不随供应商名称、状态、页码变化。当前页面使用下述 procurements 分行协议。目录稳定性验证见 test_company_columns_are_scoped_and_stable_before_filters_and_pagination。
+0074 起 `/profiles/query` 不再返回 `ownerCompanies` 与 `procurements`：档案一供应商一行，通知、群与负责人均为供应商级。按抬头分行与列目录协议已随抬头配置表一并移除。
 
-## 按采购抬头维护开票群与通知（0073）
+## 供应商级配置（0074，2026-12-10）
 
-主列表每个供应商的每个采购抬头各占一行，行内展示该抬头的通知、群、负责人及更新时间。仍按供应商分页和计数，同一供应商的抬头不会拆到两页。批量勾选改为供应商＋抬头键，只调整所选关系；新增抬头先选择来源中的有效抬头，再进入独立配置。无抬头时保留供应商入口。
+一条业务线内，一家供应商对应一个开票群、一位采购负责人和一套通知开关，不再按采购抬头拆分；抬头仍是任务自身的属性，不参与配置定位。0073 的 `task_supplier_company_configs` 与 `task_notification_deliveries.company_config_id` 一并删除，`group_binding_id` 恢复为必填，历史按抬头的人员记录保留原 `company_id` 供追溯。
 
-新增 task_supplier_company_configs，supplier_id＋company_id 唯一；businessLine 经 source 主档校验，不按姓名跨线匹配。原 task_supplier_groups/task_supplier_settings 及历史数据保留，不自动复制至各抬头。无独立配置时沿用原默认并明确标记；保存后固定为独立配置，以后默认值变化不再覆盖它。旧供应商级接口仅作为默认配置兼容保留一个版本，新页面只提交带 companyId 的配置，旧客户端统一更新后可移除默认写入口。
+- 主列表一供应商一行，展示该供应商的通知、群、负责人及更新时间；仍按供应商分页和计数。批量勾选按 supplierId，只调整所选供应商；没有人员关系行的供应商不可勾选，需先进入「维护配置」建档。
+- `GET /api/task/supplier-configurations/{supplierId}?businessLine=...` 返回 profile、单条 owners、options 与 manage.allowed/reason，不再接受 `companyId`。`/profiles/query` 不再返回 `ownerCompanies` 与 `procurements`。
+- 预览与保存请求只带 `supplierId`、`notifyEnabled/notifyRevision`、`chatId/groupRevision` 和至多一条 `ownerChanges`（memberId、revision、effectiveDate、reason）；群版本、通知版本、人员版本在同一事务重验，写入与负责人变更原子提交，不交接旧任务、不发送消息。企微只读核验仍在事务外。
+- 任务生成、审核任务结果、通知草稿、合并通知、线下登记、任务详情、工作台与实际交付统一按任务的供应商读取群与通知开关；关闭通知只阻止该供应商后续新任务，已有任务不变。发送快照冻结供应商级 `group_binding_id`，既有未知状态、通知守卫和原快照保留。
+- 六卡按供应商去重：已绑定要求该供应商有有效群绑定记录（含停用），通知关闭卡表示该供应商通知关闭；搜索群名、群主和启停状态按供应商级配置匹配。
 
-GET /api/task/supplier-configurations/{supplierId}?businessLine=...&companyId=... 返回该抬头的 owners、companyId/companyName/companyRevision/inheritedRevision/inherited 和有效 profile。预览、保存请求追加 companyId/companyRevision/inheritedRevision，只允许修改该抬头的 ownerChanges；默认版本、抬头版本、通知和群版本在同一事务重验，写入与负责人变更原子提交，不交接旧任务、不发送消息。外部企微校验仍在事务外。无抬头参数保留旧协议。/profiles/query 新增每个供应商的 procurements（companyId/companyName/binding/notify/inherited）；ownerCompanies 为上一版列目录兼容字段，新页面不再使用。
-
-任务生成、审核任务结果、通知草稿、合并通知、线下登记、任务详情、工作台与实际交付统一按任务的供应商＋company_id 读取群。关闭通知只阻止该抬头后续新任务，已有任务不变。发送快照按抬头冻结目标，不修改既有发送事实；task_notification_deliveries 新增 company_config_id，和原 group_binding_id 必须且只能存在一项，避免把新配置 ID 当成旧绑定 ID。既有未知状态、通知守卫和原快照保留。
-
-六卡仍按供应商去重：已绑定要求所有已出现抬头均有有效群绑定记录（含停用），任一缺群归未绑定；无抬头时沿用原默认口径。通知关闭卡表示至少一个抬头关闭；搜索群名、群主和启停状态按有效抬头配置匹配供应商，再展示该供应商完整关系。
-
-部署需 0073_task_supplier_company_config，前置 0072_writeback_business_line；手动脚本见 ../../migrations/manual/0073_task_supplier_company_config.sql，与自动升级二选一。不删除或迁移猜测原默认群。测试见 task/test_supplier_company_config.py、test_delivery_boundaries.py 和 test_supplier_configuration_mysql.py；未配置专用 MySQL 时并发专项跳过。
+部署需 `0074_task_supplier_level_config`，前置 `0073_task_supplier_company_config`；手动脚本见 `../../migrations/manual/0074_task_supplier_level_config.sql`，与自动升级二选一。升级前若 0073 的抬头配置表仍有数据，迁移会拒绝并要求人工归并；降级时若已存在供应商级人员记录（`company_id` 为 NULL）同样禁止自动删除。测试见 `test_supplier_configuration.py`、`test_supplier_owners.py`、`test_supplier_maintenance.py`、`test_delivery_boundaries.py`、`tests/task/test_supplier_all_scope.py`、`test_schema_baseline.py`；`test_supplier_configuration_mysql.py` 验证同一预览并发只提交一次，未配置专用 MySQL 时跳过。

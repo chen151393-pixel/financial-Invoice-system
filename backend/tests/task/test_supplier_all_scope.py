@@ -21,36 +21,37 @@ def test_all_scope_has_global_pagination_real_line_and_combined_counts(setup, en
     persist(owners, change([trade]))
     body = OwnerChange(
         businessLine="ecommerce",
-        items=[{"supplierId": ec.supplierId, "companyId": rows[1].companyId, "revision": 0}],
+        items=[{"supplierId": ec.supplierId, "revision": 0}],
         memberId=2,
         effectiveDate=owners.options().today,
     )
     preview = owners.preview(body, ACTOR)
     owners.save(OwnerSave(**body.model_dump(), previewToken=preview.previewToken), ACTOR)
     service = SupplierProfileService(engine, SourceDirectory(engine))
-    first = service.browse(SupplierProfileQuery(businessLine="all", pageSize=1), ACTOR)
-    second = service.browse(SupplierProfileQuery(businessLine="all", pageSize=1, page=2), ACTOR)
-    assert first.total == second.total == 2
-    assert first.pages == second.pages == 2
-    assert first.items[0].supplierId != second.items[0].supplierId
-    assert {row.businessLine for row in first.items + second.items} == {"trade", "ecommerce"}
-    assert first.counts == second.counts
-    assert first.counts["all"] == 2 and first.counts["assigned"] == 1
+    # 供应商级：外贸夹具是两家不同供应商，加电商手工建档共三家，一页一行。
+    pages = [
+        service.browse(SupplierProfileQuery(businessLine="all", pageSize=1, page=page), ACTOR)
+        for page in (1, 2, 3)
+    ]
+    first, second, third = pages
+    assert all(page.total == 3 and page.pages == 3 for page in pages)
+    assert len({page.items[0].supplierId for page in pages}) == 3
+    assert {row.businessLine for page in pages for row in page.items} == {"trade", "ecommerce"}
+    assert first.counts == second.counts == third.counts
+    assert first.counts["all"] == 3 and first.counts["assigned"] == 2
     assert first.counts["unassigned"] == 1
-    assert first.ownerCompanies == second.ownerCompanies
-    assert {int(item.id) for item in first.ownerCompanies} == {row.companyId for row in rows}
     assert first.manage.allowed and not first.bulkOwners.allowed
     assert "先选择外贸或电商" in first.bulkOwners.reason
-    ec_row = next(row for row in first.items + second.items if row.businessLine == "ecommerce")
+    ec_row = next(row for page in pages for row in page.items if row.businessLine == "ecommerce")
     assert ec_row.owners[0].current.memberName == "范宇洁"
     filtered = service.browse(SupplierProfileQuery(businessLine="all", status="assigned"), ACTOR)
-    assert filtered.total == 1 and filtered.items[0].supplierId == str(ec.supplierId)
+    assert filtered.total == 2 and str(ec.supplierId) in {item.supplierId for item in filtered.items}
     assert filtered.counts == first.counts
     missing = service.browse(SupplierProfileQuery(businessLine="all", supplierName="不存在"), ACTOR)
     assert missing.total == 0 and missing.counts == first.counts
-    for line in ("trade", "ecommerce"):
-        page = service.browse(SupplierProfileQuery(businessLine=line), ACTOR)
-        assert page.total == 1 and page.bulkOwners.allowed
+    assert service.browse(SupplierProfileQuery(businessLine="trade"), ACTOR).total == 2
+    ecommerce_page = service.browse(SupplierProfileQuery(businessLine="ecommerce"), ACTOR)
+    assert ecommerce_page.total == 1 and ecommerce_page.bulkOwners.allowed
     readonly = service.browse(SupplierProfileQuery(businessLine="all"), "service:test")
     assert not readonly.manage.allowed and not readonly.bulkOwners.allowed
 

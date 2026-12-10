@@ -1,4 +1,4 @@
-"""同名供应商与同一抬头在电商、外贸分别建档、分工和配置；全部使用隔离数据。"""
+"""同名供应商在电商、外贸分别独立建档、分工和配置（供应商级，不按抬头拆分）；全部使用隔离数据。"""
 
 import pytest
 from alembic import command
@@ -55,14 +55,14 @@ def test_manual_master_duplicate_names_edit_conflicts_and_ns_identity(setup, eng
         service.save(SupplierSave(name="只读身份新增"), "service:test")
 
 
-def test_same_supplier_name_same_company_has_independent_owners(setup, engine):
+def test_same_supplier_name_has_independent_owners_per_line(setup, engine):
     service, trade_rows = setup
     trade = trade_rows[0]
     saved = manual(engine, trade.supplierName)
     persist(service, change([trade], member=1))
     body = OwnerChange(
         businessLine="ecommerce",
-        items=[{"supplierId": saved.supplierId, "companyId": trade.companyId, "revision": 0}],
+        items=[{"supplierId": saved.supplierId, "revision": 0}],
         memberId=2,
         effectiveDate=service.options().today,
     )
@@ -74,16 +74,16 @@ def test_same_supplier_name_same_company_has_independent_owners(setup, engine):
     assert len(ecommerce.items) == 1
     assert ecommerce.items[0].current.memberName == "范宇洁"
     assert (
-        next(row for row in trade_result.items if row.companyId == trade.companyId).current.memberName
+        next(row for row in trade_result.items if row.supplierId == trade.supplierId).current.memberName
         == "王萍"
     )
-    assert ecommerce.items[0].companyId == trade.companyId
+    assert ecommerce.items[0].supplierId == saved.supplierId
     assert ecommerce.items[0].supplierName == trade.supplierName
     assert service.options("ecommerce").suppliers[0].id == saved.supplierId
     assert not service.options("ecommerce").transfer.allowed
-    assert len(service.history(saved.supplierId, trade.companyId, "ecommerce").items) == 1
+    assert len(service.history(saved.supplierId, "ecommerce").items) == 1
     with pytest.raises(ApiError, match="当前业务线"):
-        service.history(saved.supplierId, trade.companyId)
+        service.history(saved.supplierId)
     with pytest.raises(ApiError, match="当前业务线"):
         service.preview(body.model_copy(update={"businessLine": "trade"}), ACTOR)
     current = ecommerce.items[0]
@@ -94,7 +94,6 @@ def test_same_supplier_name_same_company_has_independent_owners(setup, engine):
                     "items": [
                         type(body.items[0])(
                             supplierId=current.supplierId,
-                            companyId=current.companyId,
                             revision=current.revision,
                         )
                     ],

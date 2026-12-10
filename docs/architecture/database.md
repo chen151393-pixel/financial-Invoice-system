@@ -101,7 +101,7 @@ matching：allocations（发票行 ↔ 子采购行：建议 → 人工通过 / 
 
 ### 4.1 source：来源与采购主档（同步或本模块人工维护，其他模块经门面只读）
 
-`0066_source_supplier_lines` 增加电商独立手工主档：既有供应商默认 `trade`，电商 `ecommerce` 的 NS 身份为空；两条业务线同名也使用不同本地主键。source 本模块服务在写锁内校验同名与编辑版本，其他模块只读门面。负责人仍按该线供应商与采购抬头维护，群与通知按该线供应商维护；不复制配置表，不覆盖外贸记录。部署与验证见 [source 说明](../../backend/modules/source/README.md#采购供应商双业务线维护2026-12-09)。
+`0066_source_supplier_lines` 增加电商独立手工主档：既有供应商默认 `trade`，电商 `ecommerce` 的 NS 身份为空；两条业务线同名也使用不同本地主键。source 本模块服务在写锁内校验同名与编辑版本，其他模块只读门面。负责人、开票群与通知均按该线供应商维护（0074 起不再按采购抬头拆分）；不复制配置表，不覆盖外贸记录。部署与验证见 [source 说明](../../backend/modules/source/README.md#采购供应商双业务线维护2026-12-09)。
 
 ```sql
 CREATE TABLE source_suppliers (

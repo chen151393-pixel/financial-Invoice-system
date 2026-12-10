@@ -36,27 +36,29 @@ def unified(setup, engine):
     return SupplierConfigurationService(engine, groups), rows, wecom
 
 
-def test_company_columns_are_scoped_and_stable_before_filters_and_pagination(unified, engine, ns):
+def test_supplier_rows_are_scoped_and_stable_before_filters_and_pagination(unified, engine, ns):
     _, rows, _ = unified
     other = purchase("202")
-    other[1]["custrecord_swc_subpo_vendor"] = {"id": "88", "refName": "另一个供应商"}
+    other[1]["custrecord_swc_subpo_vendor"] = {"id": "99", "refName": "第三个供应商"}
     save(ns, engine, bundle([other], [customs("870")]))
     profiles = SupplierProfileService(engine, SourceDirectory(engine))
     first = profiles.browse(SupplierProfileQuery(pageSize=1), ACTOR)
-    expected = {row.companyId for row in rows}
-    assert {company.id for company in first.ownerCompanies} == expected
-    assert len(first.items) == 1 and first.total == 2
+    assert len(first.items) == 1 and first.total == 3
     second = profiles.browse(SupplierProfileQuery(page=2, pageSize=1), ACTOR)
+    third = profiles.browse(SupplierProfileQuery(page=3, pageSize=1), ACTOR)
+    # 三页合计覆盖全部供应商且不重复；分页不影响总数口径。
+    assert len({str(item.supplierId) for item in first.items + second.items + third.items}) == 3
+    assert len(second.items) == len(third.items) == 1
     filtered = profiles.browse(SupplierProfileQuery(supplierName="不存在的供应商"), ACTOR)
-    assert first.ownerCompanies == second.ownerCompanies == filtered.ownerCompanies
     assert not filtered.items
     ecommerce = profiles.browse(SupplierProfileQuery(businessLine="ecommerce"), ACTOR)
-    assert not ecommerce.ownerCompanies
+    assert not ecommerce.items
 
 
 def body_for(rows, **patch):
+    row = rows[0]
     return ConfigurationChange(
-        supplierId=rows[0].supplierId,
+        supplierId=row.supplierId,
         notifyEnabled=False,
         notifyRevision=0,
         chatId="exact1",
@@ -64,13 +66,11 @@ def body_for(rows, **patch):
         groupRevision=0,
         ownerChanges=[
             {
-                "companyId": row.companyId,
-                "memberId": index + 1,
+                "memberId": 1,
                 "revision": row.revision,
                 "effectiveDate": china_today(),
                 "reason": "统一采购分工",
             }
-            for index, row in enumerate(rows)
         ],
         **patch,
     )
@@ -84,12 +84,13 @@ def commit(service, body):
 def test_three_settings_saved_together_and_same_name_other_line_isolated(unified, engine):
     service, rows, _ = unified
     ecommerce = SupplierService(engine).save(SupplierSave(name=rows[0].supplierName), ACTOR)
-    assert commit(service, body_for(rows)).savedOwners == 2
+    assert commit(service, body_for(rows)).savedOwners == 1
     detail = service.detail(rows[0].supplierId, "trade", ACTOR)
     assert not detail.profile.notify.enabled and detail.profile.binding.chatId == "exact1"
-    assert [row.current.memberName for row in detail.owners] == ["王萍", "范宇洁"]
+    assert [row.current.memberName for row in detail.owners] == ["王萍"]
     separate = service.detail(ecommerce.supplierId, "ecommerce", ACTOR)
-    assert separate.profile.notify.enabled and separate.profile.binding is None and separate.owners == []
+    assert separate.profile.notify.enabled and separate.profile.binding is None
+    assert separate.owners[0].current is None
     with pytest.raises(ApiError, match="不属于当前业务线"):
         service.preview(body_for(rows).model_copy(update={"businessLine": "ecommerce"}), ACTOR)
 
@@ -115,9 +116,8 @@ def test_owner_reason_can_be_empty_or_omitted_and_saved(unified, engine):
     service, rows, _ = unified
     payload = body_for(rows).model_dump(mode="json")
     payload["ownerChanges"][0].pop("reason")
-    payload["ownerChanges"][1]["reason"] = ""
     body = ConfigurationChange.model_validate(payload)
-    assert commit(service, body).savedOwners == 2
+    assert commit(service, body).savedOwners == 1
     with engine.connect() as connection:
         assert all(record["reason"] == "" for record in supplier_owner_dao.records(connection))
 
@@ -180,17 +180,17 @@ def test_preview_binds_actor_invalid_member_and_readonly(unified):
 def test_assigned_cards_count_suppliers_before_pagination_and_future_is_unassigned(setup, engine):
     owners, rows = setup
     profiles = SupplierProfileService(engine, SourceDirectory(engine))
-    # 同一供应商两个抬头只计一家；部分分配和未来安排均不算全部已生效。
+    # 供应商级计数：未来安排不算已生效；有当前生效人员即已分配。
     persist(owners, change([rows[0]]))
     assert profiles.browse(SupplierProfileQuery(status="unassigned"), ACTOR).total == 1
     future = china_today() + timedelta(days=3)
     persist(owners, change([rows[1]], member=2, day=future))
-    assert profiles.browse(SupplierProfileQuery(status="assigned"), ACTOR).total == 0
+    assert profiles.browse(SupplierProfileQuery(status="assigned"), ACTOR).total == 1
     current = owners.browse(OwnerQuery()).items[1]
     persist(owners, change([current], member=2))
     result = profiles.browse(SupplierProfileQuery(status="assigned", pageSize=1), ACTOR)
-    assert result.total == result.counts["assigned"] == 1
-    assert result.counts["unassigned"] == 0 and len(result.items[0].owners) == 2
+    assert result.total == result.counts["assigned"] == 2
+    assert result.counts["unassigned"] == 0 and len(result.items[0].owners) == 1
     assert profiles.browse(SupplierProfileQuery(status="assigned", supplierName="不存在"), ACTOR).total == 0
     empty = SupplierService(engine).save(SupplierSave(name="没有抬头的电商供应商"), ACTOR)
     ecommerce = profiles.browse(SupplierProfileQuery(businessLine="ecommerce", status="unassigned"), ACTOR)
@@ -214,7 +214,7 @@ def test_http_configuration_page_permission_and_authenticated_operator(context, 
             == 200
         )
         detail = client.get(f"{root}/{rows[0].supplierId}")
-        assert detail.status_code == 200 and len(detail.json()["owners"]) == 2
+        assert detail.status_code == 200 and len(detail.json()["owners"]) == 1
         body = (
             body_for(rows).model_copy(update={"chatId": None, "groupEnabled": False}).model_dump(mode="json")
         )
@@ -223,7 +223,7 @@ def test_http_configuration_page_permission_and_authenticated_operator(context, 
         saved = client.post(
             root + "/save", headers=headers, json={**body, "previewToken": preview.json()["previewToken"]}
         )
-        assert saved.status_code == 200 and saved.json()["savedOwners"] == 2
+        assert saved.status_code == 200 and saved.json()["savedOwners"] == 1
         assert (
             client.post(
                 root + "/preview",

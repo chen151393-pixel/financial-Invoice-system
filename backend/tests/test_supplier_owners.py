@@ -31,7 +31,7 @@ ACTOR = "user:admin"
 @pytest.fixture
 def setup(engine, ns):
     first, second = purchase(), purchase("201")
-    second[1]["custrecord_swc_subpo_class"] = {"id": "4", "refName": "采购公司B"}
+    second[1]["custrecord_swc_subpo_vendor"] = {"id": "88", "refName": "另一个供应商"}
     save(ns, engine, bundle([first, second], [customs("870")]))
     now = datetime.now(UTC).replace(tzinfo=None)
     with engine.begin() as connection:
@@ -57,13 +57,13 @@ def setup(engine, ns):
             user_dao.set_business_lines(connection, member_id, ["trade", "ecommerce"], 0, now)
     service = SupplierOwnerService(engine)
     rows = service.browse(OwnerQuery()).items
-    assert len(rows) == 2 and rows[0].supplierId == rows[1].supplierId
+    assert len(rows) == 2 and rows[0].supplierId != rows[1].supplierId
     return service, rows
 
 
 def change(rows, member=1, day=None, transfer=False):
     return OwnerChange(
-        items=[{"supplierId": r.supplierId, "companyId": r.companyId, "revision": r.revision} for r in rows],
+        items=[{"supplierId": r.supplierId, "revision": r.revision} for r in rows],
         memberId=member,
         effectiveDate=day or china_today(),
         transferOpenTasks=transfer,
@@ -86,7 +86,7 @@ def make_task(engine, row, *, review=1, status="documents_pending"):
                 "ns_account": "prod",
                 "customs_declaration_id": 1,
                 "supplier_id": row.supplierId,
-                "company_id": row.companyId,
+                "company_id": 1,
                 "group_key": str(review).zfill(64),
                 "status": status,
                 "review_revision": 1,
@@ -95,15 +95,15 @@ def make_task(engine, row, *, review=1, status="documents_pending"):
         )
 
 
-def test_pair_specific_assignment_and_source_pair_options(setup):
+def test_supplier_level_assignment_and_options(setup):
     service, rows = setup
     options = service.options()
-    assert len(options.suppliers) == 1 and len(options.companies) == 2 and len(options.members) == 3
+    assert len(options.suppliers) == 2 and len(options.members) == 3
     assert persist(service, change([rows[0]])).saved == 1
     assert persist(service, change([rows[1]], member=2)).saved == 1
     result = service.browse(OwnerQuery())
     assert [r.current.memberName for r in result.items] == ["王萍", "范宇洁"]
-    assert service.browse(OwnerQuery(memberId=2)).items[0].companyId == rows[1].companyId
+    assert service.browse(OwnerQuery(memberId=2)).items[0].supplierId == rows[1].supplierId
     assert service.browse(OwnerQuery(status="unassigned")).total == 0
     assert service.browse(OwnerQuery(supplierName="不存在")).total == 0
     page = service.browse(OwnerQuery(page=2, pageSize=1))
@@ -113,7 +113,7 @@ def test_pair_specific_assignment_and_source_pair_options(setup):
 def test_overview_counts_and_combined_filters_before_pagination(setup, engine, ns):
     service, rows = setup
     other = purchase("202")
-    other[1]["custrecord_swc_subpo_vendor"] = {"id": "88", "refName": "另一个供应商"}
+    other[1]["custrecord_swc_subpo_vendor"] = {"id": "99", "refName": "第三个供应商"}
     save(ns, engine, bundle([other], [customs("870")]))
     with engine.begin() as connection:
         supplier_group_dao.insert_group(
@@ -132,15 +132,14 @@ def test_overview_counts_and_combined_filters_before_pagination(setup, engine, n
     persist(service, change([rows[0]]))
     persist(service, change([rows[1]], member=2, day=china_today() + timedelta(days=1)))
 
-    bound = service.browse(OwnerQuery(groupStatus="bound", page=2, pageSize=1))
-    assert bound.counts.model_dump() == {"all": 3, "assigned": 1, "unassigned": 1, "bound": 2, "unbound": 1}
-    assert bound.total == bound.pages == 2
-    assert len(bound.items) == 1 and bound.items[0].groupBound
+    bound = service.browse(OwnerQuery(groupStatus="bound"))
+    assert bound.counts.model_dump() == {"all": 3, "assigned": 1, "unassigned": 1, "bound": 1, "unbound": 2}
+    assert bound.total == 1 and bound.items[0].groupBound
 
     assigned = service.browse(OwnerQuery(groupStatus="bound", status="assigned", memberId=1))
-    assert assigned.total == 1 and assigned.items[0].companyId == rows[0].companyId
+    assert assigned.total == 1 and assigned.items[0].supplierId == rows[0].supplierId
     assert assigned.counts == bound.counts
-    assert service.browse(OwnerQuery(groupStatus="bound", status="scheduled")).total == 1
+    assert service.browse(OwnerQuery(groupStatus="bound", status="scheduled")).total == 0
     assert service.browse(OwnerQuery(groupStatus="bound", status="unassigned")).total == 0
     assert service.browse(OwnerQuery(groupStatus="bound", memberId=2)).total == 0
     unbound = service.browse(OwnerQuery(groupStatus="unbound", status="unassigned"))
@@ -168,7 +167,7 @@ def test_single_table_http_preview_save_and_history(context, engine, setup):
             headers=headers,
         )
         assert saved.status_code == 200 and saved.json()["saved"] == 1
-        history = client.get(f"/api/task/supplier-owners/{rows[0].supplierId}/{rows[0].companyId}/history")
+        history = client.get(f"/api/task/supplier-owners/{rows[0].supplierId}/history")
         assert history.status_code == 200 and history.json()["items"][0]["memberName"] == "王萍"
 
 
@@ -183,7 +182,7 @@ def test_future_and_same_day_versions_keep_full_history(setup):
     persist(service, change([current], member=3, day=future))
     current = service.browse(OwnerQuery()).items[0]
     assert len(current.scheduled) == 1 and current.scheduled[0].memberName == "徐彩凤"
-    assert len(service.history(current.supplierId, current.companyId).items) == 3
+    assert len(service.history(current.supplierId).items) == 3
     assert service.browse(OwnerQuery(status="scheduled")).total == 1
 
 
@@ -211,7 +210,7 @@ def test_task_generation_freezes_owner_and_later_mapping_does_not_rewrite(setup,
                         1,
                         1,
                         rows[0].supplierId,
-                        rows[0].companyId,
+                        1,
                         "SUB-200",
                         "CNY",
                         Decimal("1"),
@@ -246,7 +245,7 @@ def test_open_tasks_transfer_but_completed_and_previous_facts_keep_owner(setup, 
     open_id = make_task(engine, rows[0])
     done_id = make_task(engine, rows[0], review=2, status="completed")
     with engine.begin() as connection:
-        old = supplier_owner_dao.effective(connection, rows[0].supplierId, rows[0].companyId, china_today())
+        old = supplier_owner_dao.effective(connection, rows[0].supplierId, china_today())
         for pk in (open_id, done_id):
             task_owner_dao.append(
                 connection,
@@ -295,7 +294,7 @@ def test_stale_association_revision_rejects_whole_batch(setup):
     persist(service, change([rows[1]], member=2))
     with pytest.raises(ApiError, match="已被修改"):
         service.save(OwnerSave(**change(rows).model_dump(), previewToken=preview.previewToken), ACTOR)
-    assert service.history(rows[0].supplierId, rows[0].companyId).items == []
+    assert service.history(rows[0].supplierId).items == []
 
 
 def test_task_created_or_closed_after_preview_rejects_save(setup, engine):
@@ -350,16 +349,23 @@ def test_future_handover_is_not_applied_early(setup):
     assert all(r.current is None and r.scheduled for r in result.items)
 
 
-def test_cross_account_reference_rejected_and_inactive_member_not_offered(setup, engine):
+def test_inactive_member_not_offered_and_unknown_supplier_rejected(setup, engine):
     service, rows = setup
     with engine.begin() as connection:
-        connection.execute(
-            text("UPDATE source_companies SET ns_account='other' WHERE id=:id"), {"id": rows[0].companyId}
-        )
         connection.execute(text("UPDATE identity_users SET active=0 WHERE id=3"))
     assert 3 not in {r.id for r in service.options().members}
-    with pytest.raises(ApiError, match="同一 NS"):
-        service.preview(change([rows[0]]), ACTOR)
+    with pytest.raises(ApiError, match="供应商须属于当前业务线"):
+        service.preview(
+            change([rows[0]]).model_copy(deep=True).__class__(
+                businessLine="trade",
+                items=[{"supplierId": 9999, "revision": 0}],
+                memberId=1,
+                effectiveDate=china_today(),
+                transferOpenTasks=False,
+                reason="未知供应商",
+            ),
+            ACTOR,
+        )
 
 
 def test_migration_refuses_dropping_attribution_history(setup, engine):
