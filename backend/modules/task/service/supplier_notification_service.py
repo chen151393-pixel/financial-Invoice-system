@@ -20,7 +20,7 @@ from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import edit_block, record_block
 from .basis_guard import require_current
 from .delivery_state import now, require_writer
-from .supplier_company_reader import group_for_task
+from .supplier_scope_reader import group_for_task
 from .supplier_task_service import pending, revision
 from .task_status_service import change_status
 

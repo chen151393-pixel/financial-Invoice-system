@@ -26,11 +26,11 @@ READ_ERROR = "应收看板读取失败，请稍后重试"
 
 
 def current_owners(records, today):
-    """{(供应商, 采购抬头): 今天已生效的最新负责人}；记录已按生效日期、ID 升序。"""
+    """{供应商: 今天已生效的最新负责人}；记录已按生效日期、ID 升序，历史抬头维度自动取最新。"""
     owners = {}
     for row in records:
         if row["effective_date"] <= today:
-            owners[(row["supplier_id"], row["company_id"])] = row
+            owners[row["supplier_id"]] = row
     return owners
 
 
@@ -121,7 +121,7 @@ class RecoveryService:
             approved_on = china_date(approved_at) if approved_at else None
             export_on = export_dates.get(task["customs_declaration_id"])
             month = policy.month_of(export_on) if export_on else None
-            owner = owners.get((task["supplier_id"], task["company_id"]))
+            owner = owners.get(task["supplier_id"])
             result.append(
                 {
                     **task,

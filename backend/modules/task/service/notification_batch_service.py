@@ -20,7 +20,7 @@ from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import OFFLINE_CONTENT, OFFLINE_NOTE, batch_record_block
 from ..vo.notification_vo import NotificationBatchResult
 from .basis_guard import require_current
-from .supplier_company_reader import group_for_task
+from .supplier_scope_reader import group_for_task
 from .task_status_service import change_status
 
 SAVE_ERROR = "登记未能保存，请刷新核实后再操作"

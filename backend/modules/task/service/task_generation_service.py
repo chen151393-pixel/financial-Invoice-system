@@ -14,8 +14,8 @@ from ..dao import (
     task_owner_dao,
 )
 from ..policy.task_policy import group_key
-from .supplier_company_reader import notify_for_pairs
 from .supplier_owner_reader import china_today
+from .supplier_scope_reader import notify_for_suppliers
 from .task_status_service import change_status
 
 
@@ -58,12 +58,10 @@ def on_review_approved(connection, event):
         change_status(connection, task, "superseded", event.approved_by, "开票依据换版，生成后继任务", now)
     task_line_dao.supersede(connection, changed_tasks, now)
     # 供应商档案关闭通知的，不生成开票任务（2026-10-23 业务确认，只影响之后的审核）
-    notified = notify_for_pairs(
-        connection, {(line.supplier_id, line.company_id) for line in replacements.values()}
-    )
+    notified = notify_for_suppliers(connection, {line.supplier_id for line in replacements.values()})
     groups = {}
     for line in replacements.values():
-        if not notified[(line.supplier_id, line.company_id)]:
+        if not notified[line.supplier_id]:
             continue
         key = group_key(line.supplier_id, line.company_id, line.currency, line.purchase_order_id)
         groups.setdefault(key, []).append(line)
@@ -135,7 +133,7 @@ def _create(connection, event, key, lines, now, predecessors):
         ],
         now,
     )
-    owner = supplier_owner_dao.effective(connection, first.supplier_id, first.company_id, china_today(now))
+    owner = supplier_owner_dao.effective(connection, first.supplier_id, china_today(now))
     event_dao.append(
         connection,
         {

@@ -16,7 +16,7 @@ from ..dao import (
 )
 from ..policy.delivery_policy import ACTIVE
 from .basis_guard import CHANGED, changed_task_ids
-from .supplier_company_reader import groups_for_tasks
+from .supplier_scope_reader import groups_for_tasks
 
 
 def read_details(connection, rows, *, invoice_files_reader):

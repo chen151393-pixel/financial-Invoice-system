@@ -11,7 +11,7 @@ from ..policy.board_policy import NODE_LABELS
 from ..policy.followup_policy import amounts
 from ..policy.task_policy import OPEN_STATUSES, STATUS_LABELS, STATUS_REASONS
 from .board_facts import board_facts
-from .supplier_company_reader import groups_for_tasks
+from .supplier_scope_reader import groups_for_tasks
 
 
 def waiting_days(created_at, now):

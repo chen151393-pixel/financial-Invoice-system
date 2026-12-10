@@ -9,7 +9,7 @@ from backend.core.errors import ApiError
 from ..dao import document_dao, notification_dao, task_dao, task_line_dao
 from . import notification_scope
 from .basis_guard import reason as basis_reason
-from .supplier_company_reader import group_for_task
+from .supplier_scope_reader import group_for_task
 
 
 def digest(value):
@@ -22,15 +22,12 @@ def evidence_warning(connection, row):
     members, _ = notification_scope.members(connection, row["task_id"], row["notification_id"])
     block = next((reason for task in members if (reason := basis_reason(connection, task["id"]))), "")
     snapshot = row["snapshot_json"]
-    binding = group_for_task(
-        connection, {"supplier_id": snapshot["supplierId"], "company_id": snapshot["companyId"]}
-    )
+    binding = group_for_task(connection, {"supplier_id": snapshot["supplierId"]})
     if (
         not binding
         or not binding["enabled"]
         or binding["version"] != row["group_binding_version"]
         or binding["chat_id"] != snapshot["chatId"]
-        or binding.get("company_id", 0) != snapshot.get("bindingCompanyId", 0)
     ):
         return block or "提交后供应商群绑定已变化；此回执仅证明原快照目标的发送事实，请人工核对"
     return block
@@ -104,8 +101,6 @@ def snapshot(data, corp_id, group, files):
             ]
             for member in data["scopeTasks"]
         ]
-    if binding.get("company_id"):
-        result["bindingCompanyId"] = binding["company_id"]
     return result
 
 
