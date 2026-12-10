@@ -1223,8 +1223,7 @@ flowchart LR
 | `corp_id` | VARCHAR(190) | 否 | 冻结企微企业身份 |
 | `chat_id` | VARCHAR(190) | 否 | 冻结目标群 |
 | `sender_userid` | VARCHAR(190) | 否 | 冻结实际群主 |
-| `group_binding_id` | BIGINT | 是 | 原供应商默认绑定；与 company_config_id 必须且只能填一项 |
-| `company_config_id` | BIGINT | 是 | 采购抬头独立配置，指向 task_supplier_company_configs.id；0073 新增 |
+| `group_binding_id` | BIGINT | 否 | 冻结的供应商级群绑定，指向 task_supplier_groups.id；0074 起不再与抬头配置二选一 |
 | `group_binding_version` | BIGINT | 否 | 冻结绑定版本 |
 | `snapshot_json` | JSON | 否 | 正文、依据与合同清单快照，不含文件字节 |
 | `snapshot_sha256` | VARCHAR(64) | 否 | 冻结快照摘要 |
@@ -2035,13 +2034,15 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 仅新增一张历史表；任务负责人快照及交接记录复用既有 `task_events.details.owner`，不新增表或字段。
 
-### task_supplier_owners｜供应商与采购抬头的人员分工历史
+### task_supplier_owners｜供应商级人员分工历史（0074 起）
+
+0074 起同一业务线内一家供应商只维护一位负责人，不再按采购抬头拆分；历史抬头维度的记录保留原 company_id 供追溯，新记录该列为 NULL。索引按 supplier_id、effective_date、id 组织。
 
 | 字段 | 类型 | 可空 | 说明 |
 | --- | --- | --- | --- |
 | id | BIGINT UNSIGNED | 否 | 记录主键，同时用于并发版本校验 |
 | supplier_id | BIGINT UNSIGNED | 否 | source 供应商本地主键，跨模块不建外键 |
-| company_id | BIGINT UNSIGNED | 否 | source 采购公司本地主键，跨模块不建外键 |
+| company_id | BIGINT UNSIGNED | 是 | 历史按抬头记录保留原值；0074 起供应商级新记录为 NULL |
 | member_id | BIGINT UNSIGNED | 否 | identity 人员本地主键，跨模块不建外键 |
 | member_name | VARCHAR(200) | 否 | 人员姓名快照，保留历史显示 |
 | effective_date | DATE | 否 | 人员分工生效日期，北京时间；同日取较新记录 |
@@ -2340,25 +2341,8 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `created_at` | `DATETIME` | 本地记录创建时间，UTC |
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
 
-<a id="task_supplier_company_configs"></a>
+## 历史表：task_supplier_company_configs（0073 新增，0074 已删除）
 
-### task_supplier_company_configs｜供应商采购抬头独立配置
+0073 曾按业务线＋该线供应商＋采购抬头独立维护通知与开票群（supplier_id＋company_id 唯一），并在 `task_notification_deliveries` 增加 `company_config_id` 与 `group_binding_id` 二选一约束。
 
-0073 新增，原供应商默认群及通知表保留，不自动复制。业务线通过 source 供应商身份隔离；supplier_id＋company_id 唯一。无抬头记录时明确沿用原默认值，独立保存后不再受默认值更改影响。
-
-| 字段 | MySQL 类型 | 可空 | 含义 |
-| --- | --- | --- | --- |
-| id | BIGINT UNSIGNED | 否 | 主键 |
-| supplier_id | BIGINT UNSIGNED | 否 | source 供应商 ID，跨模块不建外键 |
-| company_id | BIGINT UNSIGNED | 否 | source 采购抬头 ID，跨模块不建外键 |
-| notify_enabled | BOOL | 否 | 当前供应商＋抬头通知开关，默认 1 |
-| chat_id | VARCHAR(190) | 是 | 当前抬头企微群 ID，空表示未绑定 |
-| group_name | VARCHAR(200) | 是 | 群名称快照 |
-| owner_name | VARCHAR(100) | 是 | 群主姓名快照 |
-| owner_userid | VARCHAR(190) | 是 | 群主账号快照 |
-| version | INT | 否 | 抬头配置独立版本，默认 1 |
-| updated_by | VARCHAR(200) | 否 | 认证操作者 |
-| created_at | DATETIME(6) | 否 | 创建时间，UTC |
-| updated_at | DATETIME(6) | 否 | 最后维护时间，UTC |
-
-唯一约束 uq_task_supplier_company_config(supplier_id, company_id)。通知发送记录新增 company_config_id 外键，与原 group_binding_id 二选一；原冻结通知快照和发送结果保持不变。
+0074 将供应商配置收敛为「一条业务线内一供应商一群一负责人」，删除该表与 `company_config_id` 列，投递台账只保留非空的 `group_binding_id`。历史配置不自动归并：升级时若该表仍有数据，迁移会直接拒绝并要求人工归并为供应商级。旧表结构与迁移脚本保留在 Git 历史中，本字段字典不再描述其字段。

@@ -16,7 +16,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 TABLES = {
-    "task_supplier_company_configs",
+    # 0074 已删除 task_supplier_company_configs（供应商配置收敛为供应商级），不再属于最终结构。
     "sync_logistics_jobs",
     "sync_logistics_pages",
     "sync_logistics_plans",
@@ -340,7 +340,6 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             # 0039 的只读目录可由企微重建、0040 的空计划表、0041 的未配置角色页面与 0042 的空海关回执表无数据，允许回退；
             # 0057 的空导入队列、0060 的空账套目录也允许回退；供应商绑定和业务版本证据必须保留。
             evidence_tables = TABLES - {
-                "task_supplier_company_configs",  # 0073 的配置为空，允许回退；有记录时迁移会拒绝。
                 "sync_logistics_jobs",
                 "sync_logistics_pages",
                 "sync_logistics_plans",
@@ -378,7 +377,8 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
 def test_offline_mysql_ddl_is_generated(capsys):
     upgrade_schema("mysql+pymysql://unused@localhost/unused?charset=utf8mb4", sql=True)
     sql = capsys.readouterr().out
-    assert sql.count("CREATE TABLE") == len(TABLES) + 1  # 另含版本表 schema_version
+    # 另含版本表 schema_version；0073 仍会 CREATE 抬头配置表，但它已在 0074 被 DROP，故不计入最终 TABLES。
+    assert sql.count("CREATE TABLE") == len(TABLES) + 2
     assert "DEFAULT CURRENT_TIMESTAMP(6)" in sql
     assert "GENERATED ALWAYS AS (CASE WHEN status <> 'superseded' THEN purchase_line_id END) STORED" in sql
     assert "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT" in sql
