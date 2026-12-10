@@ -91,7 +91,7 @@
 | `components/CustomsStats.tsx`        | 海关回执 / 明细一致 / 有差异 / 未找到 NS 报关单 / 已审核通过，点击筛选；数字均为后端计数   |
 | `components/CustomsSearchForm.tsx`   | 出口报关单号（批量）、海关商品名称、境外收货人、出口日期范围                               |
 | `components/CustomsReceiptRow.tsx`   | 主行（复用财务核对报关单主行样式）与展开后的比对明细、来源文件与比对时间                   |
-| `components/CustomsCompareTable.tsx` | 紧凑 `DataTable`：同组 NS 报关行（白底）在前、海关项（浅蓝底）在后，结论写在组内第一行     |
+| `components/CustomsCompareTable.tsx` | 紧凑 `DataTable`：同组来源报关行（白底）在前、海关项（浅蓝底）在后，结论写在组内第一行；`sourceLabel` 由调用方按业务线传「NS」或「物流」 |
 | `components/CustomsImportDialog.tsx` | 选择或拖入 .xlsx / .xls / .csv，逐个文件上传，展示列识别与逐张结果；失败文件单独提示       |
 | `components/customs-match.css`       | 本页排布；窄屏时标题右侧操作换行                                                           |
 | `customs-api.ts`、`customs-types.ts` | `POST /api/review/customs-receipts/query`、`/import`、`/approve-batch` 与对应类型          |

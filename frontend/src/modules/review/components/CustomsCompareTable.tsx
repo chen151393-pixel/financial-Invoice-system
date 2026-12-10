@@ -14,9 +14,12 @@ const dash = (value: string) => value || "—";
 export function CustomsCompareTable({
   declarationNo,
   groups,
+  sourceLabel = "NS",
 }: {
   declarationNo: string;
   groups: CustomsCompareGroup[];
+  /** 比对左侧来源名称：外贸为 NS，电商为物流；分组与结论仍全部来自后端。 */
+  sourceLabel?: string;
 }) {
   const rows: CompareRow[] = groups.flatMap((group, index) => {
     const nsRows = group.nsLines.map((line) => ({
@@ -40,7 +43,7 @@ export function CustomsCompareTable({
       width: "56px",
       render: (row) => (
         <span className="cm-source" data-source={row.kind}>
-          {row.kind === "ns" ? "NS" : "海关"}
+          {row.kind === "ns" ? sourceLabel : "海关"}
         </span>
       ),
     },

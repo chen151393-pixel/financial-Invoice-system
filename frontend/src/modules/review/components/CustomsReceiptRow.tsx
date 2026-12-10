@@ -91,7 +91,11 @@ export function CustomsReceiptRow({
         <td className="cm-centered-cell">
           {receipt.exportDate || "未提供"}
           {receipt.taxType && ` · ${receipt.taxType}`}
-          {receipt.nsRecordNo && <small>NS 记录 {receipt.nsRecordNo}</small>}
+          {receipt.nsRecordNo && (
+            <small>
+              {receipt.sourceSystem === "logistics" ? "物流来源" : "NS 记录"} {receipt.nsRecordNo}
+            </small>
+          )}
         </td>
         <td className="cm-centered-cell">{receipt.titleName || "未设置抬头"}</td>
         <td className="cm-centered-cell">
@@ -163,7 +167,11 @@ export function CustomsReceiptRow({
                   。回执及境外收货人已保留，请核实对应来源后再处理。
                 </Alert>
               )}
-              <CustomsCompareTable declarationNo={receipt.declarationNo} groups={receipt.groups} />
+              <CustomsCompareTable
+                declarationNo={receipt.declarationNo}
+                groups={receipt.groups}
+                sourceLabel={receipt.sourceSystem === "logistics" ? "物流" : "NS"}
+              />
               <p className="cm-meta">
                 来源文件 {receipt.fileName} · 第 {receipt.revision} 版 · 导入于 {time(receipt.importedAt)} ·
                 比对于 {time(receipt.matchedAt)}
