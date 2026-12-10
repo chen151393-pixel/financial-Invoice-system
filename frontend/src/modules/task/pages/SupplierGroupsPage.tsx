@@ -135,9 +135,6 @@ export function SupplierGroupsPage({
               : undefined
           }
         />
-        {state.kind === "ready" && state.data.bulkOwners?.allowed === false && (
-          <Alert tone="info">{state.data.bulkOwners.reason}</Alert>
-        )}
         {state.kind === "loading" && <Skeleton label="正在读取供应商配置" />}
         {state.kind === "error" && (
           <ErrorState
