@@ -62,6 +62,23 @@ const ns = {
   fetched: 58,
   failed: 1,
 };
+const logistics = {
+  ...common,
+  requestId: "logistics-job",
+  source: "logistics",
+  sourceLabel: "物流系统",
+  recordType: "logistics",
+  kindLabel: "当前资料",
+  rangeLabel: "柜号",
+  containerNo: "BR-001",
+  protocolLabel: "两表最终版",
+  pages: 2,
+  missing: 1,
+  startDate: null,
+  endDate: null,
+  createdAt: "2026-11-16T18:02:00Z",
+  fetched: 37,
+};
 const state = {
   data: { items: [lemon, ns], counts: { completed: 2 }, total: 2, pages: 1, page: 1, pageSize: 20 },
   phase: "",
@@ -82,6 +99,28 @@ test("合并记录按后端顺序展示 NS 与柠檬云，并各自进入原详�
   assert.match(html, /href="\/sync\/ns\/batches\/ns-batch"/);
   assert.match(html, /全部来源/);
   assert.match(html, /已完成 2/);
+});
+
+test("全部来源包含物流作业：显示柜号与对账结果，进入物流工作区", () => {
+  const html = render({
+    state: {
+      ...state,
+      data: { ...state.data, items: [logistics, lemon, ns], total: 3 },
+    },
+  });
+  assert.match(html, /物流系统/);
+  assert.match(html, /BR-001/);
+  assert.match(html, /两表最终版 · 消失 1/);
+  assert.match(html, /进入物流同步/);
+  assert.match(html, /href="\/sync\/logistics"/);
+  assert.ok(html.indexOf("logistics-job") < html.indexOf("lemon-batch"), "物流按后端时间顺序排在最前");
+});
+
+test("来源下拉的全部真正覆盖三来源", () => {
+  const html = render({ state });
+  assert.match(html, /<option value=""[^>]*>全部来源<\/option>/);
+  assert.match(html, /<option value="logistics"[^>]*>物流系统<\/option>/);
+  assert.doesNotMatch(html, /全部来源（NS、柠檬云）/);
 });
 
 test("合并记录覆盖加载、错误与空结果", () => {

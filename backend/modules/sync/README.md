@@ -14,7 +14,7 @@
 
 ## 同步中心合并执行记录（2026-11-17）
 
-`GET /api/sync/batches?page=&pageSize=&phase=&source=ns|lemon`（`controller/sync_history_controller.py` → `service/sync_history_service.py`）把 NS 记录（计划批次 + 当前身份手动分页，规则同下节）与柠檬云发票批次合并为一张列表，统一按执行时间（批次开始时间、手动分页提交时间）倒序，在数据库中筛选、分页并统计状态数量（`dao/ns_history_dao.py` 的 `lemon_scope` / `source` 参数；不传时与原 NS 列表一致）。每条记录带 `source`、`sourceLabel`、`kindLabel`、`rangeLabel`，柠檬云记录 `recordType` 为 `lemon`，详情仍走各自原接口；响应附两边计划状态 `plans.ns` / `plans.lemon`。仅系统管理员可用，柠檬云沿用绑定作用域。测试：`backend/tests/sync/test_sync_history.py`。
+`GET /api/sync/batches?page=&pageSize=&phase=&source=ns|lemon|logistics`（`controller/sync_history_controller.py` → `service/sync_history_service.py`）把 NS 记录（计划批次 + 当前身份手动分页，规则同下节）、柠檬云发票批次与物流作业合并为一张列表，统一按执行时间（批次开始时间、手动分页提交时间、物流作业创建时间）倒序，在数据库中筛选、分页并统计状态数量（`dao/ns_history_dao.py` 的 `lemon_scope` / `logistics_scope` / `source` 参数；不传 `source` 返回三来源，指定时只取该来源）。每条记录带 `source`、`sourceLabel`、`kindLabel`、`rangeLabel`，柠檬云记录 `recordType` 为 `lemon`，物流记录 `recordType` 为 `logistics` 且额外带 `containerNo` / `protocolLabel` / `missing`（来源对账消失数，不计入失败数），详情仍走各自原接口（物流进入 `/sync/logistics`）；响应附 NS 与柠檬云计划状态 `plans.ns` / `plans.lemon`。仅系统管理员可用，各来源沿用自身作用域。测试：`backend/tests/sync/test_sync_history.py`。
 
 ## NS 同步执行记录（2026-10-30）
 

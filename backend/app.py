@@ -656,6 +656,6 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     ns_batches = NsBatchService(engine, app.state.ns_runs, app.state.identity.require_admin)
     ns_plans = NsPlanService(ns_batches)
     app.include_router(ns_plan_router(ns_plans, ns_batches))
-    app.include_router(sync_history_router(SyncHistoryService(engine, ns_batches, batches)))
+    app.include_router(sync_history_router(SyncHistoryService(engine, ns_batches, batches, logistics_jobs)))
     app.state.ns_plan_worker = NsPlanWorker(ns_plans, NsJobService(ns_batches, ns_plans))
     app.include_router(sync_health_router(SyncHealthService(engine, logistics_jobs.scope)))

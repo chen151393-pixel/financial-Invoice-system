@@ -2,17 +2,28 @@
 
 from sqlalchemy import case, func, literal, select, union_all
 
+from ..entity.logistics_job import logistics_jobs
 from ..entity.ns_run import ns_runs
 from ..entity.sync_run import sync_runs
 
 
 def list_page(
-    connection, scope, manual_scope, executing, page, size, phase=None, *, lemon_scope=None, source=None
+    connection,
+    scope,
+    manual_scope,
+    executing,
+    page,
+    size,
+    phase=None,
+    *,
+    lemon_scope=None,
+    logistics_scope=None,
+    source=None,
 ):
-    """返回 ([(记录类型, 行)], 总数, 各状态计数)；记录类型为 plan、manual，传入 lemon_scope 时另有 lemon。
+    """返回 ([(记录类型, 行)], 总数, 各状态计数)；记录类型为 plan、manual、lemon、logistics。
 
-    三类记录统一按执行时间（计划与柠檬云批次的开始时间、手动分页的提交时间）倒序。
-    source 为 ns 或 lemon 时只取该来源；未传 lemon_scope 时只有 NS 记录，与原 NS 列表一致。
+    四类记录统一按执行时间（批次开始时间、手动分页提交时间、物流作业创建时间）倒序。
+    source 指定时只取该来源；未传对应 scope 时该来源不参与，与原 NS 列表一致。
     """
     # 展示状态由 service 提供执行集合；进程遗留 running 不再计为执行中。
     manual_phase = case(
@@ -43,6 +54,16 @@ def list_page(
                 sync_runs.c.started_at.label("started_at"),
             ).where(sync_runs.c.scope_key == lemon_scope)
         )
+    if logistics_scope is not None and source in (None, "logistics"):
+        parts.append(
+            # 物流作业在独立表，按创建时间参与同一时间线
+            select(
+                logistics_jobs.c.id,
+                literal("logistics").label("record_type"),
+                logistics_jobs.c.phase,
+                logistics_jobs.c.created_at.label("started_at"),
+            ).where(logistics_jobs.c.scope_key == logistics_scope)
+        )
     if not parts:
         return [], 0, {}
     records = (union_all(*parts) if len(parts) > 1 else parts[0]).subquery()
@@ -61,7 +82,12 @@ def list_page(
         .all()
     )
     details = {}
-    for record_type, table in (("plan", sync_runs), ("manual", ns_runs), ("lemon", sync_runs)):
+    for record_type, table in (
+        ("plan", sync_runs),
+        ("manual", ns_runs),
+        ("lemon", sync_runs),
+        ("logistics", logistics_jobs),
+    ):
         ids = [row["id"] for row in selected if row["record_type"] == record_type]
         if ids:
             for row in connection.execute(select(table).where(table.c.id.in_(ids))).mappings():

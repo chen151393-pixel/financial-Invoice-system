@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { syncBatchPath, syncNsBatchPath } from "../../../app/paths";
+import { paths, syncBatchPath, syncNsBatchPath } from "../../../app/paths";
 import {
   Badge,
   Button,
@@ -16,8 +16,11 @@ import { sourceOptions, type SyncRecord, type SyncSourceFilter } from "../types/
 import { statusTone } from "../types/ns-plan";
 import { LogisticsSyncRecords } from "./LogisticsSyncRecords";
 
-const detailPath = (row: SyncRecord) =>
-  row.source === "lemon" ? syncBatchPath(row.requestId) : syncNsBatchPath(row.requestId, row.recordType);
+const detailPath = (row: SyncRecord) => {
+  if (row.source === "lemon") return syncBatchPath(row.requestId);
+  if (row.source === "logistics") return paths.syncLogistics;
+  return syncNsBatchPath(row.requestId, row.recordType);
+};
 
 const columns: Column<SyncRecord>[] = [
   {
@@ -42,13 +45,22 @@ const columns: Column<SyncRecord>[] = [
   },
   {
     key: "range",
-    header: "日期范围",
+    header: "日期范围 / 柜号",
     render: (row) => (
       <>
-        {row.startDate && row.endDate ? `${row.startDate} 至 ${row.endDate}` : "未限定日期"}
+        {row.source === "logistics"
+          ? row.containerNo || "当前全部 BR 资料"
+          : row.startDate && row.endDate
+            ? `${row.startDate} 至 ${row.endDate}`
+            : "未限定日期"}
         <small>
-          {row.rangeLabel}
-          {row.source === "lemon" && row.businessTypes.length > 0 ? ` · ${row.businessTypes.join("、")}` : ""}
+          {row.source === "logistics"
+            ? `${row.protocolLabel} · 消失 ${row.missing}`
+            : `${row.rangeLabel}${
+                row.source === "lemon" && row.businessTypes.length > 0
+                  ? ` · ${row.businessTypes.join("、")}`
+                  : ""
+              }`}
         </small>
       </>
     ),
@@ -70,7 +82,9 @@ const columns: Column<SyncRecord>[] = [
     key: "action",
     header: "操作",
     render: (row) => (
-      <Link to={detailPath(row)}>{row.source === "lemon" ? "查看账套明细" : "查看执行明细"}</Link>
+      <Link to={detailPath(row)}>
+        {row.source === "lemon" ? "查看账套明细" : row.source === "logistics" ? "进入物流同步" : "查看执行明细"}
+      </Link>
     ),
   },
 ];
@@ -100,10 +114,9 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
             >
               {sourceOptions.map(([value, label]) => (
                 <option key={value} value={value}>
-                  {value === "" ? "全部来源（NS、柠檬云）" : label}
+                  {label}
                 </option>
               ))}
-              <option value="logistics">物流系统</option>
             </select>
           </label>
           <label>
@@ -157,7 +170,7 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
         {!logistics && data && data.items.length === 0 && (
           <EmptyState
             title="当前条件下没有执行记录"
-            description="NS 手动补拉、定时计划或柠檬云后台拉取执行后，记录会在这里显示。"
+            description="NS 手动补拉、定时计划、柠檬云后台拉取或物流同步执行后，记录会在这里显示。"
           />
         )}
         {!logistics && data && data.items.length > 0 && (
@@ -185,7 +198,7 @@ export function SyncRecords({ state }: { state: ReturnType<typeof useSyncRecords
         <small>
           {logistics
             ? "物流按完整当前状态查询轮次记录，失败不会覆盖已有来源。"
-            : "此列表汇总 NS 与柠檬云记录；物流系统请切换来源查看独立执行记录。NS 手动分页只显示当前身份，定时计划按批次汇总；新增 / 更新包含关联补齐。"}
+            : "此列表汇总 NS、柠檬云发票与物流系统记录；NS 手动分页只显示当前身份，定时计划按批次汇总；新增 / 更新包含关联补齐，物流的消失为来源对账结果。"}
         </small>
       </div>
     </section>

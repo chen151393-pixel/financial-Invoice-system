@@ -11,7 +11,7 @@ export function useSyncRecords() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    // 物流由独立记录组件读取，切换时停止 NS/柠檬云合并列表的请求。
+    // 「全部」已包含物流；单独选物流时改用带柜号等字段的独立详版组件，停止合并列表请求。
     if (filters.source === "logistics") return;
     const source = filters.source;
     let active = true;
