@@ -35,6 +35,14 @@ STATUS_LABELS = {
     "ns_missing": "未找到 NS 报关单",
     "ns_duplicate": "NS 报关单重号",
 }
+# 电商来源的同一批状态用来源口径展示：物流来源按柜号保存，同号资料不唯一属正常业务。
+LOGISTICS_STATUS_LABELS = {
+    "matched": "一致",
+    "split_matched": "拆行一致",
+    "different": "有差异",
+    "ns_missing": "未找到电商来源",
+    "ns_duplicate": "来源待核实",
+}
 # 差异类型（回执头上的标记列）→ 归入该类的分组状态；一张回执可同时属于多类。
 DIFFERENCE_KINDS = {
     "quantity_mismatch": ("quantity_mismatch",),
@@ -276,3 +284,36 @@ def compare(ns_declarations, items):
         "note": "",
     }
     return status, declaration["id"], result
+
+
+def compare_logistics(declarations, items):
+    """物流（电商）来源与海关回执的明细比对；复用 compare_lines，不另写一套匹配规则。
+
+    物流来源按真实报关单号可能命中多份资料（该单号在物流来源表内不唯一），此时不自动选一张。
+    返回状态沿用既有取值：missing 与 duplicate 的文案由调用方按电商口径展示。
+    """
+    if not declarations:
+        return "ns_missing", None, {"groups": [], "note": "物流来源中没有该真实报关单号的有效资料"}
+    if len(declarations) > 1:
+        records = "、".join(d["recordNo"] or str(d["id"]) for d in declarations)
+        return (
+            "ns_duplicate",
+            None,
+            {"groups": [], "note": f"物流来源中有 {len(declarations)} 份资料使用该单号：{records}"},
+        )
+    declaration = declarations[0]
+    groups = compare_lines(declaration["lines"], items)
+    if any(group["status"] not in CONSISTENT for group in groups):
+        status = "different"
+    elif any(group["status"] != "matched" for group in groups):
+        status = "split_matched"
+    else:
+        status = "matched"
+    result = {
+        "groups": groups,
+        "sourceRecordNo": declaration["recordNo"],
+        "sourceLineCount": len(declaration["lines"]),
+        "note": "",
+    }
+    return status, None, result
+

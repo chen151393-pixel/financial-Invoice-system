@@ -17,7 +17,14 @@ from backend.modules.source.public import customs_origins_by_number, declaration
 
 from ..dao import customs_receipt_dao as dao
 from ..mapper.customs_receipt_mapper import consignee, import_source, receipt
-from ..policy.customs_match_policy import DIFFERENCE_KINDS, STATUS_LABELS, compare, difference_kinds
+from ..policy.customs_match_policy import (
+    DIFFERENCE_KINDS,
+    LOGISTICS_STATUS_LABELS,
+    STATUS_LABELS,
+    compare,
+    compare_logistics,
+    difference_kinds,
+)
 from ..policy.customs_origin_policy import apply_origin
 from ..vo.customs_import_vo import CustomsTitles
 from ..vo.customs_receipt_vo import (
@@ -54,14 +61,17 @@ def _require_operator(owner):
         raise ApiError(403, "服务身份只读，不能导入或重新匹配海关回执")
 
 
-def _match_values(ns_by_number, number, items, now, origin=None):
-    status, ns_id, result = compare(ns_by_number.get(number, []), items)
+def _match_values(ns_by_number, number, items, now, origin=None, logistics=None):
+    """一次比对：外贸比 NS 报关单，电商比物流来源快照，来源待核实不自动选一张。"""
+    if origin and origin["sourceSystem"] == "logistics":
+        source = (logistics or {}).get(origin["sourceId"])
+        status, ns_id, result = compare_logistics([source] if source else [], items)
+    elif origin and origin["sourceSystem"] == "ambiguous":
+        status, ns_id = "ns_duplicate", None
+        result = {"groups": [], "note": origin["sourceReason"] or "同一报关单号存在多份来源，不能自动确定归属"}
+    else:
+        status, ns_id, result = compare(ns_by_number.get(number, []), items)
     if origin:
-        if origin["sourceSystem"] in {"logistics", "ambiguous"}:
-            # 先落来源归属；物流资料不能冒用 NS 主键或显示为外贸明细已比对。
-            status = "ns_duplicate" if origin["sourceSystem"] == "ambiguous" else "ns_missing"
-            ns_id = None
-            result = {"groups": [], "note": origin["sourceReason"] or "物流来源已识别，电商比对待接入"}
         result = {**result, **origin}
     return {
         "ns_declaration_id": ns_id,
@@ -72,15 +82,23 @@ def _match_values(ns_by_number, number, items, now, origin=None):
     }
 
 
+def _logistics_sources(connection, origins, reader):
+    """按已识别的物流来源主键批量取快照；未注入读取器时按尚未接入处理。"""
+    if reader is None:
+        return {}
+    ids = [origin["sourceId"] for origin in origins.values() if origin["sourceSystem"] == "logistics"]
+    return reader(connection, [value for value in ids if value]) if ids else {}
+
+
 def _changed(head, match):
     """保存的比对结论与本次结果是否不同（比对时间不算变化）。"""
     return any(head[key] != value for key, value in match.items() if key != "matched_at")
 
 
-def refresh_matches(engine, *, origin_reader=None):
-    """后台计算调用：按当前 NS 来源与比对规则刷新全部回执的保存结论，只写有变化的回执。
+def refresh_matches(engine, *, origin_reader=None, logistics_reader=None):
+    """后台计算调用：按当前来源与比对规则刷新全部回执的保存结论，只写有变化的回执。
 
-    列表逐行实时比对，但概况计数与状态筛选读取保存的结论；NS 同步或规则升级后由此保持一致。
+    列表逐行实时比对，但概况计数与状态筛选读取保存的结论；来源同步或规则升级后由此保持一致。
     返回更新的回执张数。
     """
     with engine.connect() as connection:
@@ -94,11 +112,12 @@ def refresh_matches(engine, *, origin_reader=None):
                 _now(),
                 only_changed=True,
                 origin_reader=origin_reader,
+                logistics_reader=logistics_reader,
             )
     return changed
 
 
-def _rematch_batch(connection, receipt_ids, now, *, only_changed=False, origin_reader=None):
+def _rematch_batch(connection, receipt_ids, now, *, only_changed=False, origin_reader=None, logistics_reader=None):
     heads = dao.ids(connection, receipt_ids, lock=True)
     full = dao.heads_by_numbers(connection, [head["declaration_no"] for head in heads])
     lines = dao.current_lines(connection, [head["id"] for head in heads])
@@ -106,10 +125,16 @@ def _rematch_batch(connection, receipt_ids, now, *, only_changed=False, origin_r
     origins = (origin_reader or customs_origins_by_number)(
         connection, [head["declaration_no"] for head in heads]
     )
+    logistics = _logistics_sources(connection, origins, logistics_reader)
     changed = 0
     for head in heads:
         match = _match_values(
-            ns_by_number, head["declaration_no"], lines[head["id"]], now, origins[head["declaration_no"]]
+            ns_by_number,
+            head["declaration_no"],
+            lines[head["id"]],
+            now,
+            origins[head["declaration_no"]],
+            logistics,
         )
         if only_changed and not _changed(full[head["declaration_no"]], match):
             continue
@@ -119,12 +144,23 @@ def _rematch_batch(connection, receipt_ids, now, *, only_changed=False, origin_r
 
 
 class CustomsReceiptService:
-    def __init__(self, engine, *, task_reader=None, events=None, title_reader=None, origin_reader=None):
+    def __init__(
+        self,
+        engine,
+        *,
+        task_reader=None,
+        events=None,
+        title_reader=None,
+        origin_reader=None,
+        logistics_reader=None,
+    ):
         self.engine = engine
         self.task_reader = task_reader
         self.events = events
         self.title_reader = title_reader
         self.origin_reader = origin_reader or customs_origins_by_number
+        # 电商来源明细读取（物流快照）；未注入时按电商比对尚未接入处理。
+        self.logistics_reader = logistics_reader
 
     def titles(self, search=""):
         self._require_engine()
@@ -194,13 +230,16 @@ class CustomsReceiptService:
         heads = dao.heads_by_numbers(connection, numbers, lock=True)
         ns_by_number = declarations_by_number(connection, numbers)
         origins = self.origin_reader(connection, numbers)
+        logistics = _logistics_sources(connection, origins, self.logistics_reader)
         outcomes = []
         for declaration in declarations:
             number = declaration["declaration_no"]
             head = heads.get(number)
             if head and title and head["title_id"] and head["title_id"] != title["id"]:
                 raise ApiError(409, f"报关单 {number} 已属于抬头「{head['title_name']}」，本文件未导入")
-            match = _match_values(ns_by_number, number, declaration["lines"], now, origins[number])
+            match = _match_values(
+                ns_by_number, number, declaration["lines"], now, origins[number], logistics
+            )
             title_changed = bool(title and head and head["title_id"] != title["id"])
             if head and head["content_sha256"] == declaration["content_sha256"] and not title_changed:
                 result, revision = "unchanged", head["revision"]
@@ -276,6 +315,7 @@ class CustomsReceiptService:
                 )
                 lines = dao.current_lines(connection, [head["id"] for head in heads])
                 origins = self.origin_reader(connection, [head["declaration_no"] for head in heads])
+                logistics = _logistics_sources(connection, origins, self.logistics_reader)
                 progress = read_progress(
                     connection,
                     {head["id"]: (head["declaration_no"], None) for head in heads},
@@ -293,8 +333,16 @@ class CustomsReceiptService:
                     }
                     origin = origins[head["declaration_no"]]
                     if origin["sourceSystem"] in {"logistics", "ambiguous"}:
+                        # 电商比对本轮接入：明细取回执当前版本，来源取物流快照，与保存结论口径一致。
                         current.update(
-                            _match_values({}, head["declaration_no"], [], head["matched_at"], origin)
+                            _match_values(
+                                {},
+                                head["declaration_no"],
+                                lines[head["id"]],
+                                head["matched_at"],
+                                origin,
+                                logistics,
+                            )
                         )
                     item = receipt(current, lines[head["id"]], view)
                     item = item.model_copy(update=origin)
@@ -306,7 +354,8 @@ class CustomsReceiptService:
                         else None
                     )
                     if origin["sourceSystem"] == "logistics":
-                        item.statusLabel = "物流来源已识别，待接入比对"
+                        # 状态沿用比对结论，只把 NS 口径换成电商来源口径。
+                        item.statusLabel = LOGISTICS_STATUS_LABELS.get(item.status, item.statusLabel)
                         item.statusNote = item.approval.reason
                     elif origin["sourceSystem"] == "ambiguous":
                         item.statusLabel = "来源待核实"
@@ -369,7 +418,13 @@ class CustomsReceiptService:
             for start in range(0, len(targets), REMATCH_BATCH):
                 batch = [row["id"] for row in targets[start : start + REMATCH_BATCH]]
                 with write_lock.transaction(self.engine) as connection:
-                    _rematch_batch(connection, batch, _now(), origin_reader=self.origin_reader)
+                    _rematch_batch(
+                        connection,
+                        batch,
+                        _now(),
+                        origin_reader=self.origin_reader,
+                        logistics_reader=self.logistics_reader,
+                    )
         except SQLAlchemyError:
             raise ApiError(503, "重新匹配失败，请检查业务数据库及迁移状态") from None
         return RematchResult(rematched=len(targets))

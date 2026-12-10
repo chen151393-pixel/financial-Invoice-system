@@ -425,10 +425,18 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         settings.review_unit_price_tolerance_cny,
         task_reader=review_task_outcomes,
     )
-    from .modules.source.public import customs_origins_by_number
+    from .modules.source.public import customs_origins_by_number, logistics_declarations_by_ids
 
     customs_origin_reader = partial(customs_origins_by_number, logistics_scope=logistics_jobs.scope)
-    app.state.review_calculations = CalculationService(review, customs_origin_reader=customs_origin_reader)
+    # 电商报关明细：按已识别来源主键读取物流快照，供回执比对使用。
+    customs_logistics_reader = partial(
+        logistics_declarations_by_ids, logistics_scope=logistics_jobs.scope
+    )
+    app.state.review_calculations = CalculationService(
+        review,
+        customs_origin_reader=customs_origin_reader,
+        customs_logistics_reader=customs_logistics_reader,
+    )
     app.state.review_calculation_worker = CalculationWorker(app.state.review_calculations)
     app.include_router(review_router(review))
     customs_receipts = CustomsReceiptService(
@@ -437,6 +445,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         events=events,
         title_reader=lemon_accounts.receipt_titles,
         origin_reader=customs_origin_reader,
+        logistics_reader=customs_logistics_reader,
     )
     customs_imports = CustomsImportService(engine, customs_receipts, settings.customs_import_root)
     app.state.customs_import_worker = CustomsImportWorker(customs_imports)

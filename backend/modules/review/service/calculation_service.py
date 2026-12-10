@@ -23,10 +23,12 @@ def request_calculation(connection, event):
 
 
 class CalculationService:
-    def __init__(self, review, *, customs_origin_reader=None):
+    def __init__(self, review, *, customs_origin_reader=None, customs_logistics_reader=None):
         self.review, self.engine = review, review.engine
         self.key = calculation_key(review.tolerance)
         self.customs_origin_reader = customs_origin_reader
+        # 电商来源明细：与来源归属一并传入，避免刷新比对时把物流资料退回未接入状态。
+        self.customs_logistics_reader = customs_logistics_reader
 
     def initialize(self, *, force=False):
         """初次部署、规则/容差变化自动补算；force 用于运维全量重建。"""
@@ -39,7 +41,11 @@ class CalculationService:
                     jobs.request(connection, account, now_utc())
                     jobs.set_key(connection, account, self.key, now_utc())
         # 首次启动也覆盖在本功能上线前已经同步的物流证据，避免旧保存状态与实时归属不一致。
-        refresh_matches(self.engine, origin_reader=self.customs_origin_reader)
+        refresh_matches(
+            self.engine,
+            origin_reader=self.customs_origin_reader,
+            logistics_reader=self.customs_logistics_reader,
+        )
         return len(accounts)
 
     def pending(self):
@@ -60,7 +66,11 @@ class CalculationService:
                 return False  # 其他版本进程不得覆盖当前版本的结果。
         rows, suppliers = self.build(account)
         # 海关回执的保存结论依赖 NS 报关行与比对规则：在发布快照前刷新，失败则本次计算失败并重试。
-        refresh_matches(self.engine, origin_reader=self.customs_origin_reader)
+        refresh_matches(
+            self.engine,
+            origin_reader=self.customs_origin_reader,
+            logistics_reader=self.customs_logistics_reader,
+        )
         with transaction(self.engine) as connection:
             current = jobs.get(connection, account, lock=True)
             if (

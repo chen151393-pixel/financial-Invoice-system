@@ -8,6 +8,17 @@
 
 当前只实现电商来源识别，没有接通电商正式明细比对或海关审核；物流回执明确显示待接入，不显示外贸财务审核及采购任务进度，不将物流 ID 写入 `ns_declaration_id`。同号多份当前来源拒绝审核；物流整轮提交会更新回执的来源归属，外贸放行不再沿用归属已变化的回执审核。其他物流环境不参与当前归属。旧 API 状态键 `ns_missing/ns_duplicate` 保留兼容，界面合称“来源待处理”。
 
+## 电商（物流来源）明细比对（2026-12-10）
+
+物流来源的报关明细只存在于 `source_logistics_declarations.snapshot`，由 `source.public.logistics_declarations_by_ids(connection, ids, logistics_scope=...)` 只读映射为比对行：品名取 `declarationName`、单位取 `declarationUnit`、数量取 `quantity`、金额取 `totalAmount`、币种取 `currency`，不换算单位、不计算开票金额。物流单号在来源表内不唯一，因此读取按来源主键而不是单号。
+
+比对在 `policy.customs_match_policy.compare_logistics()` 中完成，复用 `compare_lines()` 的分组、拆行/合并、数量与总价规则，不另写一套匹配逻辑。与外贸的差别只有三处：左侧来源换成物流快照、状态文案按电商口径展示（`LOGISTICS_STATUS_LABELS`）、同号多份来源判“来源待核实”且不自动选一张。单位口径经业务确认成立：物流 `declarationUnit` 与海关 `dealUnit` 同为中文申报单位，直接比较，不做换算。
+
+`CustomsReceiptService` 通过 `logistics_reader` 注入读取器（`app.py` 以 `partial(..., logistics_scope=...)` 绑定当前环境），导入、重新匹配与列表实时比对三条路径共用同一比对函数，保存结论仍写入回执 `match_result`。电商来源不写 `ns_declaration_id`、不生成采购开票依据；海关审核仍未接入，`approval_origin_reason` 对物流来源返回“明细比对已接入，电商海关审核尚未接入”并拒绝审核。前端比对表通过 `sourceLabel` 显示“物流”，回执行来源标识显示“物流来源”。
+
+验证：`backend/tests/review/test_logistics_customs_match.py` 覆盖一致、数量差、单位差、总价差、缺行、无来源、多来源、读取映射与环境隔离；回执与审核既有测试无回归。本机真实来源（柜 1836）已能解析 4 行明细，但该报关号尚无真实海关回执，端到端比对未验收。
+
+
 用户确认界面名称为“出口合同号”，继续使用明细 `contract_no`，解析器保留“合同协议号”等旧列名兼容，不新增重复列。列表 `contractNo` 直接读取当前版本已导入明细的出口合同号并去重展示，不需要复制历史数据或重新导入。查询 `contractNo` 支持批量部分匹配并对 `%/_` 转义；与 `titleId` 等条件同时作用于数据库分页、状态计数和审核计数，旧版本合同号不参与当前查询。当前回执仍按真实报关号唯一，跨抬头同号导入仍原子拒绝，不在本次改变历史归属。
 
 本轮不增加业务字段；新增 `0065_source_logistics_lookup` 仅为来源报关号 / 有效性建立检索索引，避免同号核实扫描大量物流记录，不修改资料。运行还依赖此前回执抬头及物流来源表已完成迁移，代码存在不代表目标库已升级，本次未升级真实业务库。针对性验证：`backend/tests/test_customs_origins.py`、既有回执/抬头/双审核测试；MySQL 专项未配置时明确跳过。

@@ -99,7 +99,8 @@ def receipt(head, rows, approval):
                 items=list(items.values()),
             )
         ]
-    ns_record_no = result.get("nsRecordNo", "")
+    # 电商来源没有 NS 记录号，改用物流来源标识（柜号或外部资料号）承载同一展示位。
+    ns_record_no = result.get("nsRecordNo") or result.get("sourceRecordNo", "")
     status = head["match_status"]
     return CustomsReceipt(
         titleId=head.get("title_id") or "",
@@ -112,7 +113,9 @@ def receipt(head, rows, approval):
         customsDoc=_joined(rows, "customs_doc"),
         usageFlag=_joined(rows, "usage_flag"),
         itemCount=len(rows),
-        nsLineCount=result.get("nsLineCount"),
+        nsLineCount=result.get("nsLineCount")
+        if result.get("nsLineCount") is not None
+        else result.get("sourceLineCount"),
         nsRecordNo=ns_record_no,
         consignee=consignee(head, ns_record_no),
         status=status,

@@ -14,7 +14,7 @@ from backend.modules.review.dto.customs_receipt_dto import (
 from backend.modules.review.entity.customs_receipt import customs_receipts
 from backend.modules.review.service.customs_approval_service import CustomsApprovalService
 from backend.modules.review.service.customs_receipt_service import CustomsReceiptService
-from backend.modules.source.public import customs_origins_by_number
+from backend.modules.source.public import customs_origins_by_number, logistics_declarations_by_ids
 from backend.modules.source.service.logistics_declaration_service import on_logistics_declarations_fetched
 from backend.modules.sync.public import LogisticsSnapshotCompleted
 from backend.tests.test_customs_approval import approve, body, current, finance
@@ -41,7 +41,18 @@ def logistics(engine, number="LOG001", *, scope="current", identity="log-1"):
                         "containerNo": "CN-001",
                         "declarationNo": number,
                         "customsTitle": "同一抬头",
-                        "rows": [],
+                        "rows": [
+                            {
+                                "sequence": "1",
+                                "declarationName": "相纸",
+                                "declarationUnit": "张",
+                                "quantity": "10",
+                                "unitPrice": "10",
+                                "totalAmount": "100",
+                                "currency": "USD",
+                                "hsCode": "4810990000",
+                            }
+                        ],
                     }
                 ],
             ),
@@ -53,6 +64,7 @@ def service(engine, scope="current"):
         engine,
         title_reader=lambda: [{"id": "100", "name": "同一抬头"}],
         origin_reader=partial(customs_origins_by_number, logistics_scope=scope),
+        logistics_reader=partial(logistics_declarations_by_ids, logistics_scope=scope),
     )
 
 
@@ -79,7 +91,9 @@ def test_same_title_can_contain_ns_trade_and_logistics_ecommerce(schema_engine, 
     assert items["REAL870"].titleName == items["LOG001"].titleName == "同一抬头"
     assert items["LOG001"].approvalProgress is None
     assert not items["LOG001"].approval.allowed
-    assert "待接入比对" in items["LOG001"].statusLabel
+    # 电商明细比对已接入：来源与回执一致时给出真实结论，审核仍因电商审核未接入而拒绝。
+    assert (items["LOG001"].status, items["LOG001"].statusLabel) == ("matched", "一致")
+    assert "电商海关审核尚未接入" in items["LOG001"].approval.reason
     with schema_engine.connect() as connection:
         head = (
             connection.execute(select(customs_receipts).where(customs_receipts.c.declaration_no == "LOG001"))
@@ -88,6 +102,8 @@ def test_same_title_can_contain_ns_trade_and_logistics_ecommerce(schema_engine, 
         )
         assert head["ns_declaration_id"] is None
         assert head["match_result"]["businessLine"] == "ecommerce"
+        assert head["match_result"]["sourceRecordNo"] == "CN-001"
+        assert head["match_result"]["sourceLineCount"] == 1
 
 
 def test_other_logistics_environment_is_not_used_and_missing_not_assumed_trade(schema_engine):
