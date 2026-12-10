@@ -9,7 +9,11 @@ supplier_owners = Table(
     schema_metadata,
     Column("id", ID, primary_key=True, autoincrement=True, comment="记录主键，同时用于并发版本校验"),
     Column("supplier_id", ID, nullable=False, comment="source 供应商本地主键，跨模块不建外键"),
-    Column("company_id", ID, nullable=False, comment="source 采购公司本地主键，跨模块不建外键"),
+    Column(
+        "company_id",
+        ID,
+        comment="历史按抬头记录保留原值；供应商级新记录为 NULL，配置不再按抬头拆分",
+    ),
     Column("member_id", ID, nullable=False, comment="identity 人员本地主键，跨模块不建外键"),
     Column("member_name", String(200), nullable=False, comment="人员姓名快照，保留历史显示"),
     Column("effective_date", Date, nullable=False, comment="人员分工生效日期，北京时间；同日取较新记录"),
@@ -23,6 +27,6 @@ supplier_owners = Table(
         comment="记录保存时间，UTC；历史只追加",
     ),
     Index("ix_task_owner_effective", "supplier_id", "company_id", "effective_date", "id"),
-    comment="供应商与采购抬头的人员分工历史；不另建当前关系、版本或任务归属表",
+    comment="供应商人员分工历史（业务线内一供应商一负责人，不再按抬头拆分）；不另建当前关系表",
     **table_options,
 )

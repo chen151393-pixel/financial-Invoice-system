@@ -1,31 +1,24 @@
-"""批量组合采购抬头的有效配置，查询和计数在供应商分页前执行。"""
+"""供应商级群与通知索引：批量查询在供应商分页前执行。"""
 
-from ..dao import supplier_company_config_dao, supplier_group_dao, supplier_setting_dao
-from ..mapper.supplier_group_mapper import binding, notify
-from .supplier_company_reader import resolve
+from ..dao import supplier_group_dao, supplier_setting_dao
 
 
 def load(connection, owners):
-    pairs = supplier_company_config_dao.by_suppliers(connection)
     legacy_ids = set(supplier_group_dao.supplier_ids(connection)) | set(
         supplier_setting_dao.disabled_ids(connection)
     )
-    ids = sorted(legacy_ids | {row.supplierId for row in owners} | {supplier for supplier, _ in pairs})
+    ids = sorted(legacy_ids | {row.supplierId for row in owners})
     defaults = supplier_group_dao.by_suppliers(connection, ids)
     settings = supplier_setting_dao.by_suppliers(connection, ids)
     grouped = {}
     for row in owners:
-        pair = pairs.get((row.supplierId, row.companyId))
-        group, setting = resolve(
-            row.supplierId, row.companyId, pair, defaults.get(row.supplierId), settings.get(row.supplierId)
-        )
-        grouped.setdefault(row.supplierId, []).append((row, group, setting, pair is None))
+        grouped.setdefault(row.supplierId, []).append((row, defaults.get(row.supplierId), settings.get(row.supplierId)))
     groups = {key: [entry[1] for entry in values] for key, values in grouped.items()}
     bound = {key for key, values in groups.items() if values and all(values)} | (set(defaults) - set(grouped))
     muted = {
         key
         for key, values in grouped.items()
-        if any(setting is not None and not setting["notify_enabled"] for _, _, setting, _ in values)
+        if any(setting is not None and not setting["notify_enabled"] for _, _, setting in values)
     }
     muted |= {key for key, row in settings.items() if key not in grouped and not row["notify_enabled"]}
     return {
@@ -60,16 +53,3 @@ def matching(index, *, group_names=(), owners=(), keyword="", enabled=None):
             for group in values
         )
     }
-
-
-def procurements(index, supplier):
-    return [
-        {
-            "companyId": owner.companyId,
-            "companyName": owner.companyName,
-            "binding": binding(group, supplier) if group else None,
-            "notify": notify(setting),
-            "inherited": inherited,
-        }
-        for owner, group, setting, inherited in index["rows"].get(supplier["id"], [])
-    ]

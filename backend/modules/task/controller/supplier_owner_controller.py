@@ -36,14 +36,13 @@ def create_router(service):
     def query(body: OwnerQuery, owner: Owner):
         return service.browse(body)
 
-    @router.get("/{supplier_id}/{company_id}/history", response_model=OwnerHistory)
+    @router.get("/{supplier_id}/history", response_model=OwnerHistory)
     def history(
         owner: Owner,
         supplier_id: int = Path(ge=1),
-        company_id: int = Path(ge=1),
         businessLine: Literal["trade", "ecommerce"] = "trade",
     ):
-        return service.history(supplier_id, company_id, businessLine)
+        return service.history(supplier_id, businessLine)
 
     @router.post("/preview", response_model=OwnerImpact)
     def preview(body: OwnerChange, owner: Owner):

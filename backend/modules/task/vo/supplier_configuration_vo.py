@@ -8,11 +8,6 @@ from .supplier_owner_vo import OwnerItem, OwnerOptions
 
 
 class ConfigurationDetail(StrictModel):
-    companyId: int | None = None
-    companyName: str = ""
-    companyRevision: int = 0
-    inheritedRevision: str | None = None
-    inherited: bool = False
     profile: SupplierProfile
     owners: list[OwnerItem]
     options: OwnerOptions
@@ -20,13 +15,11 @@ class ConfigurationDetail(StrictModel):
 
 
 class OwnerConfigurationImpact(StrictModel):
-    companyName: str
     memberName: str
     effectiveDate: str
 
 
 class ConfigurationPreview(StrictModel):
-    companyName: str = ""
     previewToken: str
     supplierName: str
     businessLine: str

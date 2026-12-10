@@ -5,7 +5,7 @@ from pydantic import Field
 from backend.core.dto import StrictModel
 
 from .capability import Capability
-from .supplier_owner_vo import OwnerItem, OwnerOption
+from .supplier_owner_vo import OwnerItem
 
 
 class GroupItem(StrictModel):
@@ -60,27 +60,16 @@ class SupplierNotify(StrictModel):
     updatedAt: str | None = None
 
 
-class SupplierProcurement(StrictModel):
-    companyId: int
-    companyName: str
-    binding: GroupBinding | None = None
-    notify: SupplierNotify
-    inherited: bool = False
-
-
 class SupplierProfile(SupplierOption):
     businessLine: str = "trade"
     masterRevision: int = 1
     owners: list[OwnerItem] = Field(default_factory=list)
-    procurements: list[SupplierProcurement] = Field(default_factory=list)
     ownerStatus: str = "unassigned"
     nsInternalId: str
     notify: SupplierNotify
 
 
 class SupplierProfileList(StrictModel):
-    # 当前业务线已出现的采购抬头；不随供应商筛选或分页变化。
-    ownerCompanies: list[OwnerOption] = Field(default_factory=list)
     items: list[SupplierProfile]
     total: int
     page: int

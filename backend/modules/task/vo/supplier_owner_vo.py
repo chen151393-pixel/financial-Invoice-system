@@ -24,8 +24,6 @@ class OwnerItem(StrictModel):
     supplierName: str
     nsInternalId: str
     account: str
-    companyId: int
-    companyName: str
     revision: int
     groupBound: bool
     current: OwnerVersion | None = None
@@ -63,7 +61,6 @@ class OwnerOptions(StrictModel):
         default_factory=lambda: Capability(allowed=True, reason="可显式交接未完成任务")
     )
     suppliers: list[OwnerOption]
-    companies: list[OwnerOption]
     members: list[OwnerOption]
     today: str
 

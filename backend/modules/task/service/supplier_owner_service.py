@@ -20,20 +20,18 @@ def writable(actor):
 
 
 def impact(connection, body):
-    member, pairs = reader.validate_target(connection, body)
+    member, suppliers = reader.validate_target(connection, body)
     today = reader.china_today()
     if body.effectiveDate.year < 1900 or body.effectiveDate.year > 9998:
         raise ApiError(400, "请选择有效的生效日期")
     tasks = []
     allowed = body.businessLine == "trade" and body.effectiveDate <= today
-    for item, _ in pairs:
-        existing = supplier_owner_dao.effective(connection, item.supplierId, item.companyId, today)
+    for item, _ in suppliers:
+        existing = supplier_owner_dao.effective(connection, item.supplierId, today)
         if existing and existing["effective_date"] > body.effectiveDate:
             allowed = False
         for task in (
-            task_owner_dao.open_tasks(connection, item.supplierId, item.companyId)
-            if body.businessLine == "trade"
-            else []
+            task_owner_dao.open_tasks(connection, item.supplierId) if body.businessLine == "trade" else []
         ):
             current = task_owner_dao.at_time(connection, task["id"], datetime.now(UTC).replace(tzinfo=None))
             tasks.append(
@@ -45,7 +43,7 @@ def impact(connection, body):
                 }
             )
     reason = (
-        "可交接选中关系下的未完成任务，已完成任务不受影响"
+        "可交接选中供应商的未完成任务，已完成任务不受影响"
         if allowed
         else "未来生效或早于当前归属的变更只用于新业务；任务交接请在实际交接当日操作"
     )
@@ -61,7 +59,7 @@ def impact(connection, body):
     }
     token = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return member, OwnerImpact(
-        pairCount=len(pairs),
+        pairCount=len(suppliers),
         openTaskCount=len(tasks),
         transferAllowed=allowed,
         transferReason=reason,
@@ -74,11 +72,10 @@ def impact(connection, body):
 def apply_owner_change(connection, body, member, actor, now):
     """复用当前事务追加分工历史及显式任务交接，不自行提交。"""
     count = 0
-    for item in sorted(body.items, key=lambda item: (item.supplierId, item.companyId)):
+    for item in sorted(body.items, key=lambda item: item.supplierId):
         version_id = supplier_owner_dao.append(
             connection,
             item.supplierId,
-            item.companyId,
             {
                 "member_id": body.memberId,
                 "member_name": member["name"],
@@ -91,9 +88,7 @@ def apply_owner_change(connection, body, member, actor, now):
         if body.transferOpenTasks:
             owner = {"id": version_id, "member_id": body.memberId, "member_name": member["name"]}
             for task in (
-                task_owner_dao.open_tasks(connection, item.supplierId, item.companyId)
-                if body.businessLine == "trade"
-                else []
+                task_owner_dao.open_tasks(connection, item.supplierId) if body.businessLine == "trade" else []
             ):
                 task = task_dao.get(connection, task["id"], lock=True)
                 before = task_owner_dao.at_time(connection, task["id"], now)
@@ -134,10 +129,8 @@ class SupplierOwnerService:
     def browse(self, query):
         return self._read(lambda connection: reader.browse(connection, query))
 
-    def history(self, supplier_id, company_id, business_line="trade"):
-        return self._read(
-            lambda connection: reader.history(connection, supplier_id, company_id, business_line)
-        )
+    def history(self, supplier_id, business_line="trade"):
+        return self._read(lambda connection: reader.history(connection, supplier_id, business_line))
 
     def preview(self, body, actor):
         writable(actor)

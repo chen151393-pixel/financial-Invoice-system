@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path
 
 from backend.core.dependencies import Owner
 
@@ -16,9 +16,8 @@ def create_router(service):
     @router.get("/{supplier_id}", response_model=ConfigurationDetail)
     def detail(
         owner: Owner, supplier_id: int = Path(ge=1), businessLine: Literal["trade", "ecommerce"] = "trade",
-        companyId: int | None = Query(default=None, ge=1),
     ):
-        return service.detail(supplier_id, businessLine, owner, companyId)
+        return service.detail(supplier_id, businessLine, owner)
 
     @router.post("/preview", response_model=ConfigurationPreview)
     def preview(body: ConfigurationChange, owner: Owner):

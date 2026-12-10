@@ -13,7 +13,6 @@ class OwnerQuery(StrictModel):
     businessLine: Literal["trade", "ecommerce"] = "trade"
     supplierId: int | None = Field(default=None, ge=1)
     supplierName: SearchText = ""
-    companyId: int | None = Field(default=None, ge=1)
     memberId: int | None = Field(default=None, ge=1)
     status: Literal["all", "assigned", "unassigned", "scheduled"] = "all"
     groupStatus: Literal["all", "bound", "unbound"] = "all"
@@ -23,7 +22,6 @@ class OwnerQuery(StrictModel):
 
 class OwnerPair(StrictModel):
     supplierId: int = Field(ge=1)
-    companyId: int = Field(ge=1)
     revision: int = Field(ge=0)
 
 
@@ -36,10 +34,10 @@ class OwnerChange(StrictModel):
     transferOpenTasks: bool = False
 
     @model_validator(mode="after")
-    def unique_pairs(self):
-        pairs = {(item.supplierId, item.companyId) for item in self.items}
-        if len(pairs) != len(self.items):
-            raise ValueError("同一供应商与采购抬头不能重复提交")
+    def unique_suppliers(self):
+        suppliers = {item.supplierId for item in self.items}
+        if len(suppliers) != len(self.items):
+            raise ValueError("同一供应商不能重复提交")
         return self
 
 

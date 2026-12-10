@@ -35,15 +35,8 @@ class SupplierProfileService:
                 ]
                 assigned = assigned_suppliers(owner_rows)
                 owner_map = {}
-                company_map = {}
                 for item in owner_rows:
                     owner_map.setdefault(item.supplierId, []).append(item)
-                    if not query.account or item.account == query.account:
-                        company_map[item.companyId] = {
-                            "id": item.companyId,
-                            "name": item.companyName,
-                            "account": item.account,
-                        }
                 index = procurement.load(connection, owner_rows)
                 included = (
                     procurement.matching(
@@ -88,7 +81,6 @@ class SupplierProfileService:
             raise ApiError(503, "供应商档案读取失败，请检查业务数据库") from None
         manage = SupplierGroupService.capability(actor)
         return SupplierProfileList(
-            ownerCompanies=sorted(company_map.values(), key=lambda item: (item["name"], item["id"])),
             items=[
                 {
                     "supplierId": str(row["id"]),
@@ -100,7 +92,6 @@ class SupplierProfileService:
                     "binding": binding(bindings[row["id"]], row) if row["id"] in bindings else None,
                     "notify": notify(settings.get(row["id"])),
                     "owners": owner_map.get(row["id"], []),
-                    "procurements": procurement.procurements(index, row),
                     "ownerStatus": "assigned" if row["id"] in assigned else "unassigned",
                 }
                 for row in found["items"]

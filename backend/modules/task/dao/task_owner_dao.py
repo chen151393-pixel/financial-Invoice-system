@@ -57,14 +57,13 @@ def timeline(connection, task_id):
     ]
 
 
-def open_tasks(connection, supplier_id, company_id):
+def open_tasks(connection, supplier_id):
     return [
         dict(row)
         for row in connection.execute(
             select(tasks)
             .where(
                 tasks.c.supplier_id == supplier_id,
-                tasks.c.company_id == company_id,
                 tasks.c.status.not_in(("completed", "superseded")),
             )
             .order_by(tasks.c.id)

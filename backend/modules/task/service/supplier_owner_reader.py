@@ -1,4 +1,4 @@
-"""人员关联的组合目录、当前生效版本与历史读取；搜索与分页均在后端。"""
+"""供应商级人员分工的目录、当前生效版本与历史读取；搜索与分页均在后端。"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -7,9 +7,8 @@ from backend.core.search_terms import search_terms
 from backend.modules.identity.public import assignment_members
 from backend.modules.source.public import supplier_owner_directory
 
-from ..dao import supplier_company_config_dao, supplier_group_dao, supplier_owner_dao
+from ..dao import supplier_group_dao, supplier_owner_dao
 from ..vo.supplier_owner_vo import OwnerCounts, OwnerHistory, OwnerItem, OwnerList, OwnerOptions, OwnerVersion
-from .supplier_company_reader import resolve
 
 
 def china_today(now=None):
@@ -59,11 +58,6 @@ def options(connection, business_line="trade"):
             for r in directory["suppliers"]
             if r["is_active"]
         ],
-        companies=[
-            {"id": r["id"], "name": r["name"], "account": r["ns_account"] or ""}
-            for r in directory["companies"]
-            if r["is_active"]
-        ],
         members=[{"id": int(r["id"]), "name": r["name"]} for r in members if r["active"]],
         today=china_today().isoformat(),
     )
@@ -72,56 +66,33 @@ def options(connection, business_line="trade"):
 def _items(connection, query, supplier_ids=None):
     directory, _ = choices(connection, query.businessLine)
     suppliers = {r["id"]: r for r in directory["suppliers"]}
-    companies = {r["id"]: r for r in directory["companies"]}
-    associations = {
-        (r["supplier_id"], r["company_id"]): r for r in supplier_owner_dao.associations(connection)
-    }
-    configured = supplier_company_config_dao.by_suppliers(connection)
-    pairs = (
-        {(r["supplier_id"], r["company_id"]) for r in directory["pairs"]}
-        | set(associations)
-        | set(configured)
-    )
+    associations = {r["supplier_id"]: r for r in supplier_owner_dao.associations(connection)}
     defaults = supplier_group_dao.by_suppliers(connection, list(suppliers))
     versions = {}
     for row in supplier_owner_dao.records(connection):
-        versions.setdefault((row["supplier_id"], row["company_id"]), []).append(row)
+        versions.setdefault(row["supplier_id"], []).append(row)
     today, items = china_today(), []
     terms = [term.casefold() for term in search_terms(query.supplierName)]
     counts = OwnerCounts()
-    for supplier_id, company_id in pairs:
-        supplier, company = suppliers.get(supplier_id), companies.get(company_id)
-        if supplier is None or company is None:
-            continue
+    for supplier_id, supplier in suppliers.items():
         if query.supplierId is not None and supplier_id != query.supplierId:
             continue
         if supplier_ids is not None and supplier_id not in supplier_ids:
             continue
-        association = associations.get((supplier_id, company_id))
-        history = versions.get((supplier_id, company_id), [])
+        association = associations.get(supplier_id)
+        history = versions.get(supplier_id, [])
         applicable = [r for r in history if r["effective_date"] <= today]
         current = applicable[-1] if applicable else None
         # 同一天后追加的版本替代该日旧计划；所有原版本仍保留在历史中。
         scheduled = {r["effective_date"]: r for r in history if r["effective_date"] > today}
         status = "assigned" if current else "scheduled" if scheduled else "unassigned"
-        group_bound = (
-            resolve(
-                supplier_id,
-                company_id,
-                configured.get((supplier_id, company_id)),
-                defaults.get(supplier_id),
-                None,
-            )[0]
-            is not None
-        )
+        group_bound = supplier_id in defaults
         counts.all += 1
         counts.assigned += status == "assigned"
         counts.unassigned += status == "unassigned"
         counts.bound += group_bound
         counts.unbound += not group_bound
         if terms and not any(term in supplier["name"].casefold() for term in terms):
-            continue
-        if query.companyId is not None and company_id != query.companyId:
             continue
         if query.memberId is not None and (current is None or current["member_id"] != query.memberId):
             continue
@@ -138,8 +109,6 @@ def _items(connection, query, supplier_ids=None):
                 supplierName=supplier["name"],
                 nsInternalId=supplier["ns_internal_id"] or "",
                 account=supplier["ns_account"] or "",
-                companyId=company_id,
-                companyName=company["name"],
                 revision=association["revision"] if association else 0,
                 groupBound=group_bound,
                 current=version_item(current) if current else None,
@@ -147,7 +116,7 @@ def _items(connection, query, supplier_ids=None):
                 status=status,
             )
         )
-    items.sort(key=lambda item: (item.supplierName, item.companyName, item.supplierId, item.companyId))
+    items.sort(key=lambda item: (item.supplierName, item.supplierId))
     return items, counts
 
 
@@ -176,17 +145,15 @@ def browse(connection, query):
     )
 
 
-def history(connection, supplier_id, company_id, business_line="trade"):
+def history(connection, supplier_id, business_line="trade"):
     directory, _ = choices(connection, business_line)
     if not any(r["id"] == supplier_id for r in directory["suppliers"]):
         raise ApiError(404, "当前业务线下没有该供应商")
-    row = supplier_owner_dao.pair(connection, supplier_id, company_id)
+    row = supplier_owner_dao.pair(connection, supplier_id)
     if row is None:
         return OwnerHistory(items=[])
     return OwnerHistory(
-        items=[
-            version_item(r) for r in reversed(supplier_owner_dao.records(connection, supplier_id, company_id))
-        ]
+        items=[version_item(r) for r in reversed(supplier_owner_dao.records(connection, supplier_id))]
     )
 
 
@@ -197,17 +164,11 @@ def validate_target(connection, body):
         line = "电商" if body.businessLine == "ecommerce" else "外贸"
         raise ApiError(400, f"负责人不存在或不符合条件：须为采购部门在职成员，且已设置采购负责{line}业务")
     suppliers = {r["id"]: r for r in directory["suppliers"] if r["is_active"]}
-    companies = {r["id"]: r for r in directory["companies"] if r["is_active"]}
     rows = []
-    for item in sorted(body.items, key=lambda item: (item.supplierId, item.companyId)):
-        supplier, company = suppliers.get(item.supplierId), companies.get(item.companyId)
-        if (
-            supplier is None
-            or company is None
-            or (body.businessLine == "trade" and supplier["ns_account"] != company["ns_account"])
-        ):
-            raise ApiError(400, "供应商须属于当前业务线，采购抬头须有效；外贸还须属于同一 NS 账套")
-        row = supplier_owner_dao.pair(connection, item.supplierId, item.companyId)
+    for item in sorted(body.items, key=lambda item: item.supplierId):
+        if item.supplierId not in suppliers:
+            raise ApiError(400, "供应商须属于当前业务线且有效")
+        row = supplier_owner_dao.pair(connection, item.supplierId)
         if (row["revision"] if row else 0) != item.revision:
             raise ApiError(409, "人员关联已被修改，请刷新列表后重新预览")
         rows.append((item, row))
