@@ -101,6 +101,30 @@ def listing(connection, scope, container_no, page, size):
     return rows, total
 
 
+def snapshots_by_ids(connection, scope, head_ids):
+    """按来源主键读取当前快照；只读当前有效资料，不读历史版本。
+
+    电商报关比对需要明细行，明细只存在于快照 JSON 中，因此按主键取回后由 service 映射。
+    """
+    if not scope or not head_ids:
+        return []
+    query = select(
+        heads.c.id,
+        heads.c.container_no,
+        heads.c.declaration_no,
+        heads.c.customs_title,
+        heads.c.external_id,
+        heads.c.version_id,
+        heads.c.content_sha256,
+        heads.c.snapshot,
+    ).where(
+        heads.c.scope_key == scope,
+        heads.c.is_active.is_(True),
+        heads.c.id.in_(head_ids),
+    )
+    return [dict(row) for row in connection.execute(query).mappings()]
+
+
 def detail(connection, scope, head_id):
     head = (
         connection.execute(select(heads).where(heads.c.scope_key == scope, heads.c.id == head_id))

@@ -25,6 +25,9 @@ from .service.customs_origin_reader import (
 )
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
+from .service.logistics_declaration_reader import (
+    declarations_by_ids as logistics_declarations_by_ids,
+)
 from .service.logistics_legacy_reader import logistics_legacy_state
 from .service.purchase_context import line_declarations, purchase_lines, supplier_line_ids
 from .service.workbench_reader import workbench_declarations, workbench_line_labels, workbench_purchases
@@ -33,6 +36,8 @@ from .service.writeback_context import parent_sub_order_counts, writeback_contex
 __all__ = [
     "logistics_legacy_state",
     "customs_origins_by_number",
+    # 物流来源明细只读（review）：{来源主键: 比对用报关来源}，行口径为上游申报单位与总金额
+    "logistics_declarations_by_ids",
     "logistics_job_numbers",
     "logistics_run_counts",
     "supplier_owner_directory",
