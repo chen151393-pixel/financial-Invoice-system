@@ -9,7 +9,11 @@ import pytest
 from backend.core.errors import ApiError
 from backend.integrations.logistics.contract import FINAL_PROTOCOL, LEGACY_PROTOCOL
 from backend.modules.source.entity.logistics_declaration import logistics_declarations, logistics_versions
-from backend.modules.source.public import customs_origins_by_number
+from backend.modules.source.entity.logistics_declaration_source import logistics_declaration_sources
+from backend.modules.source.public import (
+    customs_origins_by_number,
+    logistics_declaration_sources_by_ids,
+)
 from backend.modules.source.service.logistics_declaration_service import on_logistics_declarations_fetched
 from backend.modules.sync.dao import logistics_plan_dao
 from backend.modules.sync.dto.logistics_dto import LogisticsCutoverConfirmation, LogisticsPlan
@@ -237,3 +241,121 @@ def test_old_source_is_unresolved_rather_than_a_current_final_origin(flow):
             connection, [old["declarationNo"]], logistics_scope=flow.jobs.scope
         )[old["declarationNo"]]
     assert origin["sourceSystem"] == "unresolved" and "旧回传" in origin["sourceReason"]
+
+
+def test_source_rows_are_validated_and_saved_with_stable_ids(flow):
+    raw = record()
+    raw["rows"][0].update(
+        sku="SKU-A",
+        mergedSkus="SKU-A、SKU-B",
+        model="型号",
+        purchaseTitle="甲抬头",
+        sources=[
+            {
+                "poLineId": "po-line-1",
+                "packingLineId": "pack-1",
+                "purchaseOrderNo": "PO-2026-0001",
+                "customOrderNo": "YJ-0001",
+                "supplier": "供应商A",
+                "skuCode": "SKU-A",
+                "taxIncludedUnitPrice": "12.5000000000",
+                "taxIncludedAmount": "125.0000000000",
+                "quantity": "10.0000000000",
+                "unit": "件",
+                "allocatedQuantity": "10.0000000000",
+            },
+            {
+                "poLineId": "po-line-2",
+                "packingLineId": "pack-2",
+                "purchaseOrderNo": "PO-2026-0002",
+                "supplier": "供应商A",
+                "skuCode": "SKU-B",
+                "taxIncludedUnitPrice": "9.0000000000",
+                "taxIncludedAmount": "45.0000000000",
+                "quantity": "5.0000000000",
+                "unit": "件",
+                "allocatedQuantity": "5.0000000000",
+            },
+        ],
+    )
+    parsed = LogisticsDeclaration.model_validate(raw).model_dump()
+    assert parsed["rows"][0]["sources"][0]["taxIncludedUnitPrice"] == "12.5000000000"
+    assert run(flow, [raw], "CN-001")["result"]["created"] == 1
+    with flow.context.engine.connect() as connection:
+        head = connection.execute(select(logistics_declarations)).mappings().one()
+        saved = (
+            connection.execute(
+                select(logistics_declaration_sources)
+                .where(logistics_declaration_sources.c.declaration_id == head["id"])
+                .order_by(logistics_declaration_sources.c.id)
+            )
+            .mappings()
+            .all()
+        )
+    assert [(row["po_line_id"], row["packing_line_id"]) for row in saved] == [
+        ("po-line-1", "pack-1"),
+        ("po-line-2", "pack-2"),
+    ]
+    with flow.context.engine.connect() as connection:
+        sources = logistics_declaration_sources_by_ids(connection, [head["id"]])
+        assert [row["purchase_order_no"] for row in sources[head["id"]]] == [
+            "PO-2026-0001",
+            "PO-2026-0002",
+        ]
+
+
+def test_source_without_po_line_id_is_valid_and_saved(flow):
+    """上游只给箱单行 ID + PO 号时，来源行完整、开票资料齐全。"""
+    raw = record()
+    raw["rows"][0]["sources"] = [
+        {
+            "poLineId": None,
+            "packingLineId": "local:1836:20261127:01",
+            "purchaseOrderNo": "1731938969",
+            "customOrderNo": "POE20260828065",
+            "supplier": "河北亿晨体育用品有限公司",
+            "skuCode": "CBC005-051",
+            "taxIncludedUnitPrice": "64.4100000000",
+            "taxIncludedAmount": "19323.0000000000",
+            "quantity": "300.0000000000",
+            "unit": "套",
+            "allocatedQuantity": "300.0000000000",
+        }
+    ]
+    result = run(flow, [raw], "CN-001")["result"]
+    assert result.get("invoicingFailed", 0) == 0
+    assert result.get("invoicingIssues", []) == []
+    with flow.context.engine.connect() as connection:
+        head = connection.execute(select(logistics_declarations)).mappings().one()
+        sources = logistics_declaration_sources_by_ids(connection, [head["id"]])[head["id"]]
+    assert len(sources) == 1
+    assert sources[0]["po_line_id"] is None
+    assert sources[0]["packing_line_id"] == "local:1836:20261127:01"
+    assert sources[0]["purchase_order_no"] == "1731938969"
+    assert sources[0]["sku_code"] == "CBC005-051"
+
+
+def test_empty_sources_are_saved_as_no_rows_and_do_not_break_idempotency(flow):
+    first = run(flow, [record()], "CN-001")
+    assert first["result"]["invoicingFailed"] == 1
+    assert "rows[0].sources" in first["result"]["invoicingIssues"][0]["fields"][0]
+    with flow.context.engine.connect() as connection:
+        head = connection.execute(select(logistics_declarations)).mappings().one()
+        sources = logistics_declaration_sources_by_ids(connection, [head["id"]])
+    assert sources.get(head["id"], []) == []
+    repeated = run(flow, [record()], "CN-001")["result"]
+    assert (repeated["created"], repeated["updated"], repeated["missing"]) == (0, 0, 0)
+    assert repeated["invoicingFailed"] == 1
+
+
+def test_missing_source_subfields_are_reported_without_losing_snapshot(flow):
+    raw = record()
+    raw["rows"][0]["sources"] = [{"poLineId": "po-1", "packingLineId": "pack-1"}]
+    result = run(flow, [raw], "CN-001")["result"]
+    assert result["invoicingFailed"] == 1
+    fields = result["invoicingIssues"][0]["fields"]
+    assert any("purchaseOrderNo" in field for field in fields)
+    assert any("taxIncludedAmount" in field for field in fields)
+    with flow.context.engine.connect() as connection:
+        saved = connection.execute(select(logistics_declarations.c.snapshot)).scalar_one()
+    assert saved["rows"][0]["sources"][0]["poLineId"] == "po-1"
