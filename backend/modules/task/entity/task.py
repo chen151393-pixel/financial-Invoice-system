@@ -21,7 +21,10 @@ tasks = Table(
     Column(
         "id", ID, comment="本地自增主键；与 NS 内部 ID、单号分开保存", primary_key=True, autoincrement=True
     ),
-    Column("review_id", ID, nullable=False, comment="报关审核记录 ID，指向 review_records.id"),
+    Column("review_id", ID, comment="外贸财务审核记录 ID，指向 review_records.id"),
+    Column("customs_approval_id", ID, comment="电商海关审核记录 ID，指向 review_customs_approvals.id"),
+    Column("logistics_declaration_id", ID, comment="电商物流来源 ID，指向 source_logistics_declarations.id"),
+    Column("source_scope", String(100), comment="电商物流来源环境摘要"),
     Column(
         "business_line",
         String(20),
@@ -29,12 +32,11 @@ tasks = Table(
         server_default="trade",
         comment="生成任务时冻结的业务归属：trade 外贸、ecommerce 电商；首期仅外贸",
     ),
-    Column("ns_account", String(100), comment="NS 账套标识，用于隔离正式、沙箱等来源", nullable=False),
+    Column("ns_account", String(100), comment="外贸 NS 账套标识"),
     Column(
         "customs_declaration_id",
         ID,
-        nullable=False,
-        comment="报关单本地主键，指向 source_customs_declarations.id",
+        comment="外贸 NS 报关单本地主键，指向 source_customs_declarations.id",
     ),
     Column("record_no", String(150), comment="NS 报关记录的 CD 编号，与真实海关报关单号不同"),
     Column("supplier_id", ID, comment="供应商本地主键，指向 source_suppliers.id"),
@@ -71,6 +73,8 @@ tasks = Table(
         comment="生成任务时的报关审核版本号",
     ),
     UniqueConstraint("review_id", "group_key", name="uq_task_review_group"),
+    UniqueConstraint("customs_approval_id", "group_key", name="uq_task_customs_group"),
+    Index("ix_task_logistics", "source_scope", "logistics_declaration_id"),
     Index("ix_task_status_supplier", "status", "supplier_id"),
     Index("ix_task_declaration", "customs_declaration_id"),
     Index("ix_task_line_status_created", "business_line", "status", "created_at", "id"),

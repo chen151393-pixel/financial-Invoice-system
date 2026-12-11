@@ -44,7 +44,7 @@ def current_by_ids(connection, approval_ids):
     query = (
         select(
             customs_approvals.c.id,
-            customs_approvals.c.customs_declaration_id,
+            customs_approvals.c.customs_declaration_id.label("declaration_id"),
             customs_approvals.c.source_sha256,
             customs_approvals.c.receipt_id,
         )

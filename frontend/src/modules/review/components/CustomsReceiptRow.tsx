@@ -118,7 +118,7 @@ export function CustomsReceiptRow({
           progress={receipt.approvalProgress}
           declarationNo={receipt.declarationNo}
           links={links}
-          canReview={!busy && receipt.approval.allowed}
+          canReview={!busy && receipt.approval.allowed && !receipt.approval.approved}
           onReview={onApprove}
           onDetails={onToggle}
           expanded={open}
@@ -129,18 +129,32 @@ export function CustomsReceiptRow({
             </span>
           }
           localAction={
-            !receipt.approval.approved &&
-            (!receipt.approvalProgress || receipt.approval.allowed) && (
+            receipt.approval.approved &&
+            receipt.approval.allowed &&
+            receipt.approvalProgress?.status === "no_task" ? (
               <Button
                 size="sm"
-                variant={receipt.approvalProgress ? "secondary" : "primary"}
-                disabled={busy || !receipt.approval.allowed}
-                title={receipt.approval.reason}
-                aria-label={`审核通过：${receipt.declarationNo}`}
+                variant="primary"
+                disabled={busy}
                 onClick={onApprove}
+                title={receipt.approval.reason}
               >
-                审核通过
+                恢复开票任务
               </Button>
+            ) : (
+              !receipt.approval.approved &&
+              (!receipt.approvalProgress || receipt.approval.allowed) && (
+                <Button
+                  size="sm"
+                  variant={receipt.approvalProgress ? "secondary" : "primary"}
+                  disabled={busy || !receipt.approval.allowed}
+                  title={receipt.approval.reason}
+                  aria-label={`审核通过：${receipt.declarationNo}`}
+                  onClick={onApprove}
+                >
+                  审核通过
+                </Button>
+              )
             )
           }
         />

@@ -1,4 +1,8 @@
 /* 海关比对页：只做排布，列表沿用财务核对的报关单主行样式（review.css）。 */
+/* 明细展开前后预留相同的纵向滚动条空间，避免查询条件因可用宽度变化而换行。 */
+:root:has(.cm-page) {
+  scrollbar-gutter: stable;
+}
 .cm-title-filter {
   flex: 1 1 220px;
   min-width: 180px;

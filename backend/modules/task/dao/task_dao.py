@@ -1,14 +1,24 @@
 """开票任务：新增、加锁读取、状态更新与列表查询。"""
 
-from sqlalchemy import desc, false, func, insert, or_, select, update
+from sqlalchemy import case, desc, false, func, insert, or_, select, update
 
 from ..entity import task_lines, tasks
 
-GROUP_COLUMNS = {"supplier": tasks.c.supplier_id, "declaration": tasks.c.customs_declaration_id}
+SOURCE_ACCOUNT = func.coalesce(tasks.c.source_scope, tasks.c.ns_account)
+GROUP_COLUMNS = {
+    "supplier": tasks.c.supplier_id,
+    "declaration": case(
+        (tasks.c.business_line == "ecommerce", -tasks.c.logistics_declaration_id),
+        else_=tasks.c.customs_declaration_id,
+    ),
+}
 BOARD_COLUMNS = (
     tasks.c.id,
     tasks.c.business_line,
     tasks.c.ns_account,
+    tasks.c.source_scope,
+    tasks.c.logistics_declaration_id,
+    tasks.c.customs_approval_id,
     tasks.c.supplier_id,
     tasks.c.company_id,
     tasks.c.currency,
@@ -33,7 +43,11 @@ def get(connection, task_id, *, lock=False):
 
 
 def by_review(connection, review_id, *, lock=False):
-    query = select(tasks).where(tasks.c.review_id == review_id).order_by(tasks.c.id)
+    query = (
+        select(tasks)
+        .where(tasks.c.business_line == "trade", tasks.c.review_id == review_id)
+        .order_by(tasks.c.id)
+    )
     if lock:
         query = query.with_for_update()
     return [dict(row) for row in connection.execute(query).mappings()]
@@ -42,7 +56,9 @@ def by_review(connection, review_id, *, lock=False):
 def current_ids_by_declaration(connection, declaration_id):
     """报关单下未被替代的任务 ID（资料到齐后据此重算完结）。"""
     query = select(tasks.c.id).where(
-        tasks.c.customs_declaration_id == declaration_id, tasks.c.status != "superseded"
+        tasks.c.business_line == "trade",
+        tasks.c.customs_declaration_id == declaration_id,
+        tasks.c.status != "superseded",
     )
     return sorted(connection.execute(query).scalars())
 
@@ -113,7 +129,7 @@ def conditions(
     elif scope == "superseded":
         result.append(tasks.c.status == "superseded")
     if account:
-        result.append(tasks.c.ns_account == account)
+        result.append(SOURCE_ACCOUNT == account)
     if keyword:
         matches = [tasks.c.record_no.like(f"%{keyword}%")]
         if supplier_ids:
@@ -171,7 +187,9 @@ def status_counts(connection, where):
 
 def declaration_statuses(connection, account):
     """{报关单 ID: [当前任务状态]}，供按业务状态（报关单下最慢的阶段）筛选。"""
-    query = select(tasks.c.customs_declaration_id, tasks.c.status).where(tasks.c.status != "superseded")
+    query = select(tasks.c.customs_declaration_id, tasks.c.status).where(
+        tasks.c.business_line == "trade", tasks.c.status != "superseded"
+    )
     if account:
         query = query.where(tasks.c.ns_account == account)
     result = {}
@@ -196,7 +214,7 @@ def supplier_ids(connection, account, *, business_line=None):
 
 
 def accounts(connection):
-    query = select(tasks.c.ns_account).distinct().order_by(tasks.c.ns_account)
+    query = select(SOURCE_ACCOUNT).distinct().order_by(SOURCE_ACCOUNT)
     return list(connection.execute(query).scalars())
 
 
@@ -206,6 +224,17 @@ def by_ids(connection, task_ids, *, lock=False):
     query = select(tasks).where(tasks.c.id.in_(task_ids)).order_by(tasks.c.id)
     if lock:
         query = query.with_for_update()
+    return [dict(row) for row in connection.execute(query).mappings()]
+
+
+def by_customs_approvals(connection, approval_ids):
+    if not approval_ids:
+        return []
+    query = select(tasks).where(
+        tasks.c.business_line == "ecommerce",
+        tasks.c.customs_approval_id.in_(approval_ids),
+        tasks.c.status != "superseded",
+    )
     return [dict(row) for row in connection.execute(query).mappings()]
 
 

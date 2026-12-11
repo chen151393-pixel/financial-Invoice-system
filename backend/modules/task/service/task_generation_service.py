@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 
+from backend.core.errors import ApiError
 from backend.modules.review.public import ApprovedLine
 
 from ..dao import (
@@ -155,18 +156,44 @@ def _create(connection, event, key, lines, now, predecessors):
 def on_ecommerce_invoicing_ready(connection, event):
     """电商海关审核通过（单审）后生成电商开票任务。
 
-    task_tasks.review_id 存海关审核记录 id（电商无财务审核）；customs_declaration_id 存物流来源主键；
-    record_no 置空（电商无 CD 号）；任务行 review_line_id 以电商子采购行 id 占位（无 review_lines）。
+    电商使用明确的海关审核、物流来源及环境引用，不占用外贸审核与 NS 字段。
     """
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    key = group_key(event.supplier_id, event.company_id, event.currency, event.purchase_order_id)
+    if not event.lines:
+        raise ApiError(409, "电商子采购单没有开票明细，未生成任务")
+    active = task_line_dao.active_by_purchase_lines(
+        connection, [line.purchase_line_id for line in event.lines]
+    )
+    if active:
+        tasks = task_dao.by_ids(connection, sorted({row["task_id"] for row in active}), lock=True)
+        expected = {line.purchase_line_id: line for line in event.lines}
+        if len(tasks) != 1 or set(expected) != {row["purchase_line_id"] for row in active}:
+            raise ApiError(409, "电商子采购任务不完整，请核实后恢复")
+        task = tasks[0]
+        if (
+            task["business_line"] != "ecommerce"
+            or task["customs_approval_id"] != event.approval_id
+            or task["logistics_declaration_id"] != event.logistics_declaration_id
+            or task["source_scope"] != event.source_scope
+        ):
+            raise ApiError(409, "已有电商任务依据已变化，请核实任务版本，不能重复生成")
+        for row in active:
+            line = expected[row["purchase_line_id"]]
+            if (row["expected_quantity"], row["unit"], row["expected_amount"]) != (
+                line.quantity,
+                line.unit,
+                line.amount,
+            ):
+                raise ApiError(409, "已有电商任务开票明细与当前来源不一致，请核实")
+        return task["id"]
+    key = f"ecommerce:{event.purchase_order_id}"
     task_id = task_dao.insert_task(
         connection,
         {
-            "review_id": event.approval_id,
+            "customs_approval_id": event.approval_id,
             "business_line": "ecommerce",
-            "ns_account": event.ns_account,
-            "customs_declaration_id": event.logistics_declaration_id,
+            "source_scope": event.source_scope,
+            "logistics_declaration_id": event.logistics_declaration_id,
             "record_no": None,
             "supplier_id": event.supplier_id,
             "company_id": event.company_id,
@@ -183,7 +210,7 @@ def on_ecommerce_invoicing_ready(connection, event):
         [
             {
                 "task_id": task_id,
-                "review_line_id": line.purchase_line_id,
+                "review_line_id": None,
                 "purchase_basis_id": None,
                 "purchase_order_id": event.purchase_order_id,
                 "purchase_line_id": line.purchase_line_id,

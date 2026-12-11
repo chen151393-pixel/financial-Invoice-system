@@ -1,5 +1,9 @@
 # review 模块：财务核对
 
+## 电商开票恢复与审核统计（2026-12-11）
+
+电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，财务审核显示“不适用（电商单审）”。已通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
+
 采购应收日期只读门面（2026-12-09）：`customs_export_dates(connection, declaration_ids, logistics_scope=...)` 按 NS 报关本地 ID 批量读取当前真实海关回执 `export_date`，通过 source 门面核实当前环境唯一来源。缺日期、未匹配、NS 重号、物流来源或来源歧义不返回猜测日期，不回退 NS 申报或审核日期。task 用它计算应收月份与期限，不修改审核与回执。
 
 ## 来源业务归属与出口合同号（2026-12-09）

@@ -1068,7 +1068,15 @@ test("海关人工审核确认明确当前页范围与双审核开票门槛", as
   );
   const html = renderToStaticMarkup(
     createElement(CustomsApproveDialog, {
-      items: [{ id: 17, declarationNo: "REAL17", statusLabel: "拆行一致" }],
+      items: [
+        {
+          id: 17,
+          declarationNo: "REAL17",
+          statusLabel: "拆行一致",
+          businessLine: "trade",
+          approval: { approved: false },
+        },
+      ],
       onClose() {},
       onChanged() {},
     }),
@@ -1247,7 +1255,16 @@ test("海关人工审核说明独立成行，输入框关联标签与说明", as
   );
   const html = renderToStaticMarkup(
     createElement(CustomsApproveDialog, {
-      items: [{ id: 17, declarationNo: "TEST-17", status: "matched", statusLabel: "一致" }],
+      items: [
+        {
+          id: 17,
+          declarationNo: "TEST-17",
+          status: "matched",
+          statusLabel: "一致",
+          businessLine: "trade",
+          approval: { approved: false },
+        },
+      ],
       onClose() {},
       onChanged() {},
     }),

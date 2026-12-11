@@ -49,6 +49,7 @@ def view(task, summary, rows, attachments, binding, group_reason):
     edit = edit_block(task["status"], latest["status"] if latest else None)
     record = record_block(task["status"], latest)
     return NotificationDetail(
+        attachments=attachments,
         supplierGroup=group(binding) if binding else None,
         groupConfigReason=group_reason,
         revision=latest["version"] if latest else 0,

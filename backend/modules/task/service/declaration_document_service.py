@@ -42,6 +42,8 @@ class DeclarationDocumentService:
                 task = task_dao.get(connection, task_id)
                 if task is None:
                     raise ApiError(404, "开票任务不存在")
+                if task["business_line"] == "ecommerce":
+                    raise ApiError(409, "电商任务不使用 NS 报关资料下载")
                 if task["status"] == "superseded":
                     raise ApiError(409, "任务已被新审核版本替代，不能下载资料")
                 # 本功能上线前生成的任务没有登记记录，人工重试时补登记

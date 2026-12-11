@@ -1,5 +1,7 @@
 """物流报关项来源行明细的写入与读取；来源行属于 source_logistics_declarations。"""
 
+from decimal import Decimal
+
 from sqlalchemy import delete, select
 
 from ..entity.logistics_declaration_source import logistics_declaration_sources
@@ -75,3 +77,31 @@ def by_declarations(connection, declaration_ids):
     for row in rows:
         result.setdefault(row["declaration_id"], []).append(dict(row))
     return result
+
+
+def ensure_snapshot(connection, declaration_id, version_id, rows, now):
+    """在审核事务中修复当前快照的结构化投影，不修改来源快照或版本。"""
+    expected = [
+        values
+        for row in rows or []
+        for source in row.get("sources") or []
+        if (values := _normalized_row(source, str(row.get("sequence") or ""))) is not None
+    ]
+    numeric = {"tax_included_unit_price", "tax_included_amount", "quantity", "allocated_quantity"}
+
+    def signature(row):
+        return tuple(
+            Decimal(str(row[key])) if key in numeric and row[key] is not None else row[key]
+            for key in expected[0]
+        )
+
+    found = by_declarations(connection, [declaration_id]).get(declaration_id, [])
+    if (
+        expected
+        and len(expected) == len(found)
+        and all(row["version_id"] == version_id for row in found)
+        and sorted(map(signature, expected), key=str) == sorted(map(signature, found), key=str)
+    ):
+        return found
+    replace(connection, declaration_id, version_id, rows, now)
+    return by_declarations(connection, [declaration_id]).get(declaration_id, [])

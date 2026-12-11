@@ -3,13 +3,14 @@
 from sqlalchemy import or_, select, tuple_
 
 from ..entity import tasks
-from .task_dao import BOARD_COLUMNS
+from .task_dao import BOARD_COLUMNS, SOURCE_ACCOUNT
 
 
 def identity(row):
-    if not row["ns_account"] or not row["supplier_id"] or not row["company_id"] or not row["currency"]:
+    account = row.get("source_scope") if row["business_line"] == "ecommerce" else row["ns_account"]
+    if not account or not row["supplier_id"] or not row["company_id"] or not row["currency"]:
         return ("task", row["id"])
-    return (row["business_line"], row["ns_account"], row["supplier_id"], row["company_id"], row["currency"])
+    return (row["business_line"], account, row["supplier_id"], row["company_id"], row["currency"])
 
 
 def expand(connection, rows, *, completed=False, all_statuses=False, lock=False, heads_only=False):
@@ -23,7 +24,7 @@ def expand(connection, rows, *, completed=False, all_statuses=False, lock=False,
         clauses.append(
             tuple_(
                 tasks.c.business_line,
-                tasks.c.ns_account,
+                SOURCE_ACCOUNT,
                 tasks.c.supplier_id,
                 tasks.c.company_id,
                 tasks.c.currency,

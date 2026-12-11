@@ -25,7 +25,7 @@ from ..vo.customs_receipt_vo import CustomsApproval, CustomsApproveOutcome, Cust
 from .task_release_service import release_if_ready
 
 
-def approved_receipt_ids(connection, filters, *, origin_reader=None):
+def approved_receipt_ids(connection, filters, *, origin_reader=None, logistics_reader=None):
     """批量核对当前来源，沿用双审进度的版本口径；不把历史审核计入概况或分页。"""
     candidates = customs_receipt_dao.approval_candidates(connection, filters)
     refs = declaration_refs_by_number(connection, [row["declaration_no"] for row in candidates])
@@ -33,7 +33,21 @@ def approved_receipt_ids(connection, filters, *, origin_reader=None):
         connection, [row["declaration_no"] for row in candidates]
     )
     approved = set()
+    logistics_ids = {
+        origin["sourceId"] for origin in origins.values() if origin["sourceSystem"] == "logistics"
+    }
+    logistics = logistics_reader(connection, logistics_ids) if logistics_reader and logistics_ids else {}
     for row in candidates:
+        origin = origins[row["declaration_no"]]
+        if origin["sourceSystem"] == "logistics":
+            source = logistics.get(origin["sourceId"])
+            if (
+                source
+                and row["customs_declaration_id"] == origin["sourceId"]
+                and source["contentSha256"] == row["source_sha256"]
+            ):
+                approved.add(row["id"])
+            continue
         if (row.get("match_result") or {}).get("sourceSystem", "ns") not in {"ns", "unresolved"}:
             continue
         matches = refs.get(row["declaration_no"], [])

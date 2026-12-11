@@ -104,7 +104,9 @@ def task_missing_documents(connection, task, order_ids):
         for doc in document_dao.by_task(connection, task["id"])
         if doc["status"] == "archived"
     }
-    declaration = declaration_document_dao.by_declarations(connection, [task["customs_declaration_id"]])
+    declaration = declaration_document_dao.by_declarations(
+        connection, [task["customs_declaration_id"]] if task["business_line"] == "trade" else []
+    )
     signed = signed_contract_dao.by_orders(connection, order_ids)
     return missing_documents(
         order_ids,

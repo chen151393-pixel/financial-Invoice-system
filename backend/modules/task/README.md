@@ -2,7 +2,13 @@
 
 ## 电商开票任务接入（2026-12-10 晚）
 
-电商海关审核通过（单审）后生成电商开票任务：`review` 发布 `EcommerceApproved` → `source` 生成电商子采购单（`business_line=ecommerce`）→ 发布 `EcommerceInvoicingReady` → `task_generation_service.on_ecommerce_invoicing_ready` 生成 `business_line=ecommerce` 任务。电商无财务审核，`task_tasks.review_id` 存海关审核记录 id、`customs_declaration_id` 存物流来源主键、`record_no` 置空，任务行 `review_line_id` 以电商子采购行 id 占位。
+电商海关审核通过（单审）后生成电商开票任务：`review` 发布 `EcommerceApproved` → `source` 生成电商子采购单（`business_line=ecommerce`）→ 发布 `EcommerceInvoicingReady` → `task_generation_service.on_ecommerce_invoicing_ready` 生成 `business_line=ecommerce` 任务。迁移 `0080_task_ecommerce_origins` 起，电商明确使用 `customs_approval_id`、`logistics_declaration_id`、`source_scope`；外贸的 `review_id`、`customs_declaration_id`、`ns_account` 及明细 `review_line_id` 在电商记录中为空，不再占用其他来源的 ID。旧电商引用通过新增迁移保留并转换。
+
+### 审核已通过但任务缺失的恢复（2026-12-11）
+
+电商仍共用 `task_tasks/task_lines`。按子采购单生成任务，供应商合并仅用于办理视图。重复审核逐单核实已有采购和有效任务，补齐缺失任务；来源、审核或冻结数量金额不一致则拒绝，不覆盖历史。空明细不能返回成功。通知及未决执行记录保留，合同继续随通知生成、不落共享盘。
+
+回执列表展示真实任务进度与当前电商审核计数；已审核且没有有效任务时显示“恢复开票任务”，沿用 `POST /api/review/customs-receipts/approve-batch` 的当前版本 token 复核，不追加重复审核。迁移、后端及前端须同步部署；迁移文件存在不代表目标库已升级。专项验证见 `tests/review/test_ecommerce_task_recovery.py`、`tests/task/test_ecommerce_origins_migration.py`。
 
 开票跟进（board）放开电商：`policy.business_line_policy.availability` 对 `ecommerce` 返回 `allowed=true`，`task_dao.conditions` / `supplier_ids` / `workbench_task_dao.read` 按业务线过滤（`all` 不过滤）。应收看板（recovery）仍只开放外贸，用 `recovery_availability` 单独拒绝电商。迁移 `0075_source_purchase_business_line` 为子采购单冻结业务归属。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
 

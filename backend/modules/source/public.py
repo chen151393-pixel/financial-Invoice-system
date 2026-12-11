@@ -112,7 +112,7 @@ class EcommerceInvoicingReady:
     declaration_no: str
     logistics_declaration_id: int
     approval_id: int
-    ns_account: str
+    source_scope: str
     order_no: str
     currency: str | None
     supplier_id: int | None

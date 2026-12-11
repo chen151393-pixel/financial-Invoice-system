@@ -17,12 +17,14 @@ def _changed(row, bases):
 
 def _ecommerce_reason(connection, task):
     """电商没有财务审核与采购依据：依据即海关审核记录与物流来源摘要是否仍为当前版本。"""
-    approval = ecommerce_approvals_current(connection, [task["review_id"]]).get(task["review_id"])
-    if not approval or approval["declaration_id"] != task["customs_declaration_id"]:
+    approval = ecommerce_approvals_current(connection, [task["customs_approval_id"]]).get(
+        task["customs_approval_id"]
+    )
+    if not approval or approval["declaration_id"] != task["logistics_declaration_id"]:
         return CHANGED
     source = logistics_declarations_by_ids(
-        connection, [task["customs_declaration_id"]], logistics_scope=task["ns_account"]
-    ).get(task["customs_declaration_id"])
+        connection, [task["logistics_declaration_id"]], logistics_scope=task["source_scope"]
+    ).get(task["logistics_declaration_id"])
     if not source or source["contentSha256"] != (approval["source_sha256"] or ""):
         return CHANGED
     if not task_line_dao.by_tasks(connection, [task["id"]]):

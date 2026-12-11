@@ -139,9 +139,9 @@ def test_ecommerce_basis_requires_current_customs_approval(schema_engine):
     with schema_engine.connect() as connection:
         task = {
             "id": 1,
-            "review_id": 900,
-            "customs_declaration_id": 23,
-            "ns_account": SCOPE,
+            "customs_approval_id": 900,
+            "logistics_declaration_id": 23,
+            "source_scope": SCOPE,
             "business_line": "ecommerce",
         }
         # 没有对应海关审核记录时，电商任务不能保存通知或发送

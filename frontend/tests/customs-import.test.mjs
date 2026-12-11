@@ -146,6 +146,64 @@ test("海关主行展示抬头与合同号，物流未接审核不显示外贸�
   assert.doesNotMatch(html, /等待财务审核|已生成任务/);
 });
 
+test("电商已审核但缺任务时显示恢复入口，办理中禁用操作", () => {
+  const receipt = {
+    id: 51,
+    sourceSystem: "logistics",
+    businessLine: "ecommerce",
+    declarationNo: "223120260005227144",
+    exportDate: "",
+    taxType: "",
+    nsLineCount: 1,
+    itemCount: 1,
+    nsRecordNo: "1836",
+    consignee: { state: "empty", value: "", label: "未提供" },
+    status: "matched",
+    statusLabel: "一致",
+    totalComparison: "matched",
+    groups: [],
+    approval: {
+      approved: true,
+      allowed: true,
+      autoAllowed: false,
+      label: "人工审核通过",
+      reason: "恢复任务",
+    },
+    approvalProgress: {
+      finance: { status: "blocked", label: "不适用（电商单审）", reason: "" },
+      customs: { status: "approved", label: "人工审核通过", reason: "" },
+      status: "no_task",
+      label: "待恢复开票任务",
+      nextStep: "customs",
+      taskIds: [],
+      reason: "任务缺失",
+    },
+  };
+  const render = (busy) =>
+    renderToStaticMarkup(
+      createElement(
+        "table",
+        null,
+        createElement(ReceiptRow, {
+          receipt,
+          busy,
+          open: false,
+          batch: false,
+          selected: false,
+          onToggle() {},
+          onSelect() {},
+          onApprove() {},
+        }),
+      ),
+    );
+  const html = render(false);
+  assert.match(html, /人工审核通过/);
+  assert.match(html, /不适用（电商单审）/);
+  assert.match(html, /恢复开票任务/);
+  assert.doesNotMatch(html, /等待财务审核/);
+  assert.match(render(true), /disabled=""[^>]*>恢复开票任务/);
+});
+
 const job = (status, extra = {}) => ({
   id: "1",
   fileName: "11月海关回执.xlsx",

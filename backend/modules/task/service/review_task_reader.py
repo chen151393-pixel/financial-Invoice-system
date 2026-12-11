@@ -6,7 +6,12 @@ from ..dao import task_dao, task_line_dao
 from .supplier_scope_reader import notify_for_suppliers
 
 
-def review_task_outcomes(connection, lines):
+def review_task_outcomes(connection, lines, *, customs_approval_ids=None):
+    if customs_approval_ids is not None:
+        result = defaultdict(list)
+        for task in task_dao.by_customs_approvals(connection, customs_approval_ids):
+            result[task["customs_approval_id"]].append(task["id"])
+        return result
     if not lines:
         return {}
     task_lines = task_line_dao.active_by_purchase_lines(

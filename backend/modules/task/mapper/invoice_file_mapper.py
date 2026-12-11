@@ -16,7 +16,7 @@ def items(rows, task, lines, names, people):
             TaskInvoiceFile(
                 invoiceId=str(invoice["invoice_id"]),
                 invoiceNumber=invoice["invoice_no"],
-                recordNumber=task["record_no"],
+                recordNumber=task["record_no"] or "",
                 orderNumbers=sorted(
                     {names["orders"].get(line["purchase_order_id"], "") for line in matched} - {""}
                 ),
@@ -37,7 +37,7 @@ def orders(task, lines, names):
         TaskInvoiceOrder(
             orderId=str(order_id),
             orderNumber=names["orders"].get(order_id, ""),
-            recordNumber=task["record_no"],
+            recordNumber=task["record_no"] or "",
         )
         for order_id in sorted({line["purchase_order_id"] for line in lines})
     ]

@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0078_sync_logistics_loading_dates`；共 78 个迁移、86 张实体表。
+当前最新迁移：`0080_task_ecommerce_origins`；共 80 个迁移、86 张实体表。
 
 ## 1. 按模块查表
 
@@ -15,7 +15,7 @@
 | `source_customs_declarations` | 报关单 | `0001` | `0010`、`0027` | [查看](current-data-dictionary.md#source_customs_declarations) |
 | `source_customs_lines` | 报关明细 | `0001` | `0010`、`0034` | [查看](current-data-dictionary.md#source_customs_lines) |
 | `source_customs_purchase_links` | 报关单与子采购单的关联，支持多对多与行级 | `0001` | `0010` | [查看](current-data-dictionary.md#source_customs_purchase_links) |
-| `source_logistics_declaration_sources` | 物流报关项与 PO/箱单行的来源分配；多对一 / 多对多关系 | `0076` | — | [查看](current-data-dictionary.md#source_logistics_declaration_sources物流报关项与-po箱单行的来源分配多对一--多对多关系) |
+| `source_logistics_declaration_sources` | 物流报关项与 PO/箱单行的来源分配；多对一 / 多对多关系 | `0076` | `0079` | [查看](current-data-dictionary.md#source_logistics_declaration_sources物流报关项与-po箱单行的来源分配多对一--多对多关系) |
 | `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
 | `source_logistics_versions` | 本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本 | `0062` | `0068` | [查看](current-data-dictionary.md#source_logistics_versions本地观察到的物流更正消失和恢复历史不保证捕获上游中间版本) |
 | `source_parent_order_lines` | 母采购行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_parent_order_lines) |
@@ -51,7 +51,7 @@
 | `task_events` | 任务状态历史，只追加 | `0001` | `0007`、`0012` | [查看](current-data-dictionary.md#task_events) |
 | `task_external_groups` | Excel 导入外部群目录，待人工维护供应商关联 | `0017` | `0019`、`0020` | [查看](current-data-dictionary.md#task_external_groups) |
 | `task_group_imports` | 外部群导入预览和确认留痕，不保存原始文件 | `0017` | — | [查看](current-data-dictionary.md#task_group_imports) |
-| `task_lines` | 任务行：每条子采购行的应开与已收 | `0001` | `0007`、`0012` | [查看](current-data-dictionary.md#task_lines) |
+| `task_lines` | 任务行：每条子采购行的应开与已收 | `0001` | `0007`、`0012`、`0080` | [查看](current-data-dictionary.md#task_lines) |
 | `task_notification_deliveries` | 企微通知执行及恢复证据 | `0022` | `0073`、`0074` | [查看](current-data-dictionary.md#task_notification_deliveries) |
 | `task_notification_group_guards` | 同群跨任务发送互斥守卫 | `0022` | — | [查看](current-data-dictionary.md#task_notification_group_guards) |
 | `task_notifications` | 供应商开票通知：每次保存一个版本 | `0001` | `0003`、`0012`、`0022` | [查看](current-data-dictionary.md#task_notifications) |
@@ -61,7 +61,7 @@
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
 | `task_supplier_owners` | 供应商人员分工历史（业务线内一供应商一负责人，不再按抬头拆分）；不另建当前关系表 | `0043` | `0074` | [查看](current-data-dictionary.md#task_supplier_owners供应商级人员分工历史0074-起) |
 | `task_supplier_settings` | 供应商档案人工设置：是否开启供应商通知 | `0026` | — | [查看](current-data-dictionary.md#task_supplier_settings) |
-| `task_tasks` | 开票任务：审核通过后按 供应商 × 采购公司 × 币种 分组 | `0001` | `0003`、`0007`、`0012`、`0028`、`0071` | [查看](current-data-dictionary.md#task_tasks) |
+| `task_tasks` | 开票任务：审核通过后按 供应商 × 采购公司 × 币种 分组 | `0001` | `0003`、`0007`、`0012`、`0028`、`0071`、`0080` | [查看](current-data-dictionary.md#task_tasks) |
 | `task_wecom_directories` | 企微群目录同步状态与持久队列，每个凭证范围一条 | `0039` | — | [查看](current-data-dictionary.md#task_wecom_directories企微群目录同步) |
 | `task_wecom_directory_groups` | 企微群识别快照，与 Excel 导入目录分开保存 | `0039` | — | [查看](current-data-dictionary.md#task_wecom_directory_groups企微群识别快照) |
 
@@ -224,3 +224,5 @@
 | [`0076_source_logistics_declaration_sources`](../../backend/migrations/versions/0076_source_logistics_declaration_sources.py) | `source_logistics_declaration_sources` | — | 物流报关项来源行明细表：保留 PO/箱单行与报关项的多对一 / 多对多关系。 |
 | [`0077_source_purchase_logistics_link`](../../backend/migrations/versions/0077_source_purchase_logistics_link.py) | — | `source_purchase_orders` | 电商派生子采购单记录所属物流来源，供合同生成与归档标识使用。 |
 | [`0078_sync_logistics_loading_dates`](../../backend/migrations/versions/0078_sync_logistics_loading_dates.py) | — | `sync_logistics_jobs`、`sync_logistics_plans` | 物流同步作业冻结实际装柜日期范围，计划保存回扫天数。 |
+| [`0079_source_logistics_po_line_nullable`](../../backend/migrations/versions/0079_source_logistics_po_line_nullable.py) | — | `source_logistics_declaration_sources` | 物流来源行的 PO 行 ID 改为可选：上游只保证箱单行 ID + 采购订单号。 |
+| [`0080_task_ecommerce_origins`](../../backend/migrations/versions/0080_task_ecommerce_origins.py) | — | `task_lines`、`task_tasks` | 电商任务使用独立的审核、来源与环境引用，保留共用任务台账。 |

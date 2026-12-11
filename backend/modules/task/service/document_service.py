@@ -80,6 +80,8 @@ class DocumentService:
                 task = task_dao.get(connection, task_id)
                 if task is None:
                     raise ApiError(404, "开票任务不存在")
+                if task["business_line"] == "ecommerce":
+                    raise ApiError(409, "电商合同随通知实时生成，无需保存共享盘")
                 require_current(connection, task_id)
                 order_ids = self.tasks.order_ids(task_line_dao.by_tasks(connection, [task_id]))
                 existing = document_dao.get(connection, task_id, order_id)

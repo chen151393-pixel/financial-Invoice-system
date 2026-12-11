@@ -51,7 +51,7 @@ def insert_ecommerce_order(connection, head, lines, now):
 def ecommerce_orders(connection, logistics_declaration_id):
     """该物流来源已派生的电商子采购单；用于重复审核时避免重复建单。"""
     rows = connection.execute(
-        select(purchase_orders.c.id, purchase_orders.c.ns_internal_id, purchase_orders.c.order_no).where(
+        select(purchase_orders).where(
             purchase_orders.c.logistics_declaration_id == logistics_declaration_id,
         )
     ).mappings()

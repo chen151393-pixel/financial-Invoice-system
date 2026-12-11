@@ -30,9 +30,7 @@ task_lines = Table(
         comment="开票任务 ID，指向 task_tasks.id",
         nullable=False,
     ),
-    Column(
-        "review_line_id", ID, nullable=False, comment="审核冻结行 ID，逻辑指向 review_lines.id；应开值的来源"
-    ),
+    Column("review_line_id", ID, comment="外贸审核冻结行 ID，逻辑指向 review_lines.id；电商为空"),
     Column(
         "purchase_order_id", ID, comment="子采购单本地主键，指向 source_purchase_orders.id", nullable=False
     ),

@@ -679,17 +679,20 @@ flowchart LR
 
 ### task_tasks｜开票任务
 
-一行一次审核分组产生的开票跟进任务。按供应商 × 采购公司 × 币种分组；依据变化可整体替代任务并记录前驱。状态含义见后文。
+一行一次审核分组产生的开票跟进任务。外贸按供应商 × 采购公司 × 币种分组，电商按子采购单生成；依据变化可整体替代任务并记录前驱。0080 起电商使用独立的海关审核、物流来源与环境引用，外贸审核及 NS 字段为空；旧电商引用由迁移保留转换。状态含义见后文。
 
 结构依据：[表定义](../../backend/modules/task/entity/task.py)；业务说明：[task 模块](../../backend/modules/task/README.md)。
 
 | 字段                     | MySQL 类型        | 可空 | 默认                 | 中文含义                                                       |
 | ------------------------ | ----------------- | ---- | -------------------- | -------------------------------------------------------------- |
 | `id`                     | `BIGINT UNSIGNED` | 否   | 自增                 | 本地自增主键；与 NS 内部 ID、单号分开保存                      |
-| `review_id`              | `BIGINT UNSIGNED` | 否   | —                    | 报关审核记录 ID，指向 review_records.id                        |
-| `business_line` | `VARCHAR(20)` | 否 | trade | 生成任务时冻结的业务归属；trade 外贸、ecommerce 电商，首期只生成外贸 |
-| `ns_account`             | `VARCHAR(100)`    | 否   | —                    | NS 账套标识，用于隔离正式、沙箱等来源                          |
-| `customs_declaration_id` | `BIGINT UNSIGNED` | 否   | —                    | 报关单本地主键，指向 source_customs_declarations.id            |
+| `review_id` | `BIGINT UNSIGNED` | 是 | — | 外贸财务审核记录 ID，逻辑指向 review_records.id；电商为空 |
+| `business_line` | `VARCHAR(20)` | 否 | trade | 生成任务时冻结的业务归属：trade 外贸、ecommerce 电商 |
+| `ns_account` | `VARCHAR(100)` | 是 | — | 外贸 NS 账套标识；电商为空，环境读取 source_scope |
+| `customs_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 外贸报关单本地主键，逻辑指向 source_customs_declarations.id；电商为空 |
+| `customs_approval_id` | `BIGINT UNSIGNED` | 是 | — | 电商海关审核记录 ID，逻辑指向 review_customs_approvals.id；外贸为空 |
+| `logistics_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 电商物流来源主键，逻辑指向 source_logistics_declarations.id；外贸为空 |
+| `source_scope` | `VARCHAR(100)` | 是 | — | 电商物流环境摘要；与物流来源主键共同定位当前来源，外贸为空 |
 | `record_no`              | `VARCHAR(150)`    | 是   | —                    | NS 报关记录的 CD 编号，与真实海关报关单号不同                  |
 | `supplier_id`            | `BIGINT UNSIGNED` | 是   | —                    | 供应商本地主键，指向 source_suppliers.id                       |
 | `company_id`             | `BIGINT UNSIGNED` | 是   | —                    | 采购公司本地主键，指向 source_companies.id                     |
@@ -705,7 +708,9 @@ flowchart LR
 **关联与约束**
 
 - 主键：`id`。
-- 唯一约束 `uq_task_review_group`：`(review_id, group_key)`。
+- 唯一约束 `uq_task_review_group`：`(review_id, group_key)`，保护外贸审核分组。
+- 唯一约束 `uq_task_customs_group`：`(customs_approval_id, group_key)`，保护电商审核分组。
+- 查询索引 `ix_task_logistics`：`(source_scope, logistics_declaration_id)`。
 - 查询索引 `ix_task_declaration`：`(customs_declaration_id)`。
 - 查询索引 `ix_task_status_supplier`：`(status, supplier_id)`。
 - 数据库检查：`status IN ('documents_pending','notify_pending','awaiting_invoice','partially_received','documents_incomplete','completed','superseded')`（迁移 0028 新增 documents_incomplete）。
@@ -722,7 +727,7 @@ flowchart LR
 | ------------------------- | ----------------- | ---- | -------------------- | -------------------------------------------------------------------------- |
 | `id`                      | `BIGINT UNSIGNED` | 否   | 自增                 | 本地自增主键；与 NS 内部 ID、单号分开保存                                  |
 | `task_id`                 | `BIGINT UNSIGNED` | 否   | —                    | 开票任务 ID，指向 task_tasks.id                                            |
-| `review_line_id`          | `BIGINT UNSIGNED` | 否   | —                    | 审核冻结行 ID，逻辑指向 review_lines.id；应开值的来源                      |
+| `review_line_id` | `BIGINT UNSIGNED` | 是 | — | 外贸审核冻结行 ID，逻辑指向 review_lines.id；电商为空，应开来源为对应子采购行 |
 | `purchase_order_id`       | `BIGINT UNSIGNED` | 否   | —                    | 子采购单本地主键，指向 source_purchase_orders.id                           |
 | `purchase_line_id`        | `BIGINT UNSIGNED` | 否   | —                    | 子采购明细 ID，指向 source_purchase_order_lines.id；开票业务围绕此身份组织 |
 | `expected_quantity`       | `DECIMAL(26, 8)`  | 是   | —                    | 审核冻结的应开采购数量                                                     |

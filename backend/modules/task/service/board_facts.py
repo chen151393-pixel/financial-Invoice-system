@@ -44,7 +44,9 @@ def board_facts(connection, rows, *, node_only=False, node_facts=None):
         else signed_contract_dao.by_orders(connection, order_ids)
     )
     declarations = declaration_document_dao.by_declarations(
-        connection, sorted({row["customs_declaration_id"] for row in rows}), statuses_only=node_only
+        connection,
+        sorted({row["customs_declaration_id"] for row in rows if row["business_line"] == "trade"}),
+        statuses_only=node_only,
     )
     result = {}
     for row in rows:

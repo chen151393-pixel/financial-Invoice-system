@@ -30,7 +30,7 @@ def read_details(connection, rows, *, invoice_files_reader):
         own_documents[doc["task_id"]].append(doc)
     changed = changed_task_ids(connection, lines)
     declarations = declaration_document_dao.by_declarations(
-        connection, sorted({row["customs_declaration_id"] for row in rows})
+        connection, sorted({row["customs_declaration_id"] for row in rows if row["business_line"] == "trade"})
     )
     jobs = contract_job_dao.by_tasks(connection, ids)
     notifications = notification_dao.history_by_tasks(connection, ids)
@@ -40,7 +40,7 @@ def read_details(connection, rows, *, invoice_files_reader):
     invoice_files = invoice_files_reader(
         connection,
         sorted({line["purchase_line_id"] for line in lines}),
-        sorted({row["customs_declaration_id"] for row in rows}),
+        sorted({row["customs_declaration_id"] for row in rows if row["business_line"] == "trade"}),
     )
     people = actor_names(
         connection,

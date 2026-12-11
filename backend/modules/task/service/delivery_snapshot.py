@@ -64,7 +64,10 @@ def snapshot(data, corp_id, group, files):
     task, latest, binding = data["task"], data["latest"], data["binding"]
     result = {
         "taskId": task["id"],
-        "account": task["ns_account"],
+        "account": task.get("source_scope") or task["ns_account"],
+        "businessLine": task["business_line"],
+        "customsApprovalId": task.get("customs_approval_id"),
+        "logisticsDeclarationId": task.get("logistics_declaration_id"),
         "supplierId": task["supplier_id"],
         "companyId": task["company_id"],
         "currency": task["currency"],
@@ -97,7 +100,7 @@ def snapshot(data, corp_id, group, files):
         result["members"] = [
             [
                 member["id"],
-                member["review_id"],
+                member.get("customs_approval_id") or member["review_id"],
                 member["review_revision"],
                 data["scopeNotices"][member["id"]]["id"],
             ]

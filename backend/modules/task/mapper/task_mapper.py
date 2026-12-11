@@ -46,11 +46,13 @@ def summary(task, lines, names, contact=None):
     return TaskSummary(
         businessLine=task["business_line"],
         id=str(task["id"]),
-        account=task["ns_account"],
+        account=task.get("source_scope") or task["ns_account"] or "",
         recordNumber=record_no,
-        declarationNumber=(names.get("declarations", {}).get(task["customs_declaration_id"]) or {}).get(
-            "declaration_no"
+        declarationNumber=(names.get("logistics", {}).get(task.get("logistics_declaration_id")) or {}).get(
+            "declarationNo", ""
         )
+        if task["business_line"] == "ecommerce"
+        else (names.get("declarations", {}).get(task["customs_declaration_id"]) or {}).get("declaration_no")
         or "",
         supplier=supplier.get("name") or UNKNOWN_SUPPLIER,
         company=names["companies"].get(task["company_id"]) or UNKNOWN_COMPANY,
@@ -173,7 +175,15 @@ def documents_description(documents_ready, missing, business_line="trade"):
     return f"子采购合同已归档；完结仍缺：{'、'.join(others)}" if others else "子采购合同已归档"
 
 
-def steps(status, documents_ready, notification_sent, notification_label, completion_reason="", missing=(), business_line="trade"):
+def steps(
+    status,
+    documents_ready,
+    notification_sent,
+    notification_label,
+    completion_reason="",
+    missing=(),
+    business_line="trade",
+):
     """六个节点各按自身事实判断是否完成（发票可能先于合同或通知到达）。
 
     进度按已发生的业务事实推进：当前节点为最后一个已完成节点之后的第一个未完成节点；
@@ -187,7 +197,12 @@ def steps(status, documents_ready, notification_sent, notification_label, comple
     # 节点标识与详情页分区、采购任务台的节点筛选一致
     nodes = [
         ("review", review_label, "审核已通过", True),
-        ("documents", "资料准备", documents_description(documents_ready, missing, business_line), documents_ready),
+        (
+            "documents",
+            "资料准备",
+            documents_description(documents_ready, missing, business_line),
+            documents_ready,
+        ),
         ("notification", "通知供应商", notification_label, notification_sent),
         ("invoices", "等待收票", "已收到发票" if received else "等待供应商开票", received),
         ("comparison", "发票比对", "全部任务行已结束" if invoiced else "收票后在发票比对页审核", invoiced),

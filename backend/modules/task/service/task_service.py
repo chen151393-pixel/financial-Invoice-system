@@ -5,7 +5,7 @@ from collections import Counter
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
-from backend.modules.source.public import ecommerce_contract_names
+from backend.modules.source.public import ecommerce_contract_names, logistics_declarations_by_ids
 
 from ..dao import notification_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
@@ -106,13 +106,42 @@ class TaskService:
             line_ids=[line["purchase_line_id"] for line in lines],
         )
         names["declarations"] = self.directory.declarations(
-            [task["customs_declaration_id"] for task in tasks]
+            [task["customs_declaration_id"] for task in tasks if task["business_line"] == "trade"]
         )
+        names["logistics"] = {}
+        scopes = {
+            task["source_scope"]
+            for task in tasks
+            if task["business_line"] == "ecommerce" and task.get("source_scope")
+        }
+        if scopes:
+            with self.engine.connect() as connection:
+                for scope in scopes:
+                    names["logistics"].update(
+                        logistics_declarations_by_ids(
+                            connection,
+                            [
+                                task["logistics_declaration_id"]
+                                for task in tasks
+                                if task.get("source_scope") == scope
+                            ],
+                            logistics_scope=scope,
+                        )
+                    )
         return names
 
     def _group(self, group_by, key, rows, lines, names, contacts):
         column = "supplier_id" if group_by == "supplier" else "customs_declaration_id"
-        selected = [row for row in rows if row[column] == key]
+        selected = [
+            row
+            for row in rows
+            if (
+                -row["logistics_declaration_id"]
+                if group_by == "declaration" and row["business_line"] == "ecommerce"
+                else row[column]
+            )
+            == key
+        ]
         summaries = [
             task_mapper.summary(
                 row, [line for line in lines if line["task_id"] == row["id"]], names, contacts.get(row["id"])
@@ -126,7 +155,7 @@ class TaskService:
         return TaskGroup(
             id="none" if key is None else str(key),
             label=label,
-            account=selected[0]["ns_account"],
+            account=selected[0].get("source_scope") or selected[0]["ns_account"] or "",
             counts=task_mapper.counts(Counter(row["status"] for row in selected)),
             tasks=summaries,
         )

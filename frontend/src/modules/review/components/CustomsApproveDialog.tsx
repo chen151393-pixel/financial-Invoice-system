@@ -19,6 +19,8 @@ export function CustomsApproveDialog({
   const [result, setResult] = useState<CustomsApproveResult | null>(null);
   const lock = useRef(false);
   const noteId = useId();
+  const recovering = items.every((item) => item.approval.approved);
+  const ecommerce = items.every((item) => item.businessLine === "ecommerce");
   async function submit() {
     if (lock.current) return;
     lock.current = true;
@@ -36,15 +38,19 @@ export function CustomsApproveDialog({
   }
   return (
     <Dialog
-      title={result ? "海关审核结果" : "海关审核通过"}
+      title={result ? "处理结果" : recovering ? "恢复电商开票任务" : "海关审核通过"}
       busy={busy}
       onClose={onClose}
       className="cm-approve"
     >
       <div className="cm-approve__body">
         <p className="cm-approve__hint">
-          本次仅处理当前页选定的 {items.length}{" "}
-          张回执。海关与财务两项当前版本均审核通过后，系统处理开票任务。各单结果可在列表查看。
+          本次仅处理当前页选定的 {items.length} 张回执。
+          {recovering
+            ? "将核实当前来源并补齐缺失任务，保留原审核记录，不重复生成已有任务。"
+            : ecommerce
+              ? "电商只需海关审核通过，即生成开票任务；子采购合同随通知实时生成。"
+              : "外贸海关与财务两项当前版本均审核通过后，才会生成供应商开票任务。"}
         </p>
         {!result && (
           <DataTable
@@ -93,12 +99,16 @@ export function CustomsApproveDialog({
         {result && (
           <>
             <Alert tone={result.skipped.length ? "warning" : "success"}>
-              审核通过 {result.approved.length} 张，跳过 {result.skipped.length} 张。
+              {recovering ? "恢复完成" : "审核通过"} {result.approved.length} 张，跳过 {result.skipped.length}{" "}
+              张。
             </Alert>
             <DataTable
               label="逐张审核结果"
               rows={[
-                ...result.approved.map((item) => ({ ...item, outcome: "审核通过" })),
+                ...result.approved.map((item) => ({
+                  ...item,
+                  outcome: recovering ? "恢复完成" : "审核通过",
+                })),
                 ...result.skipped.map((item) => ({ ...item, outcome: item.reason })),
               ]}
               rowKey={(item) => String(item.id)}
@@ -117,7 +127,7 @@ export function CustomsApproveDialog({
         </Button>
         {!result && !error && (
           <Button variant="primary" disabled={busy} onClick={() => void submit()}>
-            {busy ? "审核中…" : "确认审核通过"}
+            {busy ? "处理中…" : recovering ? "确认恢复任务" : "确认审核通过"}
           </Button>
         )}
       </div>
