@@ -9,14 +9,20 @@ DECLARATION_DOCUMENTS = {"customs_declaration": "报关单", "sales_contract": "
 DECLARATION_DOCUMENT_LABELS = {**DECLARATION_DOCUMENTS, "invoice": "报关发票（NS 下载）"}
 
 
-def missing_documents(order_ids, archived_contracts, declaration_rows, signed_orders):
+def missing_documents(order_ids, archived_contracts, declaration_rows, signed_orders, business_line="trade"):
     """返回尚未到齐的资料名称列表；为空表示资料齐全。
 
     archived_contracts / signed_orders：已归档子采购合同、已上传回签合同的子采购单 ID 集合；
     declaration_rows：{资料类型: 记录}，记录 status 为 archived 才算到齐。
+
+    电商合同随通知实时生成、不落共享盘，且没有 NS 报关资料可下载，完结只要求回签合同。
     """
     orders = set(order_ids)
     missing = []
+    if business_line == "ecommerce":
+        if not orders <= set(signed_orders):
+            missing.append("回签合同")
+        return missing
     if not orders <= set(archived_contracts):
         missing.append("子采购合同")
     for doc_type, label in DECLARATION_DOCUMENT_LABELS.items():

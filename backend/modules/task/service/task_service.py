@@ -5,6 +5,7 @@ from collections import Counter
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
+from backend.modules.source.public import ecommerce_contract_names
 
 from ..dao import notification_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
@@ -144,6 +145,17 @@ class TaskService:
     def details(self, connection, rows, *, scope_member=True):
         data = read_details(connection, rows, invoice_files_reader=self.invoice_files_reader)
         names = self.names(rows, data["lines"])
+        # 电商合同随通知生成：附件名按当前子采购单实时取，不依赖共享盘归档记录
+        ecommerce_orders = sorted(
+            {
+                line["purchase_order_id"]
+                for row in rows
+                if row["business_line"] == "ecommerce"
+                for line in data["lines"]
+                if line["task_id"] == row["id"]
+            }
+        )
+        contract_names = ecommerce_contract_names(connection, ecommerce_orders) if ecommerce_orders else {}
         details = []
         for row in rows:
             task_data = data["tasks"][row["id"]]
@@ -153,27 +165,41 @@ class TaskService:
                 if latest and not scope_member
                 else None
             )
-            details.append(self._detail(task_data, names, data["signed"], scope=scope))
+            details.append(
+                self._detail(task_data, names, data["signed"], scope=scope, contract_names=contract_names)
+            )
         return details, data
 
     def order_ids(self, lines):
         return sorted({line["purchase_order_id"] for line in lines})
 
-    def _detail(self, data, names, signed, *, scope=None):
+    def _detail(self, data, names, signed, *, scope=None, contract_names=None):
         task, lines = data["task"], data["lines"]
         order_ids = self.order_ids(lines)
+        ecommerce = task["business_line"] == "ecommerce"
         summary = task_mapper.summary(task, lines, names, data["contact"])
-        documents = self._documents(
-            task, self.order_ids(lines), data["documents"], names, data["contract_jobs"]
+        # 电商合同随通知生成、没有共享盘归档记录，不展示归档卡片
+        documents = (
+            []
+            if ecommerce
+            else self._documents(task, self.order_ids(lines), data["documents"], names, data["contract_jobs"])
         )
-        ready = bool(documents) and all(doc.status == "ready" for doc in documents)
+        ready = True if ecommerce else bool(documents) and all(doc.status == "ready" for doc in documents)
         binding = data["binding"] if data["binding"] and data["binding"]["enabled"] else None
         group_reason = (
             "已带出保存的供应商默认群；发送前仍需核对群及群主。"
             if binding
             else "尚未配置有效的供应商默认群，请先维护供应商群配置。"
         )
-        attachments = [doc.filename for doc in documents if doc.status == "ready"]
+        attachments = (
+            [
+                contract_names[order_id]
+                for order_id in order_ids
+                if contract_names and order_id in contract_names
+            ]
+            if ecommerce
+            else [doc.filename for doc in documents if doc.status == "ready"]
+        )
         notification = notification_mapper.view(
             task, summary, data["notifications"], attachments, binding, group_reason
         )
@@ -211,7 +237,9 @@ class TaskService:
             notification.record = Capability(reason=reason)
             notification.send = Capability(reason=reason)
         prepare_reason = next((doc.prepare.reason for doc in documents if not doc.prepare.allowed), "")
-        completion = document_mapper.completion(order_ids, documents, data["declaration_documents"], signed)
+        completion = document_mapper.completion(
+            order_ids, documents, data["declaration_documents"], signed, task["business_line"]
+        )
         detail = TaskDetail(
             task=summary,
             lines=task_mapper.lines(lines, names, task["currency"]),
@@ -219,10 +247,17 @@ class TaskService:
             sourceStatus="superseded" if superseded else "current",
             sourceMessage=SUPERSEDED_REASON
             if superseded
-            else block or "任务按财务审核通过时冻结的应开数量和金额跟进。",
+            else block
+            or (
+                "任务按海关审核通过时冻结的应开数量与金额跟进，合同随通知生成。"
+                if ecommerce
+                else "任务按财务审核通过时冻结的应开数量和金额跟进。"
+            ),
             prepare=Capability(
                 allowed=any(doc.prepare.allowed for doc in documents),
-                reason="子采购合同已保存到共享盘"
+                reason="电商合同随通知实时生成，不保存共享盘"
+                if ecommerce
+                else "子采购合同已保存到共享盘"
                 if ready
                 else prepare_reason or "获取子采购合同并保存到共享盘",
             ),
@@ -238,9 +273,12 @@ class TaskService:
                 notification.statusLabel,
                 completion.reason,
                 completion.missing,
+                business_line=task["business_line"],
             ),
             documents=documents,
-            declarationDocuments=document_mapper.declaration_documents(
+            declarationDocuments=[]
+            if ecommerce
+            else document_mapper.declaration_documents(
                 data["declaration_documents"], task, self._declaration_unavailable()
             ),
             signedContracts=document_mapper.signed_contracts(order_ids, signed, names),

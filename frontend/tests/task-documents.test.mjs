@@ -317,6 +317,7 @@ test("资料准备集中展示子采购合同、报关资料与回签合同，�
     },
   ];
   const detail = {
+    task: { businessLine: "trade" },
     preparation: prep,
     documents: docs,
     declarationRows: declarationGroups(documents),
@@ -527,4 +528,50 @@ test("报关资料重试与回签上传只提交必要字段，失败时返回�
       body: { requestId: "test-request", files: [{ filename: "SUB-200.pdf", size: 200000 }] },
     },
   ]);
+});
+
+test("电商任务不显示合同归档与报关资料，只提示合同随通知生成", () => {
+  const detail = {
+    task: { businessLine: "ecommerce" },
+    preparation: {
+      contractSummary: "合同随通知生成，不保存共享盘",
+      contractsReady: true,
+      declarationCount: 0,
+      signedSummary: "1 份待补齐",
+      signedPendingCount: 1,
+      note: "电商子采购合同在发送通知时按当前子采购单实时生成；完结前需补齐回签合同。",
+    },
+    documents: [],
+    declarationRows: [],
+    signedContracts: [
+      {
+        orderId: "9",
+        orderNumber: "POB20260424035",
+        uploaded: false,
+        filename: "",
+        archivePath: null,
+        uploadedAt: null,
+        uploadedBy: "",
+      },
+    ],
+    reasons: ["缺少供应商身份标识，暂按子采购单隔离，不能仅凭名称合并。"],
+    sourceStatus: "current",
+    sourceMessage: "任务按海关审核通过时冻结的应开数量与金额跟进，合同随通知生成。",
+    compare: { allowed: true },
+    reviewRows: [],
+  };
+  const html = renderToStaticMarkup(
+    createElement(TaskDocuments, {
+      detail,
+      busy: null,
+      onPrepare() {},
+      onRetryDeclaration() {},
+      onUploadSigned() {},
+    }),
+  );
+  assert.match(html, /随通知生成/);
+  assert.match(html, /不保存共享盘/);
+  assert.doesNotMatch(html, /报关资料清单|保存子采购合同到共享盘|重试保存/);
+  // 回签合同仍需上传，任务完结依赖它
+  assert.match(html, /POB20260424035[\s\S]*尚未上传/);
 });

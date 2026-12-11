@@ -1,7 +1,7 @@
 """文件名缩减保留地区和商号，不强行截字或产生空名称。"""
 
 import pytest
-from backend.modules.task.policy.contract_name_policy import supplier_filename_name
+from backend.core.names import supplier_filename_name
 
 
 @pytest.mark.parametrize(

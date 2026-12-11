@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
+from backend.core.names import supplier_filename_name
 from backend.core.write_lock import transaction
 
 from ..dao import contract_job_dao, document_dao, task_dao, task_line_dao
-from ..policy.contract_name_policy import supplier_filename_name
 from .basis_guard import require_current
 from .contract_lock import BUSY_REASON, contract_lock
 from .progress_service import refresh_task
