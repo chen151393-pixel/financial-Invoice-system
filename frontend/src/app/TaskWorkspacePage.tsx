@@ -6,6 +6,8 @@ import { navigation } from "./navigation";
 import { paths } from "./paths";
 import { SupplierOwnersRedirect } from "./SupplierOwnersRedirect";
 import { useViewNavigate } from "./useViewNavigate";
+import { saveSupplierMaster } from "../modules/source/api/supplier-api";
+import type { SupplierMasterEditorProps } from "../modules/task/pages/SupplierGroupsPage";
 
 const SupplierGroupsPage = lazy(() =>
   import("../modules/task/pages/SupplierGroupsPage").then((m) => ({ default: m.SupplierGroupsPage })),
@@ -22,6 +24,11 @@ const SupplierMasterEditor = lazy(() =>
   })),
 );
 const InvoiceFileUploadAction = lazy(() => import("./InvoiceFileUploadAction"));
+const SupplierCreationDialog = lazy(() =>
+  import("../modules/task/components/SupplierCreationDialog").then((m) => ({
+    default: m.SupplierCreationDialog,
+  })),
+);
 
 export default function TaskWorkspacePage() {
   const [params] = useSearchParams();
@@ -59,7 +66,17 @@ export default function TaskWorkspacePage() {
         ) : groupsPage ? (
           <SupplierGroupsPage
             key={supplierScope}
-            renderMasterEditor={(props) => <SupplierMasterEditor {...props} />}
+            renderMasterEditor={(props: SupplierMasterEditorProps) =>
+              props.initial ? (
+                <SupplierMasterEditor
+                  initial={props.initial}
+                  onClose={props.onClose}
+                  onSaved={props.onSaved}
+                />
+              ) : (
+                <SupplierCreationDialog {...props} createMaster={saveSupplierMaster} />
+              )
+            }
           />
         ) : taskId ? (
           <TaskDetailPage

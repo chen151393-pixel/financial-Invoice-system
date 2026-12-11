@@ -9,6 +9,7 @@ let server, api, Table, Picker, DirectoryStatus, navigation, paths, Search, poll
 let OwnerEditor, SupplierScope, ownerApi, SupplierPage;
 let NotificationRecipients, useSupplierProfiles;
 let ProfileStats, ConfigurationForm, configurationApi;
+let CreationDialog, creation, sourceApi;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -24,6 +25,11 @@ before(async () => {
     "/src/modules/task/components/SupplierConfigurationForm.tsx",
   ));
   configurationApi = await server.ssrLoadModule("/src/modules/task/api/supplier-configuration.ts");
+  ({ SupplierCreationDialog: CreationDialog } = await server.ssrLoadModule(
+    "/src/modules/task/components/SupplierCreationDialog.tsx",
+  ));
+  creation = await server.ssrLoadModule("/src/modules/task/hooks/useSupplierCreation.ts");
+  sourceApi = await server.ssrLoadModule("/src/modules/source/api/supplier-api.ts");
   ({ NotificationRecipients } = await server.ssrLoadModule(
     "/src/modules/task/components/NotificationRecipients.tsx",
   ));
@@ -58,6 +64,308 @@ before(async () => {
 });
 after(async () => {
   await server?.close();
+});
+
+const creationDraft = {
+  name: "新供应商",
+  notifyEnabled: true,
+  group: null,
+  memberId: "",
+  effectiveDate: "",
+  reason: "",
+};
+
+test("新增供应商同窗提供通知、群绑定和负责人，选填项不阻止名称建档", async (t) => {
+  const html = renderToStaticMarkup(
+    createElement(CreationDialog, {
+      createMaster: async () => ({ supplierId: 91 }),
+      onClose() {},
+      onSaved() {},
+    }),
+  );
+  for (const text of [
+    "供应商名称（必填）",
+    "通知开票与企微群（选填）",
+    "绑定企微群",
+    "采购负责人（选填）",
+    "可只填写供应商名称保存",
+  ])
+    assert.ok(html.includes(text));
+  assert.doesNotMatch(html, /required=""|建档后，在/);
+  assert.match(html, /保存供应商/);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    return Response.json({});
+  });
+  await creation.saveCreatedSupplierConfiguration(91, creationDraft);
+  assert.deepEqual(requests, [], "不填写配置时不依赖人员、群或配置接口成功");
+});
+
+test("未建档供应商查询真实群目录，不提交伪造的供应商 ID", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ items: [], total: 0 });
+  });
+  await creation.searchCreationGroups({ supplierId: "", keyword: "新供应商", page: 2, refresh: false });
+  assert.deepEqual(requests, [
+    {
+      url: "/api/task/supplier-groups/wecom/query",
+      body: {
+        keyword: "新供应商",
+        page: 2,
+        refresh: false,
+      },
+    },
+  ]);
+});
+
+function creationController(createMaster, onSaved, businessLine = "ecommerce") {
+  let controller;
+  function Harness() {
+    controller = creation.useSupplierCreation(createMaster, onSaved, businessLine);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  return controller;
+}
+
+test("外贸复用同一新增弹窗，通知、群和负责人仍可留空", () => {
+  const html = renderToStaticMarkup(
+    createElement(CreationDialog, {
+      businessLine: "trade",
+      createMaster: async () => ({ supplierId: 92 }),
+      onClose() {},
+      onSaved() {},
+    }),
+  );
+  for (const value of [
+    "新增外贸供应商",
+    "本地手工建档",
+    "不写入 NS",
+    "通知开票与企微群（选填）",
+    "采购负责人（选填）",
+    "输入外贸采购负责人姓名",
+    "可只填写供应商名称保存",
+  ])
+    assert.ok(html.includes(value), value);
+  assert.doesNotMatch(html, /新增电商供应商|负责电商业务|required=""/);
+});
+
+test("外贸与电商建档使用各自接口，名称及版本原样提交", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ supplierId: 92 });
+  });
+  await sourceApi.saveSupplierMaster({ name: "外贸手工", revision: 0 }, "trade");
+  await sourceApi.saveEcommerceSupplier({ name: "电商手工", revision: 0 });
+  assert.deepEqual(requests, [
+    { url: "/api/source/suppliers/trade/save", body: { name: "外贸手工", revision: 0 } },
+    { url: "/api/source/suppliers/ecommerce/save", body: { name: "电商手工", revision: 0 } },
+  ]);
+});
+
+test("外贸新建将业务归属传入主档与配置，默认日期取外贸后端返回值", async (t) => {
+  const requests = [],
+    masters = [];
+  let saved = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: options.body ? JSON.parse(options.body) : null });
+    return Response.json(
+      url.includes("?businessLine=")
+        ? { options: { today: "2026-12-11" } }
+        : { previewToken: "a".repeat(64) },
+    );
+  });
+  const controller = creationController(
+    async (draft, businessLine) => {
+      masters.push({ draft, businessLine });
+      return { supplierId: 92 };
+    },
+    () => {
+      saved++;
+    },
+    "trade",
+  );
+  await controller.save({ ...creationDraft, group: { chatId: "trade-group" }, memberId: "3" });
+  assert.deepEqual(masters, [{ draft: { name: creationDraft.name, revision: 0 }, businessLine: "trade" }]);
+  assert.equal(requests[0].url, "/api/task/supplier-configurations/92?businessLine=trade");
+  assert.equal(requests[1].body.businessLine, "trade");
+  assert.equal(requests[1].body.chatId, "trade-group");
+  assert.deepEqual(requests[1].body.ownerChanges, [
+    { memberId: 3, revision: 0, effectiveDate: "2026-12-11", reason: "" },
+  ]);
+  assert.equal(requests[2].body.businessLine, "trade");
+  assert.equal(saved, 1);
+});
+
+test("外贸仅名称建档不调用配置接口；列表区分手工与 NS 来源", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    return Response.json({});
+  });
+  await creation.saveCreatedSupplierConfiguration(92, creationDraft, "trade");
+  assert.deepEqual(requests, []);
+  const html = renderToStaticMarkup(
+    createElement(Table, {
+      items: [
+        {
+          supplierId: "92",
+          businessLine: "trade",
+          supplierName: "外贸手工",
+          owners: [],
+          notify: { enabled: true },
+          nsInternalId: "",
+          account: "",
+        },
+      ],
+      disabled: false,
+      onEdit() {},
+    }),
+  );
+  assert.match(html, /外贸 · 手工建档/);
+  assert.doesNotMatch(html, /NS |电商 · 独立建档/);
+});
+
+test("建档后配置校验失败保留已建档身份，修正后重试不会重复创建供应商", async (t) => {
+  let created = 0;
+  let saved = 0;
+  let rejectPreview = true;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("/preview") && rejectPreview)
+      return Response.json({ error: "负责人不符合电商分工" }, { status: 400 });
+    return Response.json(
+      url.includes("?businessLine=")
+        ? { options: { today: "2026-12-11" } }
+        : { previewToken: "f".repeat(64) },
+    );
+  });
+  const controller = creationController(
+    async () => {
+      created++;
+      return { supplierId: 91 };
+    },
+    () => {
+      saved++;
+    },
+  );
+  await controller.save({ ...creationDraft, memberId: "7" });
+  assert.equal(created, 1);
+  assert.equal(saved, 0, "配置失败不能显示整次保存成功");
+  rejectPreview = false;
+  await controller.save({ ...creationDraft, memberId: "8" });
+  assert.equal(created, 1, "重试只保存配置");
+  assert.equal(saved, 1);
+});
+
+test("建档或配置保存结果未知时，连续提交也不会盲目重放", async (t) => {
+  for (const failure of ["master", "configuration"]) {
+    let creates = 0;
+    let writes = 0;
+    const mock = t.mock.method(globalThis, "fetch", async (url) => {
+      if (url.endsWith("/save")) {
+        writes++;
+        return Response.json({ error: "结果需核实" }, { status: 503 });
+      }
+      return Response.json(
+        url.includes("?businessLine=")
+          ? { options: { today: "2026-12-11" } }
+          : { previewToken: "f".repeat(64) },
+      );
+    });
+    const controller = creationController(
+      async () => {
+        creates++;
+        if (failure === "master") throw new Error("连接中断");
+        return { supplierId: 91 };
+      },
+      () => {
+        assert.fail("结果未知不能提示成功");
+      },
+    );
+    await controller.save({ ...creationDraft, notifyEnabled: false });
+    await controller.save({ ...creationDraft, notifyEnabled: false });
+    assert.equal(creates, 1);
+    assert.equal(writes, failure === "master" ? 0 : 1);
+    mock.mock.restore();
+  }
+});
+
+test("新供应商可只关闭通知，不强制选群或负责人", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: options.body ? JSON.parse(options.body) : null });
+    return Response.json(
+      url.includes("?businessLine=")
+        ? { options: { today: "2026-12-11" } }
+        : { previewToken: "b".repeat(64), supplierId: 91 },
+    );
+  });
+  await creation.saveCreatedSupplierConfiguration(91, { ...creationDraft, notifyEnabled: false });
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0].url, "/api/task/supplier-configurations/91?businessLine=ecommerce");
+  assert.equal(requests[1].url, "/api/task/supplier-configurations/preview");
+  assert.deepEqual(requests[1].body, {
+    supplierId: 91,
+    businessLine: "ecommerce",
+    notifyEnabled: false,
+    notifyRevision: 0,
+    groupRevision: 0,
+    chatId: null,
+    ownerChanges: [],
+  });
+  assert.equal(requests[2].body.previewToken, "b".repeat(64));
+});
+
+test("新供应商保存真实群 ID、人员和备注，空日期使用后端当天", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: options.body ? JSON.parse(options.body) : null });
+    return Response.json(
+      url.includes("?businessLine=")
+        ? { options: { today: "2026-12-12" } }
+        : { previewToken: "c".repeat(64) },
+    );
+  });
+  const draft = { ...creationDraft, group: { chatId: "real-chat" }, memberId: "7", reason: "初次分工" };
+  await creation.saveCreatedSupplierConfiguration(91, draft);
+  assert.equal(requests[1].body.chatId, "real-chat");
+  assert.deepEqual(requests[1].body.ownerChanges, [
+    {
+      memberId: 7,
+      revision: 0,
+      effectiveDate: "2026-12-12",
+      reason: "初次分工",
+    },
+  ]);
+  await creation.saveCreatedSupplierConfiguration(91, { ...draft, effectiveDate: "2026-12-15" });
+  assert.equal(requests[4].body.ownerChanges[0].effectiveDate, "2026-12-15");
+});
+
+test("新建配置预览冲突时不保存；保存结果未知时不自动重放", async (t) => {
+  for (const failure of ["preview", "save"]) {
+    const requests = [];
+    const mock = t.mock.method(globalThis, "fetch", async (url, options) => {
+      requests.push({ url, body: options.body ? JSON.parse(options.body) : null });
+      if (url.endsWith(`/${failure}`))
+        return Response.json({ error: "请核实配置" }, { status: failure === "preview" ? 409 : 503 });
+      return Response.json(
+        url.includes("?businessLine=")
+          ? { options: { today: "2026-12-11" }, profile: { notify: { revision: 8 } } }
+          : { previewToken: "d".repeat(64) },
+      );
+    });
+    await assert.rejects(
+      creation.saveCreatedSupplierConfiguration(91, { ...creationDraft, notifyEnabled: false }),
+      /请核实配置/,
+    );
+    assert.equal(requests.length, failure === "preview" ? 2 : 3);
+    assert.equal(requests[1].body.notifyRevision, 0, "不会读取并接受并发维护后的版本作为覆盖许可");
+    mock.mock.restore();
+  }
 });
 
 const ownerRow = {
@@ -99,8 +407,7 @@ test("供应商主列表按供应商勾选，全选不包含没有人员关系�
   const html = renderToStaticMarkup(
     createElement(Table, { items, selected: ["1"], disabled: false, onEdit() {}, onSelect() {} }),
   );
-  for (const value of ["选择本页全部供应商", "王萍", "2026-12-01", "范宇洁"])
-    assert.ok(html.includes(value));
+  for (const value of ["选择本页全部供应商", "王萍", "2026-12-01", "范宇洁"]) assert.ok(html.includes(value));
   assert.doesNotMatch(html, /采购抬头/);
   assert.match(html, /可横向滚动/);
 });

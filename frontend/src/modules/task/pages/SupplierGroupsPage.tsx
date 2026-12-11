@@ -24,6 +24,7 @@ import "./task.css";
 import "./supplier-groups.css";
 
 export interface SupplierMasterEditorProps {
+  businessLine: "trade" | "ecommerce";
   initial?: { supplierId: number; name: string; revision: number };
   onClose: () => void;
   onSaved: () => void;
@@ -48,7 +49,9 @@ export function SupplierGroupsPage({
   const selected = selection.queryKey === queryKey ? selection.ids : [];
   const selectedPairs =
     state.kind === "ready"
-      ? state.data.items.flatMap((item) => (item.owners || []).filter(() => selected.includes(item.supplierId)))
+      ? state.data.items.flatMap((item) =>
+          (item.owners || []).filter(() => selected.includes(item.supplierId)),
+        )
       : [];
   function refresh() {
     setSelection({ queryKey, ids: [] });
@@ -88,6 +91,8 @@ export function SupplierGroupsPage({
       )}
       {master &&
         renderMasterEditor?.({
+          businessLine:
+            master === "new" ? (ecommerce ? "ecommerce" : "trade") : master.businessLine || "trade",
           initial:
             master === "new"
               ? undefined
@@ -99,7 +104,7 @@ export function SupplierGroupsPage({
           onClose: () => setMaster(null),
           onSaved: () => {
             setMaster(null);
-            setFeedback("电商供应商已保存，可在本页维护采购配置。");
+            setFeedback("供应商及本次填写的配置已保存；未发送消息。");
             reload();
           },
         })}
@@ -110,13 +115,13 @@ export function SupplierGroupsPage({
           actions={
             <>
               {state.kind === "ready" && <span className="sg-manage">{state.data.manage.reason}</span>}
-              {ecommerce && renderMasterEditor && (
+              {(query.businessLine === "trade" || ecommerce) && renderMasterEditor && (
                 <Button
                   variant="primary"
                   disabled={busy || state.kind !== "ready" || !state.data.manage.allowed}
                   onClick={() => setMaster("new")}
                 >
-                  新增电商供应商
+                  新增{ecommerce ? "电商" : "外贸"}供应商
                 </Button>
               )}
             </>
@@ -163,9 +168,9 @@ export function SupplierGroupsPage({
               <EmptyState
                 title="没有符合条件的供应商"
                 description={
-                  ecommerce
-                    ? "可调整筛选条件，或新增电商供应商后在本页维护。"
-                    : "可调整查询条件；尚未出现的外贸供应商请先同步相应采购来源。"
+                  query.businessLine === "all"
+                    ? "可调整筛选条件；新增供应商请先选择外贸或电商业务归属。"
+                    : `可调整筛选条件，或新增${ecommerce ? "电商" : "外贸"}供应商后在本页维护。`
                 }
               />
             )}

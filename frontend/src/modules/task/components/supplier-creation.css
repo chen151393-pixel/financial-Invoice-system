@@ -1,0 +1,13 @@
+.ui-dialog.supplier-creation-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+}
+.supplier-creation > .ui-card__content {
+  padding-top: var(--space-layout);
+}
+.supplier-creation form > .supplier-owner-help {
+  margin-top: var(--space-small);
+}
+.supplier-creation > .ui-card__footer {
+  flex-wrap: wrap;
+}

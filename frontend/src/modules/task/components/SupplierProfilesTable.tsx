@@ -87,7 +87,9 @@ export function SupplierProfilesTable({
           <span className="it-secondary">
             {profile.businessLine === "ecommerce"
               ? "电商 · 独立建档"
-              : `${profile.account} · NS ${profile.nsInternalId}`}
+              : profile.nsInternalId
+                ? `${profile.account} · NS ${profile.nsInternalId}`
+                : "外贸 · 手工建档"}
           </span>
         </>
       ),

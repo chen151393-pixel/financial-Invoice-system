@@ -27,6 +27,7 @@ export function WecomGroupPicker({
   onChoose,
   disabled,
   inputRef,
+  directory = false,
 }: {
   supplier: SupplierOption;
   selectedId?: string;
@@ -34,6 +35,7 @@ export function WecomGroupPicker({
   onChoose: (group: WecomGroup) => void;
   disabled: boolean;
   inputRef: Ref<HTMLInputElement>;
+  directory?: boolean;
 }) {
   const [input, setInput] = useState(supplier.supplierName);
   const [query, setQuery] = useState<SupplierGroupMatchQuery | null>(null);
@@ -71,14 +73,18 @@ export function WecomGroupPicker({
   }
   // 默认名称仍使用服务端的供应商自动匹配；仅修改后的关键词进入手工查找。
   function keyword() {
-    return input.trim() === supplier.supplierName.trim() ? "" : input.trim();
+    return !directory && input.trim() === supplier.supplierName.trim() ? "" : input.trim();
   }
   const busy = disabled || state.kind === "loading";
   return (
     <section className="sg-picker" aria-label="匹配企微外部群">
       <div className="sg-picker-heading">
         <h4>查找外部群</h4>
-        <p>已带入当前供应商名称，也可输入简称、群名、群主或群 ID 查找。</p>
+        <p>
+          {directory
+            ? "可输入供应商简称或群名查找，核对群主后选择。"
+            : "已带入当前供应商名称，也可输入简称、群名、群主或群 ID 查找。"}
+        </p>
       </div>
       <FilterBar
         embedded
@@ -101,7 +107,7 @@ export function WecomGroupPicker({
           </>
         }
       >
-        <Field label="群名、群主或群 ID" grow>
+        <Field label={directory ? "群名" : "群名、群主或群 ID"} grow>
           <input
             ref={inputRef}
             type="search"

@@ -334,10 +334,11 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 
 ## 采购供应商双业务线维护（2026-12-09）
 
-`source_suppliers.business_line` 标识 `trade`（原 NS 外贸主档）或 `ecommerce`（人工电商主档）。同名供应商在两条业务线保存不同本地主键，不按名称合并。迁移 `0066_source_supplier_lines` 为既有记录默认外贸归属，保留原主键及所有配置；电商主档的 `ns_account/ns_internal_id` 为空，不伪造 NS 身份。目标数据库须另行执行迁移，迁移文件存在不表示已升级。 已有电商主档或负责人分工历史时，新迁移会在回退入口提前拒绝，避免移除业务归属列后再触发旧迁移保护而留下不完整结构。
+`source_suppliers.business_line` 标识 `trade`（NS 来源或手工外贸主档）或 `ecommerce`（人工电商主档）。同名供应商在两条业务线保存不同本地主键，不按名称合并。迁移 `0066_source_supplier_lines` 为既有记录默认外贸归属，保留原主键及所有配置；两条业务线的手工主档均不填写 `ns_account/ns_internal_id`，不伪造 NS 身份。目标数据库须另行执行迁移，迁移文件存在不表示已升级。 已有电商主档或负责人分工历史时，新迁移会在回退入口提前拒绝，避免移除业务归属列后再触发旧迁移保护而留下不完整结构。
 
-- `POST /api/source/suppliers/ecommerce/save`：`{supplierId?: number, name: string, revision: number}`。新增 revision=0，修改提交当前版本；返回 supplierId、name、revision、businessLine。供应商页面权限保护，服务身份只读；操作者来自认证身份。同业务线规范化同名返回 409，外贸同名允许；仅修改电商主档，不能变更业务线或传入 NS 身份。所有人工建档持 source 模块写锁核实同名与版本，异常结果要求刷新核实。
+- `POST /api/source/suppliers/{businessLine}/save`：businessLine 仅接受 `trade`（外贸）或 `ecommerce`（电商），原电商路径保持兼容。请求 `{supplierId?: number, name: string, revision: number}`，只有名称必填；新增 revision=0，修改提交当前版本；返回 supplierId、name、revision、businessLine。供应商页面权限保护，服务身份只读；操作者来自认证身份。同业务线规范化同名（含已有 NS 来源）返回 409，不同业务线可同名；仅修改对应业务线的手工主档，不能变更业务线、覆盖 NS 主档或传入 NS 身份。所有人工建档持 source 模块写锁核实同名与版本，异常结果要求刷新核实。
+- 外贸手工建档不创建 NS vendor，也不生成采购来源。后续 NS 同步仍按真实账套和内部 ID 识别，不按名称合并手工记录或迁移其通知、群和负责人；已有外贸供应商应直接维护原档。仅扩展现有可空 NS 身份字段的保存逻辑，无新增表或迁移。
 - `SourceDirectory.suppliers(..., business_line="trade")`、`describe(..., business_line="trade")` 按归属查询，旧调用默认外贸；分页行新增 revision、business_line。`supplier_ids(business_line)` 返回该线全部主档 ID（含停用项），供群配置列表隔离历史。
 - `supplier_owner_directory(connection, business_line="trade")` 的电商分支返回独立电商主档和现有有效主体目录，不要求母子采购；抬头需由采购明确选择，不由物流报关单自动推断。仅提供选择，不新建或更改主体身份。
 
-验证：`backend/tests/test_supplier_business_lines.py` 覆盖独立主档、重复名、版本、只读身份、同抬头分工、群及通知隔离和 HTTP 路径兼容；MySQL 并发单独运行对应专项，不能用 SQLite 声称通过。不会发送通知、生成电商开票任务或写 NS。
+验证：`backend/tests/source/test_supplier_manual_trade.py` 覆盖外贸名称建档、NS 主档保护、同线重名、跨线隔离、选填配置和 HTTP 权限；`test_supplier_manual_mysql.py` 提供同名并发专项，无专用连接时跳过。`backend/tests/test_supplier_business_lines.py` 覆盖独立主档、重复名、版本、只读身份、同抬头分工、群及通知隔离和 HTTP 路径兼容；MySQL 并发单独运行对应专项，不能用 SQLite 声称通过。不会发送通知、生成电商开票任务或写 NS。

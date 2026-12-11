@@ -117,11 +117,16 @@ def page(
     return total, [dict(row) for row in connection.execute(query).mappings()]
 
 
-def manual_get(connection, supplier_id):
+def manual_get(connection, supplier_id, business_line="ecommerce"):
     row = (
         connection.execute(
             select(suppliers)
-            .where(suppliers.c.id == supplier_id, suppliers.c.business_line == "ecommerce")
+            .where(
+                suppliers.c.id == supplier_id,
+                suppliers.c.business_line == business_line,
+                suppliers.c.ns_account.is_(None),
+                suppliers.c.ns_internal_id.is_(None),
+            )
             .with_for_update()
         )
         .mappings()
@@ -136,11 +141,11 @@ def line_ids(connection, business_line):
     )
 
 
-def manual_named(connection, normalized):
+def manual_named(connection, normalized, business_line="ecommerce"):
     row = (
         connection.execute(
             select(suppliers).where(
-                suppliers.c.business_line == "ecommerce", suppliers.c.name_normalized == normalized
+                suppliers.c.business_line == business_line, suppliers.c.name_normalized == normalized
             )
         )
         .mappings()
@@ -173,12 +178,12 @@ def resolve_ecommerce(connection, name, now):
     ).inserted_primary_key[0]
 
 
-def save_manual(connection, supplier_id, name, normalized, actor, now):
+def save_manual(connection, supplier_id, name, normalized, actor, now, business_line="ecommerce"):
     values = {"name": name, "name_normalized": normalized, "updated_by": actor, "updated_at": now}
     if supplier_id is None:
         supplier_id = connection.execute(
             insert(suppliers).values(
-                business_line="ecommerce",
+                business_line=business_line,
                 ns_account=None,
                 ns_internal_id=None,
                 revision=1,
@@ -189,7 +194,12 @@ def save_manual(connection, supplier_id, name, normalized, actor, now):
     else:
         connection.execute(
             update(suppliers)
-            .where(suppliers.c.id == supplier_id, suppliers.c.business_line == "ecommerce")
+            .where(
+                suppliers.c.id == supplier_id,
+                suppliers.c.business_line == business_line,
+                suppliers.c.ns_account.is_(None),
+                suppliers.c.ns_internal_id.is_(None),
+            )
             .values(revision=suppliers.c.revision + 1, **values)
         )
-    return manual_get(connection, supplier_id)
+    return manual_get(connection, supplier_id, business_line)

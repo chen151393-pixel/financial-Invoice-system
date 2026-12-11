@@ -7,19 +7,19 @@ export function SupplierMasterEditor({
   onClose,
   onSaved,
 }: {
-  initial?: { supplierId: number; name: string; revision: number };
+  initial: { supplierId: number; name: string; revision: number };
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(initial?.name ?? "");
+  const [name, setName] = useState(initial.name);
   const { busy, error, save } = useSupplierMaster(onSaved);
   const helpId = useId();
   return (
-    <Dialog title={initial ? "维护电商供应商" : "新增电商供应商"} busy={busy} onClose={onClose}>
+    <Dialog title="维护电商供应商" busy={busy} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void save({ supplierId: initial?.supplierId, name, revision: initial?.revision ?? 0 });
+          void save({ supplierId: initial.supplierId, name, revision: initial.revision });
         }}
       >
         <CardContent>
@@ -33,9 +33,7 @@ export function SupplierMasterEditor({
             />
           </Field>
           <p id={helpId}>业务归属：电商。无需 NS 供应商 ID；与外贸同名的供应商分别保存。</p>
-          <Alert>
-            建档后，在“维护配置”中指定采购负责人；开票群与通知偏好适用于该电商供应商。
-          </Alert>
+          <Alert>采购负责人、开票群与通知偏好可在“维护配置”中调整，适用于该电商供应商。</Alert>
           {error && (
             <Alert tone="danger" title="供应商尚未保存">
               {error}

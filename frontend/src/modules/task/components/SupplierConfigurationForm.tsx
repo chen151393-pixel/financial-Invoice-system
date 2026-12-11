@@ -18,7 +18,7 @@ import type { SupplierGroupMatchQuery, WecomGroupPage, GroupFields } from "../ty
 import type { OwnerItem } from "../types/supplier-owner";
 import { SupplierMemberSelect } from "./SupplierMemberSelect";
 import { SupplierOwnerHistory } from "./SupplierOwnerHistory";
-import { WecomGroupPicker } from "./WecomGroupPicker";
+import { SupplierNotificationFields } from "./SupplierNotificationFields";
 
 export function SupplierConfigurationForm({
   searchWecom,
@@ -50,12 +50,10 @@ export function SupplierConfigurationForm({
   }, []);
   const [notifyEnabled, setNotify] = useState(profile.notify.enabled);
   const [group, setGroup] = useState<GroupFields | null>(profile.binding ?? null);
-  const [picker, setPicker] = useState(false);
   const [memberId, setMemberId] = useState(owner?.current?.memberId || "");
   const [effectiveDate, setDate] = useState(options.today);
   const [reason, setReason] = useState("");
   const [history, setHistory] = useState<OwnerItem | null>(null);
-  const groupInput = useRef<HTMLInputElement>(null);
   const disabled = busy || !detail.manage.allowed;
   const memberChanged = memberId !== "" && memberId !== (owner?.current?.memberId || "");
   return (
@@ -98,70 +96,23 @@ export function SupplierConfigurationForm({
                   : [],
             });
           }}
-        >
-          <fieldset disabled={disabled} className="supplier-configuration__fields">
-            <section className="supplier-configuration__notifications">
-              <SectionTitle title="通知开票与企微群" />
-              <p className="supplier-owner-help">适用于当前供应商的全部采购抬头。</p>
-              <div className="supplier-configuration__notification-fields">
-                <div className="supplier-configuration__notify-setting">
-                  <div className="supplier-configuration__notify-field">
-                    <span className="supplier-owner-help">是否通知开票</span>
-                    <label className="supplier-owner-check">
-                      <input
-                        ref={notifyInput}
-                        aria-label="通知供应商开票"
-                        type="checkbox"
-                        checked={notifyEnabled}
-                        onChange={(event) => setNotify(event.target.checked)}
-                      />
-                      <span>通知供应商开票</span>
-                    </label>
-                  </div>
-                  <p className="supplier-owner-help">
-                    {profile.businessLine === "ecommerce"
-                      ? "电商当前保存通知偏好，后续开票流程尚未接入。"
-                      : "外贸关闭通知后，后续审核不再生成该供应商的新开票任务，已有任务不变。"}
-                  </p>
-                </div>
-                <div className="supplier-configuration__group-setting">
-                  <div className="supplier-configuration__group-control">
-                    <Field label="当前企微开票群" grow>
-                      <input readOnly value={group?.groupName || "尚未绑定企微开票群"} />
-                    </Field>
-                    <Button disabled={disabled} onClick={() => setPicker((value) => !value)}>
-                      {picker ? "收起群查询" : group ? "更换企微群" : "绑定企微群"}
-                    </Button>
-                  </div>
-                  <div className="supplier-configuration__group-meta">
-                    {group && (
-                      <p className="supplier-owner-help">
-                        群主：{group.employee}（{group.userid}）
-                      </p>
-                    )}
-                  </div>
-                  <p className="supplier-owner-help">开票群随通知开关启停，关闭通知保留群绑定。</p>
-                </div>
-              </div>
-            </section>
-          </fieldset>
-        </form>
-        {picker && (
-          <div className="supplier-configuration__picker">
-            <WecomGroupPicker
-              supplier={profile}
-              selectedId={group?.chatId}
-              search={searchWecom}
-              onChoose={(chosen) => {
-                setGroup(chosen);
-                setPicker(false);
-                onInvalidate();
-              }}
-              disabled={disabled}
-              inputRef={groupInput}
-            />
-          </div>
-        )}
+        ></form>
+        <SupplierNotificationFields
+          supplier={profile}
+          notifyEnabled={notifyEnabled}
+          group={group}
+          disabled={disabled}
+          notifyRef={notifyInput}
+          searchWecom={searchWecom}
+          onNotify={(enabled) => {
+            setNotify(enabled);
+            onInvalidate();
+          }}
+          onGroup={(chosen) => {
+            setGroup(chosen);
+            onInvalidate();
+          }}
+        />
         <fieldset disabled={disabled} className="supplier-configuration__fields">
           <section className="supplier-configuration__owners">
             <SectionTitle
