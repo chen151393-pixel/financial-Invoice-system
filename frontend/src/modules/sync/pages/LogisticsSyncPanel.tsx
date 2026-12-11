@@ -59,7 +59,7 @@ export function LogisticsSyncPanel() {
               <div>
                 <dt>定时计划</dt>
                 <dd>{data.plan.enabled ? "已启用" : "未启用"}</dd>
-                <small>每轮完整检查当前资料</small>
+                <small>{data.plan.lookbackDays ? `每轮回扫最近 ${data.plan.lookbackDays} 天实际装柜资料` : "旧计划仍按当前全部资料执行"}</small>
               </div>
               <div>
                 <dt>下次执行</dt>

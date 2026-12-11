@@ -11,19 +11,23 @@ export function LogisticsManualPull({
   onStarted: () => void;
 }) {
   const [containerNo, setContainerNo] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [unknown, setUnknown] = useState(false);
-  const request = useRef<{ id: string; container: string } | null>(null);
+  const request = useRef<{ id: string; container: string; startDate: string; endDate: string } | null>(null);
   async function submit() {
     setBusy(true);
     setError("");
     setMessage("");
     // 网络应答丢失后沿用原请求编号，避免重复创建后台批次。
-    request.current ??= { id: crypto.randomUUID(), container: containerNo };
+    request.current ??= { id: crypto.randomUUID(), container: containerNo, startDate, endDate };
     try {
-      const job = await startLogisticsJob(request.current.id, request.current.container);
+      const job = await startLogisticsJob(
+        request.current.id, request.current.container, request.current.startDate, request.current.endDate,
+      );
       setMessage(`作业 ${job.requestId}：${job.statusLabel}。关闭页面后继续执行。`);
       request.current = null;
       setUnknown(false);
@@ -58,6 +62,12 @@ export function LogisticsManualPull({
             placeholder="例如 CN-001"
           />
         </Field>
+        <Field label="实际装柜开始日期（可留空）">
+          <input type="date" value={startDate} disabled={busy || unknown} onChange={(event) => setStartDate(event.target.value)} />
+        </Field>
+        <Field label="实际装柜结束日期（可留空）">
+          <input type="date" value={endDate} disabled={busy || unknown} onChange={(event) => setEndDate(event.target.value)} />
+        </Field>
       </FilterBar>
       <CardContent>
         <p className="sync-muted">{configuration.pull.reason}</p>
@@ -73,7 +83,7 @@ export function LogisticsManualPull({
           </Alert>
         )}
         <small className="sync-muted">
-          查询当前有效 BR 报关最终版；不支持日期筛选。整轮成功后才更新来源并核对消失资料，不自动开票。
+          日期按实际装柜日期筛选，包含起止当天；两项都留空则查询当前全部有效 BR 报关最终版。整轮成功后才在查询范围内核对来源，不自动开票。
         </small>
       </CardContent>
     </>

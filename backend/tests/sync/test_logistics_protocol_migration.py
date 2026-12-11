@@ -91,8 +91,10 @@ def test_legacy_protocol_upgrade_retains_evidence_and_stops_old_work(tmp_path):
             assert (
                 job["phase"] == "failed" and job["cursor"] == "old-opaque-cursor" and job["page_count"] == 1
             )
+            assert job["start_date"] is None and job["end_date"] is None
             assert c.execute(select(logistics_pages.c.payload)).scalar_one() == {"data": [snapshot]}
             assert not plan["enabled"] and plan["next_run_at"] is None and plan["revision"] == 4
+            assert plan["lookback_days"] is None
             assert head["external_id"] == "old-stable-id" and head["is_active"] and head["review_required"]
             assert head["snapshot"] == version["snapshot"] == snapshot
         with pytest.raises(RuntimeError, match="已有物流来源证据"):

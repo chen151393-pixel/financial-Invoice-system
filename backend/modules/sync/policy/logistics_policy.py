@@ -4,13 +4,18 @@ PHASES = {"queued": "排队中", "running": "拉取中", "completed": "完整完
 
 
 def job_view(row):
+    result = row["result"] or {}
     return {
         "requestId": row["request_id"],
         "protocol": row["protocol"],
         "protocolLabel": "两表最终版" if row["protocol"] == "customs-final-v2" else "旧回传轮次",
         "containerNo": row["container_no"],
+        "startDate": row["start_date"],
+        "endDate": row["end_date"],
         "phase": row["phase"],
-        "statusLabel": PHASES[row["phase"]],
+        "statusLabel": "部分资料缺少开票来源"
+        if row["phase"] == "completed" and result.get("invoicingFailed")
+        else PHASES[row["phase"]],
         "triggerLabel": "定时" if row["trigger_type"] == "schedule" else "手动",
         "pages": row["page_count"],
         "read": row["read_count"],
@@ -33,15 +38,15 @@ def sync_view(row):
         "phase": view["phase"],
         "label": view["statusLabel"],
         "trigger": "schedule" if view["triggerLabel"] == "定时" else "manual",
-        "startDate": None,
-        "endDate": None,
+        "startDate": view["startDate"],
+        "endDate": view["endDate"],
         "createdAt": view["createdAt"],
         "finishedAt": view["finishedAt"],
         "message": view["error"] or "",
         "fetched": view["read"],
         "created": result.get("created", 0),
         "updated": result.get("updated", 0),
-        "failed": 0,
+        "failed": result.get("invoicingFailed", 0),
         "containerNo": view["containerNo"],
         "protocolLabel": view["protocolLabel"],
         "pages": view["pages"],

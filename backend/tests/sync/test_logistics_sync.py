@@ -1,7 +1,7 @@
 """隔离数据库与 HTTP 替身验证当前状态分页、完整轮次对账和版本留存。"""
 
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from types import SimpleNamespace
 from uuid import uuid4
@@ -24,13 +24,14 @@ from pydantic import ValidationError
 from sqlalchemy import func, select
 
 
-def record(identifier="d1", version="v1", container="CN-001"):
+def record(identifier="d1", version="v1", container="CN-001", loading_date="2026-12-09"):
     return {
         "declarationId": sha256(identifier.encode()).hexdigest(),
         "versionId": sha256(version.encode()).hexdigest(),
         "returnVersionId": sha256(version.encode()).hexdigest(),
         "versionNo": 2 if version == "v2" else 1,
         "containerNo": container,
+        "actualLoadingDate": loading_date,
         "declarationNo": "001234567890123456",
         "customsTitle": "甲抬头",
         "scopeKey": "group-1",
@@ -87,8 +88,14 @@ def flow(context):
     )
 
 
-def start(flow, container="", request_id=None, limit=20):
-    body = LogisticsPull(requestId=request_id or str(uuid4()), containerNo=container, limit=limit)
+def start(flow, container="", request_id=None, limit=20, start_date=None, end_date=None):
+    body = LogisticsPull(
+        requestId=request_id or str(uuid4()),
+        containerNo=container,
+        limit=limit,
+        startDate=start_date,
+        endDate=end_date,
+    )
     return flow.jobs.start("admin", body)
 
 
@@ -119,7 +126,12 @@ def test_empty_intermediate_page_and_record_limit_resume_from_checkpoint(flow):
     assert resumed.step()
     result = resumed.read("admin", job["requestId"])
     assert result["phase"] == "completed" and result["read"] == 2 and result["pages"] == 3
-    assert result["result"] == {"created": 2, "updated": 0, "missing": 0}
+    assert {key: result["result"][key] for key in ("created", "updated", "missing", "invoicingFailed")} == {
+        "created": 2,
+        "updated": 0,
+        "missing": 0,
+        "invoicingFailed": 2,
+    }
     assert flow.calls[0].url.params == httpx.QueryParams({"containerNo": "CN-001", "limit": "1"})
     assert flow.calls[1].url.params["cursor"] == "opaque +/=&中"
     assert flow.calls[1].headers["authorization"] == "Bearer independent-logistics-key-32-characters"
@@ -134,14 +146,26 @@ def test_empty_intermediate_page_and_record_limit_resume_from_checkpoint(flow):
     assert count(flow, schema_metadata.tables["task_tasks"]) == 0
     assert count(flow, schema_metadata.tables["invoice_headers"]) == 0
     # 新一轮不使用上轮游标，不以数量乘单价覆盖原总价。
-    assert run(flow, [record(), record("d2")])["result"] == {"created": 0, "updated": 0, "missing": 0}
+    repeated = run(flow, [record(), record("d2")])["result"]
+    assert (repeated["created"], repeated["updated"], repeated["missing"], repeated["invoicingFailed"]) == (
+        0,
+        0,
+        0,
+        2,
+    )
     assert "cursor" not in flow.calls[-1].url.params
     assert count(flow, logistics_versions) == 2
 
 
 def test_correction_disappearance_restoration_and_container_scoped_reconciliation(flow):
     run(flow, [record(), record("d2", container="CN-002")])
-    assert run(flow, [record(version="v2")], "CN-001")["result"] == {"created": 0, "updated": 1, "missing": 0}
+    corrected = run(flow, [record(version="v2")], "CN-001")["result"]
+    assert (
+        corrected["created"],
+        corrected["updated"],
+        corrected["missing"],
+        corrected["invoicingFailed"],
+    ) == (0, 1, 0, 1)
     rows = flow.sources.list("admin", "CN-001", 1, 20)["items"]
     assert rows[0]["review_required"] and rows[0]["revision"] == 2
     assert run(flow, [], "CN-001")["result"]["missing"] == 1
@@ -151,6 +175,35 @@ def test_correction_disappearance_restoration_and_container_scoped_reconciliatio
     assert [item["is_active"] for item in detail["history"]] == [True, False, True, True]
     assert detail["declaration"]["review_required"]
     assert run(flow, [record(version="v2")], "CN-001")["result"]["updated"] == 0
+
+
+def test_actual_loading_date_range_is_frozen_and_missing_is_scoped(flow):
+    run(flow, [record(), record("older", loading_date="2026-12-01")])
+    flow.responses.append(page([record()]))
+    job = start(flow, start_date="2026-12-09", end_date="2026-12-09")
+    flow.jobs.step()
+    assert flow.jobs.read("admin", job["requestId"])["result"]["missing"] == 0
+    assert flow.calls[-1].url.params["startDate"] == "2026-12-09"
+    assert flow.calls[-1].url.params["endDate"] == "2026-12-09"
+    flow.responses.append(page([]))
+    next_job = start(flow, start_date="2026-12-09", end_date="2026-12-09")
+    flow.jobs.step()
+    assert flow.jobs.read("admin", next_job["requestId"])["result"]["missing"] == 1
+    rows = flow.sources.list("admin", "", 1, 20)["items"]
+    details = [flow.sources.detail("admin", item["id"])["declaration"] for item in rows]
+    assert {row["snapshot"]["actualLoadingDate"]: row["is_active"] for row in details} == {
+        "2026-12-09": False,
+        "2026-12-01": True,
+    }
+
+
+def test_out_of_range_loading_date_fails_without_overwriting_sources(flow):
+    run(flow, [record()])
+    flow.responses.append(page([record(version="v2", loading_date="2026-12-01")]))
+    job = start(flow, start_date="2026-12-09", end_date="2026-12-09")
+    flow.jobs.step()
+    assert flow.jobs.read("admin", job["requestId"])["phase"] == "failed"
+    assert flow.sources.list("admin", "", 1, 20)["items"][0]["version_id"] == record()["versionId"]
 
 
 def test_failure_after_page_does_not_change_current_sources(flow):
@@ -218,7 +271,7 @@ def test_request_idempotency_range_and_active_job_exclusion(flow):
 
 
 def test_schedule_revision_beijing_time_and_no_duplicate_trigger(flow):
-    body = LogisticsPlan(revision=0, enabled=True, times=["02:00"])
+    body = LogisticsPlan(revision=0, enabled=True, times=["02:00"], lookbackDays=3)
     saved = flow.plans.save("admin", body)
     with pytest.raises(ApiError, match="计划已修改"):
         flow.plans.save("admin", body)
@@ -231,6 +284,13 @@ def test_schedule_revision_beijing_time_and_no_duplicate_trigger(flow):
     flow.jobs.step()
     result = flow.jobs.list("admin", 1, 20)["items"][0]
     assert result["triggerLabel"] == "定时" and result["containerNo"] == ""
+    from backend.modules.sync.policy.schedule_policy import local_today
+
+    expected_end = local_today(due)
+    expected_start = expected_end - timedelta(days=2)
+    assert result["startDate"] == expected_start.isoformat()
+    assert result["endDate"] == expected_end.isoformat()
+    assert flow.calls[-1].url.params["startDate"] == expected_start.isoformat()
 
 
 def test_revoked_admin_stops_jobs_before_external_read(flow):
@@ -292,8 +352,14 @@ def test_upstream_503_codes_have_actionable_safe_messages(flow, code, reason):
     assert "private-response" not in str(error.value)
 
 
-def test_no_dates_extra_fields_or_duplicate_schedule_times():
-    for value in [{"startDate": "2026-12-01"}, {"limit": 101}, {"limit": "20"}]:
+def test_loading_date_validation_extra_fields_or_duplicate_schedule_times():
+    for value in [
+        {"startDate": "2026-12-01"},
+        {"startDate": "2026-12-10", "endDate": "2026-12-01"},
+        {"startDate": "2026-02-30", "endDate": "2026-03-01"},
+        {"limit": 101},
+        {"limit": "20"},
+    ]:
         with pytest.raises(ValidationError):
             LogisticsPull(requestId=str(uuid4()), **value)
     with pytest.raises(ValidationError):

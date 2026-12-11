@@ -41,9 +41,39 @@ class LogisticsRow(SnapshotModel):
     netWeight: str | None = None
     grossWeight: str | None = None
     volume: str | None = None
+    sku: str | None = None
+    mergedSkus: str | list[str] | None = None
+    model: str | None = None
+    purchaseTitle: str | None = None
+    warehouse: str | None = None
+    originCountry: str | None = None
+    destinationCountry: str | None = None
+    origin: str | None = None
+    taxMode: str | None = None
+    sources: list["LogisticsSource"] | None = None
 
     numeric_text = field_validator(
         "quantity", "unitPrice", "totalAmount", "cartons", "netWeight", "grossWeight", "volume"
+    )(decimal_text)
+
+
+class LogisticsSource(SnapshotModel):
+    """报关项汇入的 PO/箱单行；按稳定 ID 关联，不按品名猜配。"""
+
+    poLineId: str | None = None
+    packingLineId: str | None = None
+    purchaseOrderNo: str | None = None
+    customOrderNo: str | None = None
+    supplier: str | None = None
+    skuCode: str | None = None
+    taxIncludedUnitPrice: str | None = None
+    taxIncludedAmount: str | None = None
+    quantity: str | None = None
+    unit: str | None = None
+    allocatedQuantity: str | None = None
+
+    numeric_text = field_validator(
+        "taxIncludedUnitPrice", "taxIncludedAmount", "quantity", "allocatedQuantity"
     )(decimal_text)
 
 
@@ -53,6 +83,7 @@ class LogisticsDeclaration(SnapshotModel):
     returnVersionId: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     versionNo: int = Field(ge=1)
     containerNo: str = Field(min_length=1, max_length=190)
+    actualLoadingDate: str | None = None
     declarationNo: str = Field(min_length=1, max_length=190)
     customsTitle: str
     scopeKey: str
@@ -81,6 +112,15 @@ class LogisticsDeclaration(SnapshotModel):
         if self.returnVersionId != self.versionId:
             raise ValueError("returnVersionId 必须等于 versionId，不能混用旧回传版本")
         return self
+
+    @field_validator("actualLoadingDate")
+    @classmethod
+    def loading_date(cls, value):
+        if value is not None and (
+            len(value) != 10 or datetime.fromisoformat(value).date().isoformat() != value
+        ):
+            raise ValueError("实际装柜日期须为 YYYY-MM-DD")
+        return value
 
     @field_validator("declarationId", "returnVersionId", "containerNo", "declarationNo")
     @classmethod

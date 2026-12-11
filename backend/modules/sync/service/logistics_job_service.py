@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.integrations.logistics.contract import FINAL_PROTOCOL
-from backend.modules.source.public import logistics_run_counts
+from backend.modules.source.public import logistics_invoicing_issues, logistics_run_counts
 
 from ..dao import logistics_job_dao as dao
 from ..dto.logistics_response_dto import LogisticsPage
@@ -43,13 +43,28 @@ class LogisticsJobService:
             return "尚未配置业务数据库"
         return self.client.blocker()
 
-    def enqueue(self, connection, owner, request_id, container_no, limit, trigger="manual"):
+    def enqueue(
+        self,
+        connection,
+        owner,
+        request_id,
+        container_no,
+        limit,
+        trigger="manual",
+        start_date=None,
+        end_date=None,
+    ):
         previous = dao.get(connection, self.scope, request_id, lock=True)
         if previous:
             if previous["protocol"] != FINAL_PROTOCOL:
                 raise ApiError(409, "该请求属于旧接口轮次，暂存记录已保留；请使用新请求编号从首页重新拉取")
-            if previous["container_no"] != container_no or previous["page_limit"] != limit:
-                raise ApiError(409, "同一请求编号不能更换柜号或分页大小")
+            if (
+                previous["container_no"] != container_no
+                or previous["page_limit"] != limit
+                or previous["start_date"] != start_date
+                or previous["end_date"] != end_date
+            ):
+                raise ApiError(409, "同一请求编号不能更换柜号、实际装柜日期或分页大小")
             return previous
         if dao.active(connection, self.scope):
             raise ApiError(409, "物流已有活动拉取，请等待该轮结束")
@@ -62,6 +77,8 @@ class LogisticsJobService:
                 "request_id": request_id,
                 "owner": owner,
                 "container_no": container_no,
+                "start_date": start_date,
+                "end_date": end_date,
                 "page_limit": limit,
                 "trigger_type": trigger,
                 "phase": "queued",
@@ -76,7 +93,15 @@ class LogisticsJobService:
         if reason := self.blocker():
             raise ApiError(409, reason)
         with transaction(self.engine) as connection:
-            row = self.enqueue(connection, owner, body.requestId, body.containerNo, body.limit)
+            row = self.enqueue(
+                connection,
+                owner,
+                body.requestId,
+                body.containerNo,
+                body.limit,
+                start_date=body.startDate,
+                end_date=body.endDate,
+            )
         return job_view(row)
 
     def list(self, owner, page, size):
@@ -106,10 +131,14 @@ class LogisticsJobService:
     def _validated_page(self, row):
         try:
             payload = LogisticsPage.model_validate(
-                self.client.page(row["container_no"], row["page_limit"], row["cursor"])
+                self.client.page(
+                    row["container_no"], row["page_limit"], row["cursor"], row["start_date"], row["end_date"]
+                )
             ).model_dump()
         except ValidationError:
-            raise ApiError(502, "物流响应不符合两表最终版本契约（字段、身份、版本、时间或数值格式），本轮未保存") from None
+            raise ApiError(
+                502, "物流响应不符合两表最终版本契约（字段、身份、版本、时间或数值格式），本轮未保存"
+            ) from None
         paging = payload["page"]
         if len(payload["data"]) > row["page_limit"]:
             raise ApiError(502, "物流返回份数超过本页 limit，可能仍在运行旧接口；本轮未保存")
@@ -121,6 +150,12 @@ class LogisticsJobService:
             record["containerNo"] != row["container_no"] for record in payload["data"]
         ):
             raise ApiError(502, "物流接口返回了查询柜号之外的资料，本轮未保存")
+        if row["start_date"] and any(
+            not record.get("actualLoadingDate")
+            or not row["start_date"] <= record["actualLoadingDate"] <= row["end_date"]
+            for record in payload["data"]
+        ):
+            raise ApiError(502, "物流接口返回了实际装柜日期范围之外的资料，本轮未保存")
         return payload
 
     def step(self):
@@ -172,15 +207,46 @@ class LogisticsJobService:
                 }
                 if not payload["page"]["hasMore"]:
                     self.cutover.ensure_full(connection, row["container_no"])
-                    for page in dao.payloads(connection, row["id"]):
+                    invoicing_failed = 0
+                    invoicing_issues = []
+                    for page_no, page in enumerate(dao.payloads(connection, row["id"]), 1):
+                        for record in page["data"]:
+                            issues = logistics_invoicing_issues(record)
+                            if issues:
+                                invoicing_failed += 1
+                                if len(invoicing_issues) < 100:
+                                    invoicing_issues.append(
+                                        {
+                                            "containerNo": record["containerNo"],
+                                            "pageNo": page_no,
+                                            "declarationNo": record["declarationNo"],
+                                            "customsTitle": record["customsTitle"],
+                                            "fields": issues[:30],
+                                            "omittedFields": max(0, len(issues) - 30),
+                                        }
+                                    )
                         self.events.publish(
                             connection,
                             LogisticsDeclarationsFetched(self.scope, row["id"], tuple(page["data"])),
                         )
                     self.events.publish(
-                        connection, LogisticsSnapshotCompleted(self.scope, row["id"], row["container_no"])
+                        connection,
+                        LogisticsSnapshotCompleted(
+                            self.scope,
+                            row["id"],
+                            row["container_no"],
+                            start_date=row["start_date"],
+                            end_date=row["end_date"],
+                        ),
                     )
                     result = logistics_run_counts(connection, row["id"])
+                    if invoicing_failed:
+                        result = {
+                            **result,
+                            "invoicingFailed": invoicing_failed,
+                            "invoicingIssues": invoicing_issues,
+                            "omittedDeclarations": invoicing_failed - len(invoicing_issues),
+                        }
                     values.update(phase="completed", result=result, finished_at=now_utc())
                 dao.change(connection, row["id"], values)
         except ApiError as error:

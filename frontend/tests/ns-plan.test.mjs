@@ -296,31 +296,38 @@ test("物流同步先读取真实配置与作业，不再展示预留日期或�
   assert.doesNotMatch(html, /同步成功|已保存计划|href="\/sync\/ns|data-phase="completed"/);
 });
 
-test("物流计划按当前全量查询配置真实时点，不再接收回扫天数", () => {
+test("物流计划与 NS 共用执行时点标签和最近 N 天实际装柜日期回扫", () => {
   const html = render(LogisticsPlan, {
     configuration: {
-      plan: { revision: 1, enabled: false, times: ["02:00"] },
+      plan: { revision: 1, enabled: false, times: ["02:00"], lookbackDays: 7 },
       pull: { allowed: true, reason: "配置就绪" },
       save: { allowed: true, reason: "可保存" },
     },
     onSaved() {},
   });
+  assert.match(html, /何时执行（北京时间）/);
   assert.match(html, /启用定时同步/);
-  assert.match(html, /每日执行时点（北京时间）/);
-  assert.match(html, /当前全部有效 BR 资料/);
+  assert.match(html, /type="time"[^>]*value="02:00"/);
+  assert.match(html, /添加执行时间/);
+  assert.match(html, /每次回扫/);
+  assert.match(html, /type="number"[^>]*value="7"/);
+  assert.match(html, /天的实际装柜日期/);
   assert.match(html, /type="submit"[^>]*>保存同步计划/);
-  assert.doesNotMatch(html, /每次回扫|待接入|仅为.*草稿/);
+  assert.doesNotMatch(html, /每日执行时点（北京时间）|实际装柜日期回扫（最近 N 天）|待接入|仅为.*草稿/);
 });
 
-test("物流手动拉取遵循后端可用性且只收集货柜号", () => {
+test("物流手动拉取遵循后端可用性并收集实际装柜起止日期", () => {
   const html = render(LogisticsManual, {
     configuration: { pull: { allowed: false, reason: "尚未配置物流独立密钥" } },
     onStarted() {},
   });
   assert.match(html, /货柜号（留空查询全部）/);
+  assert.match(html, /实际装柜开始日期（可留空）/);
+  assert.match(html, /实际装柜结束日期（可留空）/);
+  assert.equal((html.match(/type="date"/g) ?? []).length, 2);
   assert.match(html, /尚未配置物流独立密钥/);
   assert.match(html, /disabled=""[^>]*>拉取并保存/);
-  assert.doesNotMatch(html, /type="date"|同步成功|回扫天数/);
+  assert.doesNotMatch(html, /同步成功/);
 });
 
 test("两表来源显示最终版次和确认、发布时间，不拿发布时间填充导入时间", () => {
@@ -360,7 +367,7 @@ test("存在旧来源时展示人工审核门槛，确认不会自动映射或�
   assert.match(html, /不自动启用计划/);
 });
 
-test("物流拉取与计划使用独立真实接口，不发送日期、回扫参数或凭据", async (t) => {
+test("物流拉取与计划提交实际装柜日期范围和回扫天数", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({
@@ -371,22 +378,23 @@ test("物流拉取与计划使用独立真实接口，不发送日期、回扫�
     return Response.json({});
   });
   const requestId = "986f9277-2b45-4d02-9652-f874f0c5a96d";
-  await logisticsApi.startLogisticsJob(requestId, "柜 A/001");
+  await logisticsApi.startLogisticsJob(requestId, "柜 A/001", "2026-12-01", "2026-12-09");
   await logisticsApi.saveLogisticsPlan({
     revision: 2,
     enabled: true,
     times: ["02:00"],
+    lookbackDays: 7,
   });
   await logisticsApi.logisticsSources(2, "柜 A/001");
   assert.deepEqual(calls[0], {
     url: "/api/sync/logistics/jobs",
     method: "POST",
-    body: { requestId, containerNo: "柜 A/001", limit: 20 },
+    body: { requestId, containerNo: "柜 A/001", limit: 20, startDate: "2026-12-01", endDate: "2026-12-09" },
   });
   assert.deepEqual(calls[1], {
     url: "/api/sync/logistics/plan",
     method: "PUT",
-    body: { revision: 2, enabled: true, times: ["02:00"] },
+    body: { revision: 2, enabled: true, times: ["02:00"], lookbackDays: 7 },
   });
   assert.equal(
     calls[2].url,

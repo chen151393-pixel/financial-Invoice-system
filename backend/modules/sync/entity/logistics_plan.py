@@ -26,6 +26,7 @@ logistics_plans = Table(
     Column("revision", Integer, nullable=False, comment="编辑版本"),
     Column("enabled", Boolean, nullable=False, comment="是否启用"),
     Column("times", JSON, nullable=False, comment="北京时间 HH:mm 时点列表"),
+    Column("lookback_days", Integer, comment="最近 N 个北京时间自然日；空为旧计划全量行为"),
     Column("next_run_at", TIMESTAMP, comment="下次执行时间，UTC"),
     *timestamps(),
     UniqueConstraint("scope_key", name="uq_sync_logistics_plan"),

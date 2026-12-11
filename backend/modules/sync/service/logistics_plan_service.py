@@ -1,5 +1,6 @@
 """物流每日全量检查：复用北京时间调度与同一个作业队列。"""
 
+from datetime import timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 from backend.core.errors import ApiError
@@ -8,7 +9,7 @@ from backend.integrations.logistics.contract import FINAL_PROTOCOL
 
 from ..dao import logistics_job_dao as jobs
 from ..dao import logistics_plan_dao as plans
-from ..policy.schedule_policy import next_time
+from ..policy.schedule_policy import local_today, next_time
 from .logistics_job_service import now_utc
 
 
@@ -29,13 +30,17 @@ class LogisticsPlanService:
             "revision": row["revision"] if row else 0,
             "enabled": bool(row and row["protocol"] == FINAL_PROTOCOL and row["enabled"]),
             "times": row["times"] if row else ["02:00"],
+            "lookbackDays": row["lookback_days"] if row else 7,
             "nextRunAt": row["next_run_at"].isoformat() + "Z" if row and row["next_run_at"] else None,
             "pauseReason": row["pause_reason"] if row else None,
             "protocol": row["protocol"] if row else FINAL_PROTOCOL,
         }
         return {
             "plan": plan,
-            "pull": {"allowed": reason is None, "reason": reason or "可主动拉取当前有效 BR 报关最终版"},
+            "pull": {
+                "allowed": reason is None,
+                "reason": reason or "可按货柜号和实际装柜日期拉取当前有效 BR 报关最终版",
+            },
             "save": {"allowed": self.engine is not None, "reason": "启用计划前需配置物流域名与独立密钥"},
             "cutover": cutover,
             "protocol": FINAL_PROTOCOL,
@@ -66,6 +71,7 @@ class LogisticsPlanService:
                     "enabled": body.enabled,
                     "revision": body.revision + 1,
                     "times": body.times,
+                    "lookback_days": body.lookbackDays,
                     "next_run_at": next_time(body.times, now_utc()) if body.enabled else None,
                     "updated_at": now_utc(),
                 },
@@ -130,7 +136,22 @@ class LogisticsPlanService:
                     f"logistics:{self.scope}:{current['revision']}:{current['next_run_at'].isoformat()}",
                 )
             )
-            self.jobs.enqueue(connection, current["owner"], request_id, "", 20, "schedule")
+            today = local_today(now)
+            start_date = (
+                (today - timedelta(days=current["lookback_days"] - 1)).isoformat()
+                if current["lookback_days"]
+                else None
+            )
+            self.jobs.enqueue(
+                connection,
+                current["owner"],
+                request_id,
+                "",
+                20,
+                "schedule",
+                start_date=start_date,
+                end_date=today.isoformat() if start_date else None,
+            )
             plans.save(
                 connection,
                 self.scope,

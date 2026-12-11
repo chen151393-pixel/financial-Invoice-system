@@ -4,6 +4,7 @@ export type LogisticsPlan = {
   revision: number;
   enabled: boolean;
   times: string[];
+  lookbackDays: number | null;
   nextRunAt: string | null;
   pauseReason?: string | null;
 };
@@ -28,12 +29,28 @@ export type LogisticsJob = {
   protocolLabel: string;
   requestId: string;
   containerNo: string;
+  startDate: string | null;
+  endDate: string | null;
   phase: string;
   statusLabel: string;
   triggerLabel: string;
   pages: number;
   read: number;
-  result: { created: number; updated: number; missing: number } | null;
+  result: {
+    created: number;
+    updated: number;
+    missing: number;
+    invoicingFailed?: number;
+    invoicingIssues?: {
+      pageNo: number;
+      containerNo: string;
+      declarationNo: string;
+      customsTitle: string;
+      fields: string[];
+      omittedFields: number;
+    }[];
+    omittedDeclarations?: number;
+  } | null;
   error: string | null;
   createdAt: string;
   finishedAt: string | null;
@@ -86,7 +103,7 @@ export type LogisticsSourceDetail = {
 };
 export const logisticsConfiguration = (signal?: AbortSignal) =>
   http<LogisticsConfiguration>("/sync/logistics/plan", "GET", undefined, signal);
-export const saveLogisticsPlan = (plan: Pick<LogisticsPlan, "revision" | "enabled" | "times">) =>
+export const saveLogisticsPlan = (plan: Pick<LogisticsPlan, "revision" | "enabled" | "times"> & { lookbackDays: number }) =>
   http<LogisticsConfiguration>("/sync/logistics/plan", "PUT", plan);
 export const confirmLogisticsCutover = (body: {
   requestId: string;
@@ -94,8 +111,11 @@ export const confirmLogisticsCutover = (body: {
   reviewed: boolean;
   reference: string;
 }) => http<LogisticsCutover>("/sync/logistics/cutover/confirm", "POST", body);
-export const startLogisticsJob = (requestId: string, containerNo: string) =>
-  http<LogisticsJob>("/sync/logistics/jobs", "POST", { requestId, containerNo, limit: 20 });
+export const startLogisticsJob = (requestId: string, containerNo: string, startDate: string, endDate: string) =>
+  http<LogisticsJob>("/sync/logistics/jobs", "POST", {
+    requestId, containerNo, limit: 20,
+    ...(startDate || endDate ? { startDate, endDate } : {}),
+  });
 export const logisticsJobs = (page: number, signal?: AbortSignal) =>
   http<LogisticsList<LogisticsJob>>(`/sync/logistics/jobs?page=${page}`, "GET", undefined, signal);
 export const logisticsSources = (page: number, containerNo: string, signal?: AbortSignal) =>

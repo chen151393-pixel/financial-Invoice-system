@@ -32,6 +32,12 @@
   margin: 0;
   font-weight: 600;
 }
+.sync-logistics__issues { max-width: 440px; }
+.sync-logistics__issues summary { cursor: pointer; color: var(--color-primary); }
+.sync-logistics__issues > ul { padding-left: 18px; margin: 8px 0 0; }
+.sync-logistics__issues li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.sync-logistics__issues li li { margin-bottom: 2px; }
+.sync-logistics__issues span { display: block; color: var(--color-muted); }
 @media (max-width: 760px) {
   .sync-logistics__status {
     grid-template-columns: minmax(0, 1fr);

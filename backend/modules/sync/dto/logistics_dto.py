@@ -1,8 +1,9 @@
 """物流查询与计划：接口只支持当前状态和柜号，不接受日期范围。"""
 
+from datetime import date
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from backend.core.dto import StrictModel
 
@@ -14,17 +15,32 @@ class LogisticsPull(StrictModel):
     requestId: str = Field(pattern=UUID)
     containerNo: str = Field(default="", max_length=190)
     limit: int = Field(default=20, ge=1, le=100)
+    startDate: str | None = None
+    endDate: str | None = None
 
     @field_validator("containerNo")
     @classmethod
     def trim_container(cls, value):
         return value.strip()
 
+    @model_validator(mode="after")
+    def loading_dates(self):
+        if (self.startDate is None) != (self.endDate is None):
+            raise ValueError("实际装柜日期须同时填写开始和结束日期")
+        if self.startDate is not None:
+            for value in (self.startDate, self.endDate):
+                if not value or len(value) != 10 or date.fromisoformat(value).isoformat() != value:
+                    raise ValueError("实际装柜日期须为 YYYY-MM-DD")
+            if self.startDate > self.endDate:
+                raise ValueError("实际装柜开始日期不能晚于结束日期")
+        return self
+
 
 class LogisticsPlan(StrictModel):
     revision: int = Field(ge=0)
     enabled: bool
     times: list[str] = Field(min_length=1, max_length=8)
+    lookbackDays: int = Field(default=7, ge=1, le=366)
 
     daily_times = field_validator("times")(DailySchedule.daily_times.__func__)
 

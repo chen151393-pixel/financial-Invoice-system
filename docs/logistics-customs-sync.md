@@ -6,13 +6,22 @@
 
 发票服务端主动读取 `GET /api/open/v1/customs/declarations`，独立 Bearer 鉴权、基础路径与参数不变。只查询已确认并补齐对应采购抬头真实单号的当前 BR 最终档案，不从旧草稿或整柜单号拼接。
 
-- `containerNo` 精确筛选货柜；`limit` 默认 20、范围 1～100，**本页资料份数不超过 limit**。每轮首页不传 cursor，后续保持柜号条件并原样传 nextCursor；仍按 hasMore 继续，空页不擅自结束。
+- `containerNo` 精确筛选货柜；`startDate` / `endDate` 可同时填写，按 `containers.loading_confirmed_at` 的实际装柜日期筛选，含起止当天；两项都不传则不按日期筛选。预计装柜日期不参与筛选。`limit` 默认 20、范围 1～100，**本页资料份数不超过 limit**。每轮首页不传 cursor，后续保持全部查询条件并原样传 nextCursor；仍按 hasMore 继续，空页不擅自结束。
+- 每份响应新增 nullable `actualLoadingDate`（`YYYY-MM-DD`）。有日期条件时，发票侧复核每份返回日期都在范围内；未返回日期或越界则整轮失败，不把筛选外的资料保存为当前结果。
 - `declarationId`、`versionId`、`returnVersionId` 必须为 64 位小写十六进制，后两者相等；versionNo 是正整数。非法、缺失或混合旧版响应使整轮失败，不以 HTTP 200 代表契约通过。
 - confirmedAt、publishedAt 校验为带时区 ISO 8601 字符串，原文随快照保存。importedAt、priceEditedAt 本版均为 JSON null；不拿发布时间补历史导入时间。页面分别展示最终版次、确认时间和发布时间。
 - rows 为 1～500 行。金额、数量、重量、箱数及体积保留十进制字符串和尾随零，缺失保留 null；辅助字段及未知原始字段保留。不转浮点、不以数量乘单价覆盖总金额。项号和编码保留前导零，资料抬头取外层 customsTitle。
 - 真实单号由每个货柜、采购抬头当前版本提供；单号或内容更正应带新 versionId。未发布新版本或清空单号造成的消失，仅在同协议完整轮次成功后进入人工复核，不自动删票、改票、放行或重复开票。
 
-同步保留逐页暂存；整轮成功后在同一短写事务内通过事件保存来源、核对消失和完成作业。任何页失败不覆盖当前来源。分页不锁定整轮快照，开票前按柜号重新核对；不是可靠增量水位或撤销事件流。
+## 报关项来源行（2026-12-11）
+
+最终契约在 `rows[].sources` 增加 PO/箱单来源行：`poLineId` / `packingLineId` 稳定 ID、`purchaseOrderNo`、`customOrderNo`、`supplier`、`skuCode`、`taxIncludedUnitPrice`、`taxIncludedAmount`、`quantity`、`unit`、`allocatedQuantity`。`sources` 可空；历史已发布但尚未重建来源关系的档案返回空数组或 null。发票侧解析后按稳定 ID 保存来源行，报关项与 PO/箱单行为多对一 / 多对多关系，不按品名猜配；无来源明细不等于业务撤销。
+
+发票侧新增 `source_logistics_declaration_sources` 表（迁移 `0076`）保存当前版本来源行，`public.logistics_declaration_sources_by_ids` 提供只读读取；拆分金额按 `allocatedQuantity / quantity` 计算，历史版本来源保留在 `source_logistics_versions.snapshot`。端到端用例、字段口径与验收标准以物流侧《发票系统报关明细链条测试方案》为准。
+
+物流同步完整轮次保存原始快照后，逐份检查所有报关项的 `sources` 及 PO 行 ID、箱单行 ID、PO 号、供应商、数量、单位、分配数量、含税单价和含税金额。作业结果记录 `invoicingFailed` 与最多 100 份逐单诊断（页号、报关号、抬头、缺失的 `rows[n].sources[m].字段`）；其余数量单独说明。该失败表示开票资料不齐，快照仍留证、申报比对仍可进行，不代表资料撤销或整轮拉取失败。海关审核提交时复核当前快照，资料不齐则拒绝生成电商开票任务；不再用柜号和申报单价兜底。
+
+同步保留逐页暂存；整轮成功后在同一短写事务内通过事件保存来源、只在本轮货柜号与实际装柜日期范围内核对消失，并完成作业。任何页失败不覆盖当前来源。旧快照缺少实际装柜日期时不在日期范围内误判为消失。分页不锁定整轮快照，开票前按柜号重新核对；不是可靠增量水位或撤销事件流。
 
 ## 配置与部署
 
@@ -25,6 +34,8 @@
 1. 0067 添加作业、计划协议代际及核对凭据；停用旧计划，将 queued/running 旧轮次终止为失败并保留游标、分页、统计、历史和说明。不将新版响应续接进旧轮次。
 2. 0068 为来源和观察历史标记代际，把旧来源标记待人工核对；不改旧 ID、不清空来源、不将旧资料 is_active 改成撤销，不改票据关联。
 3. 部署前检查本仓库迁移链，在发票目标库人工执行 `npm.cmd run db:upgrade`，再重启发票服务。启动不自动迁移，不运行真实 NS 写入作为验收步骤。新旧数据存在时拒绝降级删除协议隔离证据。
+
+实际装柜日期筛选新增 `0078_sync_logistics_loading_dates`：作业冻结起止日期，计划保存回扫天数。旧作业仍为无日期条件；已有计划的回扫天数保持空值，继续原全量行为，管理员重新保存计划后才按最近 N 天执行。每次计划触发按北京时间冻结起止自然日，范围包含执行当天；默认填写 7 天，可选 1～366 天。部署时先保证物流开放接口与 MySQL 侧车支持 `startDate` / `endDate` 和 `actualLoadingDate`，再启用日期计划。
 
 ## 旧身份切换
 
@@ -43,8 +54,8 @@
 | 接口 | 请求与响应 |
 | --- | --- |
 | GET /api/sync/logistics/plan | 原 plan、pull/save 和配置状态，新增 protocol、plan.pauseReason、cutover（旧来源份数、摘要、是否需要/已经确认、审核凭据） |
-| PUT /api/sync/logistics/plan | {revision,enabled,times}；停用可保存，启用须配置就绪且旧来源核对已确认；不会沿用旧计划自动启用 |
-| POST /api/sync/logistics/jobs | {requestId,containerNo,limit}；冻结 protocol，从首页开始；旧请求编号拒绝跨代复用 |
+| PUT /api/sync/logistics/plan | {revision,enabled,times,lookbackDays}；最近 1～366 天，停用可保存，启用须配置就绪且旧来源核对已确认；不会沿用旧计划自动启用 |
+| POST /api/sync/logistics/jobs | {requestId,containerNo,limit,startDate?,endDate?}；两个日期同时填写或都省略，冻结 protocol 和查询范围，从首页开始；旧请求编号拒绝跨代复用 |
 | GET /api/sync/logistics/jobs | 原分页结构，记录新增 protocol/protocolLabel；旧轮次和暂存不删除 |
 | GET /api/sync/logistics/jobs/{request_id} | 读取原轮次状态，不自动重发 |
 | POST /api/sync/logistics/cutover/confirm | {requestId,legacyDigest,reviewed:true,reference}；仅保存人工审核依据，不自动启用计划；范围已变或有活动轮次返回 409 |

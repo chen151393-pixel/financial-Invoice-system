@@ -30,13 +30,22 @@ const columns: Column<LogisticsJob>[] = [
       </>
     ),
   },
-  { key: "range", header: "柜号范围", render: (row) => row.containerNo || "当前全部 BR 资料" },
+  {
+    key: "range",
+    header: "查询范围",
+    render: (row) => (
+      <>
+        {row.containerNo || "全部货柜"}
+        <small>{row.startDate && row.endDate ? `实际装柜 ${row.startDate} 至 ${row.endDate}` : "不限实际装柜日期"}</small>
+      </>
+    ),
+  },
   {
     key: "phase",
     header: "状态",
     render: (row) => (
       <>
-        <Badge tone={row.phase === "completed" ? "success" : row.phase === "failed" ? "danger" : "neutral"}>
+        <Badge tone={row.result?.invoicingFailed ? "warning" : row.phase === "completed" ? "success" : row.phase === "failed" ? "danger" : "neutral"}>
           {row.statusLabel}
         </Badge>
         <small>{row.error}</small>
@@ -46,10 +55,30 @@ const columns: Column<LogisticsJob>[] = [
   { key: "read", header: "读取资料 / 页数", align: "right", render: (row) => `${row.read} / ${row.pages}` },
   {
     key: "saved",
-    header: "新增 / 更正或恢复 / 消失",
+    header: "新增 / 更正或恢复 / 消失 / 开票资料失败",
     align: "right",
     render: (row) =>
-      row.result ? `${row.result.created} / ${row.result.updated} / ${row.result.missing}` : "—",
+      row.result ? `${row.result.created} / ${row.result.updated} / ${row.result.missing} / ${row.result.invoicingFailed ?? 0}` : "—",
+  },
+  {
+    key: "issues",
+    header: "失败原因和缺失子字段",
+    render: (row) => row.result?.invoicingIssues?.length ? (
+      <details className="sync-logistics__issues">
+        <summary>查看 {row.result.invoicingFailed} 份开票资料问题</summary>
+        <ul>
+          {row.result.invoicingIssues.map((issue, index) => (
+            <li key={`${issue.declarationNo}:${issue.customsTitle}:${index}`}>
+              <strong>第 {issue.pageNo} 页 · {issue.declarationNo} · {issue.customsTitle}</strong>
+              <span>柜号 {issue.containerNo}；已保存来源快照，开票任务未放行。</span>
+              <ul>{issue.fields.map((field, fieldIndex) => <li key={`${field}:${fieldIndex}`}>{field}</li>)}</ul>
+              {issue.omittedFields > 0 && <span>另有 {issue.omittedFields} 个字段问题未在此展开。</span>}
+            </li>
+          ))}
+        </ul>
+        {(row.result.omittedDeclarations ?? 0) > 0 && <p>另有 {row.result.omittedDeclarations} 份资料未在此展开。</p>}
+      </details>
+    ) : "—",
   },
 ];
 
@@ -86,7 +115,7 @@ export function LogisticsSyncRecords() {
               columns={columns}
               rows={data.items}
               rowKey={(row) => row.requestId}
-              minWidth={960}
+              minWidth={1100}
             />
             {data.items.length === 0 && (
               <EmptyState

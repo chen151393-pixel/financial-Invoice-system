@@ -20,6 +20,8 @@ class LogisticsSnapshotCompleted:
     job_id: int
     container_no: str
     protocol: str = FINAL_PROTOCOL
+    start_date: str | None = None
+    end_date: str | None = None
 
 
 @dataclass(frozen=True)

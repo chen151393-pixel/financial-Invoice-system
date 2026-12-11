@@ -19,6 +19,8 @@ logistics_jobs = Table(
     Column("request_id", identifier(36), nullable=False, comment="幂等请求编号"),
     Column("owner", identifier(190), nullable=False, comment="发起管理员身份"),
     Column("container_no", identifier(190), nullable=False, comment="柜号，空为当前全部资料"),
+    Column("start_date", String(10), comment="实际装柜日期起，含当天；空为不按日期筛选"),
+    Column("end_date", String(10), comment="实际装柜日期止，含当天；空为不按日期筛选"),
     Column("page_limit", Integer, nullable=False, comment="每页资料份数上限；旧回传历史按分组扫描"),
     Column("trigger_type", identifier(20), nullable=False, comment="manual 手动或 schedule 定时"),
     Column("phase", identifier(20), nullable=False, comment="作业状态：queued/running/completed/failed"),

@@ -32,7 +32,7 @@ class LogisticsClient:
             return "请配置至少 32 字符的物流独立密钥 LOGISTICS_CUSTOMS_API_TOKEN"
         return None
 
-    def page(self, container_no, limit, cursor):
+    def page(self, container_no, limit, cursor, start_date=None, end_date=None):
         if reason := self.blocker():
             raise ApiError(503, reason)
         params = {"limit": limit}
@@ -40,6 +40,9 @@ class LogisticsClient:
             params["containerNo"] = container_no
         if cursor is not None:
             params["cursor"] = cursor
+        if start_date is not None:
+            params["startDate"] = start_date
+            params["endDate"] = end_date
         try:
             with httpx.Client(
                 transport=self.transport, timeout=30, follow_redirects=False, trust_env=False
