@@ -15,6 +15,7 @@ const statuses: readonly CustomsFilter[] = ["all", "matched", "different", "ns_m
 /** URL 只承载查询 UI 状态；合法业务条件和分页仍由后端校验。 */
 export function customsQueryFromParams(params: URLSearchParams): CustomsReceiptQuery {
   const status = params.get("status") as CustomsFilter | null;
+  const businessLine = params.get("businessLine") as "all" | "trade" | "ecommerce" | null;
   return {
     titleId: params.get("titleId") || "",
     contractNo: params.get("contractNo") || "",
@@ -26,6 +27,10 @@ export function customsQueryFromParams(params: URLSearchParams): CustomsReceiptQ
     exportTo: params.get("exportTo") || "",
     difference: (params.get("difference") || "") as CustomsSearch["difference"],
     status: status && statuses.includes(status) ? status : "all",
+    businessLine:
+      businessLine === "trade" || businessLine === "ecommerce" || businessLine === "all"
+        ? businessLine
+        : "all",
     page: 1,
     pageSize: 20,
   };

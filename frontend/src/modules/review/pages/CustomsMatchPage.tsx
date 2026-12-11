@@ -3,12 +3,14 @@ import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
+  BusinessLineFilter,
   Button,
   Card,
   CardFooter,
   CardHeader,
   EmptyState,
   ErrorState,
+  PageHeaderControls,
   Pagination,
   Segmented,
   Skeleton,
@@ -102,6 +104,24 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
       <LiveRefreshNotice error={live.error} />
       {!importing && <CustomsImportJobs jobs={imports.jobs} error={imports.error} />}
       {counts && <CustomsStats counts={counts} value={query.status} onSelect={setStatus} />}
+      <PageHeaderControls>
+        <BusinessLineFilter
+          value={query.businessLine}
+          disabled={busy}
+          onChange={(businessLine) => {
+            setSearchParams(
+              (current) => {
+                const next = new URLSearchParams(current);
+                if (businessLine !== "all") next.set("businessLine", businessLine);
+                else next.delete("businessLine");
+                return next;
+              },
+              { replace: true },
+            );
+            setQuery((current) => ({ ...current, businessLine, page: 1 }));
+          }}
+        />
+      </PageHeaderControls>
       <Card className="fr-panel">
         <CardHeader
           title={

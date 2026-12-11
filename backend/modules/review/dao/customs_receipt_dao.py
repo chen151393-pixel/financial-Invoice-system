@@ -1,6 +1,6 @@
 """海关回执头表与明细表的读写；不提交事务、不决定比对结果。"""
 
-from sqlalchemy import and_, case, func, insert, or_, select, true, update
+from sqlalchemy import and_, case, false, func, insert, or_, select, true, update
 
 from ..entity.customs_approval import customs_approvals as approvals
 from ..entity.customs_receipt import customs_receipt_lines as lines
@@ -144,6 +144,9 @@ def _conditions(filters):
     conditions = []
     if filters.get("title_id"):
         conditions.append(receipts.c.title_id == filters["title_id"])
+    if filters.get("business_numbers") is not None:
+        numbers = filters["business_numbers"]
+        conditions.append(receipts.c.declaration_no.in_(numbers) if numbers else false())
     if filters.get("exact_number"):
         conditions.append(receipts.c.declaration_no == filters["exact_number"])
     elif filters.get("numbers"):

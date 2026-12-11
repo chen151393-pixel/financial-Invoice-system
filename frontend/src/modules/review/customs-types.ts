@@ -170,6 +170,7 @@ export interface CustomsSearch {
 export interface CustomsReceiptQuery extends CustomsSearch {
   exactDeclarationNo?: string;
   status: CustomsFilter;
+  businessLine: "all" | "trade" | "ecommerce";
   page: number;
   pageSize: number;
 }

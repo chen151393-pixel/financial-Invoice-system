@@ -7,14 +7,27 @@
 from decimal import Decimal, InvalidOperation
 
 from ..dao import logistics_declaration_dao as dao
+from ..dao import logistics_declaration_source_dao
+from ..policy.logistics_invoicing_policy import invoicing_issues
 
 
 def declarations_by_ids(connection, ids, *, logistics_scope=""):
     """{来源主键: 比对用报关来源}；未找到或不属于当前环境的主键不会出现在结果中。"""
     wanted = sorted({int(value) for value in ids if value})
+    return {row["id"]: _declaration(row) for row in dao.snapshots_by_ids(connection, logistics_scope, wanted)}
+
+
+def sources_by_ids(connection, ids):
+    """{物流来源主键: [PO/箱单来源行]}；供开票任务按稳定 ID 使用，不参与海关比对。"""
+    wanted = sorted({int(value) for value in ids if value})
+    return logistics_declaration_source_dao.by_declarations(connection, wanted)
+
+
+def invoicing_issues_by_ids(connection, ids):
+    """{物流来源主键: 开票字段问题}；审核提交时读取当前快照复核。"""
+    wanted = sorted({int(value) for value in ids if value})
     return {
-        row["id"]: _declaration(row)
-        for row in dao.snapshots_by_ids(connection, logistics_scope, wanted)
+        row["id"]: invoicing_issues(row["snapshot"] or {}) for row in dao.heads_by_ids(connection, wanted)
     }
 
 

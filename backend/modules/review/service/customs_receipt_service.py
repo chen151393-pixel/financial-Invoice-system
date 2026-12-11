@@ -36,7 +36,7 @@ from ..vo.customs_receipt_vo import (
     RematchResult,
 )
 from .approval_progress_reader import read_progress
-from .customs_approval_service import approval_views, approved_receipt_ids
+from .customs_approval_service import approval_views, approved_receipt_ids, logistics_approval_view
 from .customs_receipt_parser import parse
 
 STATUS_FILTERS = {
@@ -187,6 +187,14 @@ class CustomsReceiptService:
         if self.engine is None:
             raise ApiError(503, "业务数据库未配置")
 
+    def _business_numbers(self, connection, business_line):
+        """按实时来源归属返回该业务线的回执报关号集合，供列表与计数按业务线过滤。"""
+        numbers = [row["declaration_no"] for row in dao.ids(connection)]
+        origins = self.origin_reader(connection, numbers)
+        return [
+            number for number in numbers if origins.get(number, {}).get("businessLine") == business_line
+        ]
+
     def import_file(self, body, owner):
         _require_operator(owner)
         self._require_engine()
@@ -300,6 +308,8 @@ class CustomsReceiptService:
                 # 审核、回执和任务必须来自同一读视图。
                 if connection.dialect.name == "mysql":
                     connection = connection.execution_options(isolation_level="REPEATABLE READ")
+                if query.businessLine in ("trade", "ecommerce"):
+                    filters["business_numbers"] = self._business_numbers(connection, query.businessLine)
                 counts = dao.status_counts(connection, filters)
                 kinds = dao.difference_counts(connection, filters, KIND_FILTERS)
                 items = dao.item_count(connection, filters)
@@ -324,14 +334,21 @@ class CustomsReceiptService:
                 views = []
                 approvals = approval_views(connection, heads, lines)
                 for head in heads:
-                    view, ns_id, _, status, result = approvals[head["id"]]
+                    origin = origins[head["declaration_no"]]
+                    if origin["sourceSystem"] == "logistics":
+                        # 电商审核视图由物流快照比对给出，token 与提交口径一致。
+                        view = logistics_approval_view(
+                            connection, head, lines[head["id"]], origin, self.logistics_reader
+                        )[0]
+                        _, ns_id, _, status, result = approvals[head["id"]]
+                    else:
+                        view, ns_id, _, status, result = approvals[head["id"]]
                     current = {
                         **head,
                         "ns_declaration_id": ns_id,
                         "match_status": status,
                         "match_result": result,
                     }
-                    origin = origins[head["declaration_no"]]
                     if origin["sourceSystem"] in {"logistics", "ambiguous"}:
                         # 电商比对本轮接入：明细取回执当前版本，来源取物流快照，与保存结论口径一致。
                         current.update(
@@ -346,7 +363,8 @@ class CustomsReceiptService:
                         )
                     item = receipt(current, lines[head["id"]], view)
                     item = item.model_copy(update=origin)
-                    item.approval = apply_origin(item.approval, origin, ns_id)
+                    if origin["sourceSystem"] != "logistics":
+                        item.approval = apply_origin(item.approval, origin, ns_id)
                     # 物流无母/子采购；不显示外贸双审核或开票任务进度。
                     item.approvalProgress = (
                         progress[head["id"]]

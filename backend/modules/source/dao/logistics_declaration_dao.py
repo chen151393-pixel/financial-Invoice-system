@@ -30,7 +30,7 @@ def version(connection, values):
     connection.execute(insert(versions).values(**values))
 
 
-def missing(connection, scope, job_id, container_no, protocol):
+def missing(connection, scope, job_id, container_no, protocol, start_date=None, end_date=None):
     query = select(heads).where(
         heads.c.scope_key == scope,
         heads.c.protocol == protocol,
@@ -39,6 +39,9 @@ def missing(connection, scope, job_id, container_no, protocol):
     )
     if container_no:
         query = query.where(heads.c.container_no == container_no)
+    if start_date:
+        loading_date = heads.c.snapshot["actualLoadingDate"].as_string()
+        query = query.where(loading_date >= start_date, loading_date <= end_date)
     return connection.execute(query.order_by(heads.c.id).with_for_update()).mappings().all()
 
 
@@ -122,6 +125,14 @@ def snapshots_by_ids(connection, scope, head_ids):
         heads.c.is_active.is_(True),
         heads.c.id.in_(head_ids),
     )
+    return [dict(row) for row in connection.execute(query).mappings()]
+
+
+def heads_by_ids(connection, head_ids):
+    """按来源主键读取当前有效资料（含 scope_key 与快照），供电商开票单元派生使用。"""
+    if not head_ids:
+        return []
+    query = select(heads).where(heads.c.is_active.is_(True), heads.c.id.in_(head_ids))
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
