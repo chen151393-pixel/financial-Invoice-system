@@ -24,6 +24,13 @@ purchase_orders = Table(
     ),
     Column("ns_account", String(100), comment="NS 账套标识，用于隔离正式、沙箱等来源", nullable=False),
     Column(
+        "business_line",
+        String(20),
+        nullable=False,
+        server_default="trade",
+        comment="业务归属：trade 外贸（NS 同步）、ecommerce 电商（物流派生的开票单元）",
+    ),
+    Column(
         "ns_internal_id",
         String(190),
         comment="NS 来源身份；与账套组合识别记录。公司身份可能带记录类型前缀",
@@ -56,6 +63,11 @@ purchase_orders = Table(
         ID,
         ForeignKey("source_companies.id", name="fk_source_purchase_company"),
         comment="采购公司本地主键，指向 source_companies.id",
+    ),
+    Column(
+        "logistics_declaration_id",
+        ID,
+        comment="电商派生子采购单的物流来源主键，逻辑指向 source_logistics_declarations.id；外贸为空",
     ),
     Column("currency", String(20), comment="业务币种代码，例如 CNY；不是汇率"),
     Column("total_amount", Numeric(24, 6), comment="来源单头的整单金额；不能与行金额重复累加"),
@@ -106,6 +118,7 @@ purchase_orders = Table(
     Index("ix_source_purchase_no", "ns_account", "order_no"),
     Index("ix_source_purchase_pl", "ns_account", "pl_no"),
     Index("ix_source_purchase_supplier", "supplier_id"),
+    Index("ix_source_purchase_logistics", "logistics_declaration_id"),
     CheckConstraint(
         "parent_relation_status IN ('unknown','no_parent','linked')", name="ck_source_purchase_parent_status"
     ),

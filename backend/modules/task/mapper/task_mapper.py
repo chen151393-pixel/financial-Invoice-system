@@ -38,11 +38,16 @@ def order_numbers(lines, names):
 
 def summary(task, lines, names, contact=None):
     supplier = names["suppliers"].get(task["supplier_id"]) or {}
+    numbers = order_numbers(lines, names)
+    record_no = task["record_no"] or ""
+    # 电商无 CD 号，列表与详情用柜号（子采购单号）兜底展示
+    if task["business_line"] == "ecommerce" and not record_no:
+        record_no = numbers[0] if numbers else ""
     return TaskSummary(
         businessLine=task["business_line"],
         id=str(task["id"]),
         account=task["ns_account"],
-        recordNumber=task["record_no"] or "",
+        recordNumber=record_no,
         declarationNumber=(names.get("declarations", {}).get(task["customs_declaration_id"]) or {}).get(
             "declaration_no"
         )
@@ -58,7 +63,7 @@ def summary(task, lines, names, contact=None):
         createdAt=iso(task["created_at"]),
         reviewRevision=task["review_revision"],
         predecessorTaskIds=[str(i) for i in task["predecessor_task_ids"] or []],
-        orderNumbers=order_numbers(lines, names),
+        orderNumbers=numbers,
         lineCount=len(lines),
         expectedAmount=expected_total(lines),
         **followup_fields(task, lines, contact),
@@ -156,15 +161,19 @@ SKIPPED = {
 }
 
 
-def documents_description(documents_ready, missing):
+def documents_description(documents_ready, missing, business_line="trade"):
     """资料准备节点只表达子采购合同是否归档；其余完结仍缺的资料一并列出，避免误读为资料已齐。"""
+    if business_line == "ecommerce":
+        # 电商合同随通知实时生成，不落共享盘，没有归档动作可以表达
+        others = [name for name in missing if name != CONTRACT]
+        return f"合同随通知生成；完结仍缺：{'、'.join(others)}" if others else "合同随通知实时生成"
     if not documents_ready:
         return "保存子采购合同到共享盘"
     others = [name for name in missing if name != CONTRACT]
     return f"子采购合同已归档；完结仍缺：{'、'.join(others)}" if others else "子采购合同已归档"
 
 
-def steps(status, documents_ready, notification_sent, notification_label, completion_reason="", missing=()):
+def steps(status, documents_ready, notification_sent, notification_label, completion_reason="", missing=(), business_line="trade"):
     """六个节点各按自身事实判断是否完成（发票可能先于合同或通知到达）。
 
     进度按已发生的业务事实推进：当前节点为最后一个已完成节点之后的第一个未完成节点；
@@ -174,10 +183,11 @@ def steps(status, documents_ready, notification_sent, notification_label, comple
     received = status in ("partially_received", "documents_incomplete", "completed")
     invoiced = status in ("documents_incomplete", "completed")
     completed = status == "completed"
+    review_label = "海关审核" if business_line == "ecommerce" else "财务审核"
     # 节点标识与详情页分区、采购任务台的节点筛选一致
     nodes = [
-        ("review", "财务审核", "审核已通过", True),
-        ("documents", "资料准备", documents_description(documents_ready, missing), documents_ready),
+        ("review", review_label, "审核已通过", True),
+        ("documents", "资料准备", documents_description(documents_ready, missing, business_line), documents_ready),
         ("notification", "通知供应商", notification_label, notification_sent),
         ("invoices", "等待收票", "已收到发票" if received else "等待供应商开票", received),
         ("comparison", "发票比对", "全部任务行已结束" if invoiced else "收票后在发票比对页审核", invoiced),

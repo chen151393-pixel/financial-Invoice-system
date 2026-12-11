@@ -36,6 +36,9 @@ def release_if_ready(connection, declaration_id, events):
     receipt = customs_receipt_dao.heads_by_numbers(connection, [head["declaration_no"]]).get(
         head["declaration_no"]
     )
+    saved_origin = (receipt or {}).get("match_result") or {}
+    if saved_origin.get("sourceSystem") != "ns" or saved_origin.get("sourceId") != declaration_id:
+        return
     approval = (
         customs_approval_dao.current(connection, receipt, declaration_id, current_digest) if receipt else None
     )

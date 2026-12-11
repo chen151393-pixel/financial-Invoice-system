@@ -17,7 +17,10 @@ def sections(detail):
                     declarationNumber=member.declarationNumber,
                     reviewRevision=member.reviewRevision,
                     customsStatusLabel="已通过",
-                    financeStatusLabel="已通过",
+                    # 电商只做海关审核，没有财务审核环节
+                    financeStatusLabel="不适用（电商单审）"
+                    if member.businessLine == "ecommerce"
+                    else "已通过",
                     orderCount=0,
                 ),
                 set(),
@@ -46,6 +49,26 @@ def sections(detail):
     archived = sum(doc.status == "ready" for doc in detail.documents)
     pending_signed = sum(not doc.uploaded for doc in detail.signedContracts)
     ready = total > 0 and archived == total
+    signed_summary = (
+        f"{pending_signed} 份待补齐"
+        if pending_signed
+        else "回签合同已齐"
+        if detail.signedContracts
+        else "暂无回签合同"
+    )
+    if detail.task.businessLine == "ecommerce":
+        # 电商合同不落共享盘：随通知实时生成，没有归档数与下载动作可展示
+        detail.preparation = TaskPreparation(
+            contractCount=total,
+            archivedCount=total,
+            contractsReady=True,
+            contractSummary="合同随通知生成，不保存共享盘",
+            declarationCount=len(declarations),
+            signedPendingCount=pending_signed,
+            signedSummary=signed_summary,
+            note="电商子采购合同在发送通知时按当前子采购单实时生成；完结前需补齐回签合同。",
+        )
+        return detail
     detail.preparation = TaskPreparation(
         contractCount=total,
         archivedCount=archived,
@@ -53,11 +76,7 @@ def sections(detail):
         contractSummary=f"{archived} / {total} 已归档" if total else "暂无子采购合同",
         declarationCount=len(declarations),
         signedPendingCount=pending_signed,
-        signedSummary=f"{pending_signed} 份待补齐"
-        if pending_signed
-        else "回签合同已齐"
-        if detail.signedContracts
-        else "暂无回签合同",
+        signedSummary=signed_summary,
         note="全部子采购合同已齐，可前往通知供应商；报关资料与回签合同在任务完结前补齐。"
         if ready
         else "请先将全部子采购合同归档；报关资料与回签合同在任务完结前补齐。",

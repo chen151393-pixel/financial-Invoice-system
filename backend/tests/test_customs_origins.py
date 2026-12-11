@@ -90,10 +90,9 @@ def test_same_title_can_contain_ns_trade_and_logistics_ecommerce(schema_engine, 
     assert (items["LOG001"].sourceSystem, items["LOG001"].businessLine) == ("logistics", "ecommerce")
     assert items["REAL870"].titleName == items["LOG001"].titleName == "同一抬头"
     assert items["LOG001"].approvalProgress is None
-    assert not items["LOG001"].approval.allowed
-    # 电商明细比对已接入：来源与回执一致时给出真实结论，审核仍因电商审核未接入而拒绝。
+    # 电商明细比对与单审已接入：来源唯一且两侧一致时可审核。
+    assert items["LOG001"].approval.allowed
     assert (items["LOG001"].status, items["LOG001"].statusLabel) == ("matched", "一致")
-    assert "电商海关审核尚未接入" in items["LOG001"].approval.reason
     with schema_engine.connect() as connection:
         head = (
             connection.execute(select(customs_receipts).where(customs_receipts.c.declaration_no == "LOG001"))

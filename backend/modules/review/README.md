@@ -8,6 +8,14 @@
 
 当前只实现电商来源识别，没有接通电商正式明细比对或海关审核；物流回执明确显示待接入，不显示外贸财务审核及采购任务进度，不将物流 ID 写入 `ns_declaration_id`。同号多份当前来源拒绝审核；物流整轮提交会更新回执的来源归属，外贸放行不再沿用归属已变化的回执审核。其他物流环境不参与当前归属。旧 API 状态键 `ns_missing/ns_duplicate` 保留兼容，界面合称“来源待处理”。
 
+## 电商海关审核与开票放行（2026-12-10 晚）
+
+电商海关审核已接入（单审，不做财务审核）。`policy.customs_origin_policy.approval_origin_reason` 不再因 `logistics` 来源拒绝审核；审核视图由 `customs_approval_service.logistics_approval_view()` 比对物流快照与回执明细，审核记录复用 `review_customs_approvals`（`customs_declaration_id` 存物流来源主键、`source_sha256` 存物流快照摘要），电商不写 `ns_declaration_id`。
+
+审核通过后发布 `EcommerceApproved`（携带海关回执明细与物流来源主键），由 source 订阅生成电商子采购单，再经 `EcommerceInvoicingReady` 由 task 生成电商开票任务。外贸 `release_if_ready` 双审链路保持不变。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
+
+海关回执列表 `POST /api/review/customs-receipts/query` 新增 `businessLine: all | trade | ecommerce`，按实时来源归属（`customs_origins_by_number` 的 `businessLine`）过滤回执与计数；`all` 不过滤。前端海关回执页顶部新增业务归属切换。
+
 ## 电商（物流来源）明细比对（2026-12-10）
 
 物流来源的报关明细只存在于 `source_logistics_declarations.snapshot`，由 `source.public.logistics_declarations_by_ids(connection, ids, logistics_scope=...)` 只读映射为比对行：品名取 `declarationName`、单位取 `declarationUnit`、数量取 `quantity`、金额取 `totalAmount`、币种取 `currency`，不换算单位、不计算开票金额。物流单号在来源表内不唯一，因此读取按来源主键而不是单号。

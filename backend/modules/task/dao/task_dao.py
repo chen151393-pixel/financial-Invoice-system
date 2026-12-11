@@ -88,8 +88,9 @@ def conditions(
     """
     result = []
     if business_line is not None:
-        # 首期“全部”仅包含已接入的外贸；电商不能借未接入规则参与金额和办理范围。
-        result.append(false() if business_line == "ecommerce" else tasks.c.business_line == "trade")
+        # trade/ecommerce 按业务线过滤；all 不过滤（电商开票任务已接入）
+        if business_line in ("trade", "ecommerce"):
+            result.append(tasks.c.business_line == business_line)
     # 独立条件取交集；空匹配集合必须返回空结果，不能按未筛选处理。
     if record_no:
         result.append(tasks.c.record_no.contains(record_no, autoescape=True))
@@ -189,7 +190,8 @@ def supplier_ids(connection, account, *, business_line=None):
     if account:
         query = query.where(tasks.c.ns_account == account)
     if business_line is not None:
-        query = query.where(false() if business_line == "ecommerce" else tasks.c.business_line == "trade")
+        if business_line in ("trade", "ecommerce"):
+            query = query.where(tasks.c.business_line == business_line)
     return list(connection.execute(query).scalars())
 
 

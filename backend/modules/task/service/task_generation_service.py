@@ -150,3 +150,62 @@ def _create(connection, event, key, lines, now, predecessors):
         connection, task_id, [line.purchase_order_id for line in lines], event.approved_by, now
     )
     return task_id
+
+
+def on_ecommerce_invoicing_ready(connection, event):
+    """电商海关审核通过（单审）后生成电商开票任务。
+
+    task_tasks.review_id 存海关审核记录 id（电商无财务审核）；customs_declaration_id 存物流来源主键；
+    record_no 置空（电商无 CD 号）；任务行 review_line_id 以电商子采购行 id 占位（无 review_lines）。
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    key = group_key(event.supplier_id, event.company_id, event.currency, event.purchase_order_id)
+    task_id = task_dao.insert_task(
+        connection,
+        {
+            "review_id": event.approval_id,
+            "business_line": "ecommerce",
+            "ns_account": event.ns_account,
+            "customs_declaration_id": event.logistics_declaration_id,
+            "record_no": None,
+            "supplier_id": event.supplier_id,
+            "company_id": event.company_id,
+            "currency": event.currency,
+            "group_key": key,
+            # 电商合同不落共享盘，随通知实时生成：生成任务即可通知，不进入待保存子采购合同
+            "status": "notify_pending",
+            "review_revision": 1,
+        },
+        now,
+    )
+    task_line_dao.insert_lines(
+        connection,
+        [
+            {
+                "task_id": task_id,
+                "review_line_id": line.purchase_line_id,
+                "purchase_basis_id": None,
+                "purchase_order_id": event.purchase_order_id,
+                "purchase_line_id": line.purchase_line_id,
+                "expected_quantity": line.quantity,
+                "unit": line.unit,
+                "expected_amount": line.amount,
+                "status": "open",
+            }
+            for line in event.lines
+        ],
+        now,
+    )
+    event_dao.append(
+        connection,
+        {
+            "task_id": task_id,
+            "from_status": None,
+            "to_status": "notify_pending",
+            "reason": f"电商海关审核通过（{event.declaration_no}），生成开票任务；合同随通知生成，不保存共享盘",
+            "actor": event.approved_by,
+            "details": {"logisticsDeclarationId": event.logistics_declaration_id},
+        },
+        now,
+    )
+    return task_id

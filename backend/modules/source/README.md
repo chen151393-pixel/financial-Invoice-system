@@ -6,7 +6,15 @@
 
 两表协议适配：新旧来源与观察历史分别标记 `customs-final-v2` / `returns-v1`，完整新版轮次不会将尚未转换的旧资料标成撤销。保存 `versionId/versionNo/confirmedAt/publishedAt` 及 nullable 兼容时间的完整原文；旧来源只供人工核对，归属读取不冒充当前最终版。`public.logistics_legacy_state` 为 sync 提供旧来源审核范围摘要，不自动迁移身份或修改票据关联。新增列由 0068 迁移维护；本机 test 已执行，其他环境须分别核验。
 
+## 报关项来源行（2026-12-11）
+
+物流最终版新增 `rows[].sources`：报关项汇入的 PO/箱单行，保留 `poLineId` / `packingLineId` 稳定 ID、供应商、PO 号、含税单价、全额含税金额、数量与 `allocatedQuantity`。该关系为多对一 / 多对多，不按品名猜配。同步保存时整单替换当前版本到 `source_logistics_declaration_sources`（迁移 `0076`）；旧版本来源保留在 `source_logistics_versions.snapshot`。只读门面 `logistics_declaration_sources_by_ids(connection, ids)` 按物流来源主键返回当前来源行，供电商开票任务生成使用；空 `sources` 表示历史档案尚无来源明细，不等于业务撤销。
+
+`policy/logistics_invoicing_policy.py` 统一诊断开票必需的来源子字段；同步结果记录逐单问题，原始快照仍保存。海关审核提交及电商子采购生成均复核当前快照，缺字段时拒绝生成任务，不再按柜号和申报单价兜底。缺稳定 ID 的来源行只留在原始快照中供核对，不写入来源行表。
+
 `entity/logistics_declaration.py`、对应 DAO/Service 保存当前物流资料与本地观察历史。身份为环境摘要＋`declarationId`，不伪造 NS 身份，不将多抬头资料合并为唯一报关号。sync 在完整轮次事务中发布事件，source 订阅保存版本及标记消失/更正/恢复待人工复核；金额数量保留原文，不自动转成开票依据。`public.logistics_run_counts` 提供本轮只读统计，`/api/source/logistics/declarations` 为同步管理员提供来源分页与版本详情。配置、接口及尚未接入电商审核/开票的边界见[物流同步说明](../../../docs/logistics-customs-sync.md)。
+
+电商子采购合同（2026-12-11）：`service/ecommerce_contract_service.py` 按子采购单实时生成 XLSX，**不写共享盘、不写归档表**，供 task 在发送通知时取内存字节。单头读取 `purchase_order_dao.ecommerce_heads`（含柜号、报关号、采购抬头、供应商名），明细取当前有效子采购行；字段口径在 `policy/ecommerce_contract_policy.py`：需方为采购抬头、请购单号用真实报关号、采购单号为子采购单号、交货期从单号内嵌 `YYYYMMDD` 提取，供方地址/联系方式与供方代码无来源时留空。只读门面 `ecommerce_contracts(connection, order_ids)` / `ecommerce_contract_names(...)`。`source_purchase_orders.logistics_declaration_id`（迁移 `0077`）记录所属物流来源，外贸为空。
 
 ## 子采购合同本地 Excel（2026-12-02）
 

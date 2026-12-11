@@ -8,6 +8,7 @@ from .service.basis_reader import basis_versions as basis_versions
 from .service.basis_reader import current_bases as current_bases
 from .service.contract_reader import contract_customs_context as contract_customs_context
 from .service.customs_export_reader import customs_export_dates as customs_export_dates
+from .service.ecommerce_review_reader import ecommerce_approvals_current as ecommerce_approvals_current
 from .service.settlement_reader import settlement_consignee_names as settlement_consignee_names
 from .service.settlement_reader import settlement_declaration_lines as settlement_declaration_lines
 from .service.settlement_reader import settlement_declarations as settlement_declarations
@@ -52,6 +53,10 @@ __all__ = [
     "InvoiceReady",
     "PurchaseBasisInvalidated",
     "CustomsReceiptsSaved",
+    "EcommerceApproved",
+    "EcommerceReceiptLine",
+    # 电商任务依据：海关审核仍对应当前回执版本
+    "ecommerce_approvals_current",
 ]
 
 
@@ -72,3 +77,27 @@ class PurchaseBasisInvalidated:
 @dataclass(frozen=True)
 class InvoiceReady(ReviewApproved):
     """海关与财务两项当前版本均已审核，允许生成开票任务。"""
+
+
+@dataclass(frozen=True)
+class EcommerceReceiptLine:
+    """电商海关审核冻结的一条海关回执明细，供 source 生成电商子采购行。"""
+
+    item_no: str
+    name: str
+    specification: str | None
+    deal_quantity: Decimal | None
+    deal_unit: str
+    currency: str | None
+
+
+@dataclass(frozen=True)
+class EcommerceApproved:
+    """电商海关审核通过（单审），在同一事务内通知 source 生成电商子采购单并进入开票任务。"""
+
+    receipt_id: int
+    declaration_no: str
+    logistics_declaration_id: int
+    approval_id: int
+    approved_by: str
+    lines: tuple[EcommerceReceiptLine, ...]

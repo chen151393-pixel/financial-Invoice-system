@@ -5,6 +5,7 @@ from .customs_declaration import customs_declarations
 from .customs_line import customs_lines
 from .customs_purchase_link import customs_purchase_links
 from .logistics_declaration import logistics_declarations, logistics_versions
+from .logistics_declaration_source import logistics_declaration_sources
 from .parent_order import parent_orders
 from .parent_order_line import parent_order_lines
 from .purchase_order import purchase_orders
@@ -33,6 +34,7 @@ SOURCE_TABLES = tuple(
 
 __all__ = [
     "logistics_declarations",
+    "logistics_declaration_sources",
     "logistics_versions",
     "SOURCE_TABLES",
     "companies",

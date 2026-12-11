@@ -52,15 +52,21 @@ def board_facts(connection, rows, *, node_only=False, node_facts=None):
         saved = archived.get(row["id"], set())
         notice = latest.get(row["id"])
         completion = document_mapper.completion_of(
-            order_ids, saved, declarations.get(row["customs_declaration_id"], {}), signed
+            order_ids,
+            saved,
+            declarations.get(row["customs_declaration_id"], {}),
+            signed,
+            row["business_line"],
         )
         steps = task_mapper.steps(
             row["status"],
-            bool(order_ids) and set(order_ids) <= saved,
+            # 电商合同随通知生成，没有共享盘归档事实，资料准备节点按已完成处理
+            True if row["business_line"] == "ecommerce" else bool(order_ids) and set(order_ids) <= saved,
             bool(notice and notice["status"] == "sent"),
             notification_mapper.status_label(notice),
             completion.reason,
             completion.missing,
+            business_line=row["business_line"],
         )
         result[row["id"]] = {
             "lines": own[row["id"]],

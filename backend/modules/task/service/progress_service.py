@@ -79,14 +79,19 @@ def apply_receipt(connection, line, quantity, amount, closed, now, receipt=None)
     )
 
 
-def base_status(connection, task_id, order_ids):
-    """收票前的节点：由通知与合同的实际记录得出，不保存额外状态。"""
-    latest = notification_dao.latest(connection, task_id)
+def base_status(connection, task, order_ids):
+    """收票前的节点：由通知与合同的实际记录得出，不保存额外状态。
+
+    电商合同随通知生成、没有归档事实，收票前固定为待通知。
+    """
+    latest = notification_dao.latest(connection, task["id"])
     if latest and latest["status"] == "sent":
         return "awaiting_invoice"
+    if task["business_line"] == "ecommerce":
+        return "notify_pending"
     archived = {
         doc["purchase_order_id"]
-        for doc in document_dao.by_task(connection, task_id)
+        for doc in document_dao.by_task(connection, task["id"])
         if doc["status"] == "archived"
     }
     return "notify_pending" if order_ids and set(order_ids) <= archived else "documents_pending"
@@ -101,7 +106,13 @@ def task_missing_documents(connection, task, order_ids):
     }
     declaration = declaration_document_dao.by_declarations(connection, [task["customs_declaration_id"]])
     signed = signed_contract_dao.by_orders(connection, order_ids)
-    return missing_documents(order_ids, archived, declaration.get(task["customs_declaration_id"], {}), signed)
+    return missing_documents(
+        order_ids,
+        archived,
+        declaration.get(task["customs_declaration_id"], {}),
+        signed,
+        task["business_line"],
+    )
 
 
 def refresh_task(connection, task, actor, reason, now):
@@ -114,7 +125,7 @@ def refresh_task(connection, task, actor, reason, now):
     order_ids = sorted({line["purchase_order_id"] for line in lines})
     ready = not task_missing_documents(connection, task, order_ids)
     target = task_progress(
-        [line["status"] for line in lines], base_status(connection, task["id"], order_ids), ready
+        [line["status"] for line in lines], base_status(connection, task, order_ids), ready
     )
     if target == "documents_incomplete" and task["status"] == "completed":
         # 2026-10-23 前已完成的任务不因新规则回退，资料规则只约束之后进入完结的任务

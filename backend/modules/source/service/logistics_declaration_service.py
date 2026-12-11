@@ -8,6 +8,7 @@ from backend.core.errors import ApiError
 from backend.integrations.logistics.contract import FINAL_PROTOCOL, LEGACY_PROTOCOL
 
 from ..dao import logistics_declaration_dao as dao
+from ..dao import logistics_declaration_source_dao
 
 
 def _history(connection, head_id, values, job_id):
@@ -80,6 +81,13 @@ def on_logistics_declarations_fetched(connection, event):
             dao.change(connection, head_id, values)
         else:
             head_id = dao.create(connection, values)
+        logistics_declaration_source_dao.replace(
+            connection,
+            head_id,
+            values["version_id"],
+            record.get("rows") or [],
+            now,
+        )
         if not previous or changed:
             _history(connection, head_id, values, event.job_id)
 
@@ -87,7 +95,15 @@ def on_logistics_declarations_fetched(connection, event):
 def on_logistics_snapshot_completed(connection, event):
     if event.protocol != FINAL_PROTOCOL:
         return
-    for previous in dao.missing(connection, event.scope, event.job_id, event.container_no, event.protocol):
+    for previous in dao.missing(
+        connection,
+        event.scope,
+        event.job_id,
+        event.container_no,
+        event.protocol,
+        event.start_date,
+        event.end_date,
+    ):
         values = {
             "is_active": False,
             "review_required": True,

@@ -69,7 +69,9 @@ class DeliverySubmitService:
         group = self.channel.group(corp, data["binding"]["chat_id"])
         if group["userid"] != data["binding"]["owner_userid"]:
             raise ApiError(409, "实际群主与供应商绑定不一致，请重新维护供应商群")
-        files, contents = read_files(data, self.settings.subpo_archive_root)
+        # 合同字节在第二个只读连接中读取或生成，外部群查询不占用数据库连接。
+        with self.engine.connect() as connection:
+            files, contents = read_files(data, self.settings.subpo_archive_root, connection)
         frozen = snapshot(data, corp, group, files)
         return frozen, contents, group
 

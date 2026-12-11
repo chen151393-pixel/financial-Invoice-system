@@ -67,7 +67,7 @@ from .modules.matching.service.workbench_service import WorkbenchService
 from .modules.review.controller.customs_receipt_controller import create_router as customs_receipt_router
 from .modules.review.controller.review_controller import create_router as review_router
 from .modules.review.policy.customs_import_policy import JSON_BODY_LIMITS as CUSTOMS_IMPORT_BODY_LIMITS
-from .modules.review.public import InvoiceReady, PurchaseBasisInvalidated, ReviewApproved
+from .modules.review.public import EcommerceApproved, InvoiceReady, PurchaseBasisInvalidated, ReviewApproved
 from .modules.review.service.calculation_service import CalculationService, request_calculation
 from .modules.review.service.calculation_worker import CalculationWorker
 from .modules.review.service.customs_approval_service import CustomsApprovalService
@@ -138,8 +138,9 @@ from .modules.source.controller.logistics_declaration_controller import (
 from .modules.source.controller.relation_rebuild_controller import create_router as source_relation_router
 from .modules.source.controller.supplier_controller import create_router as source_supplier_router
 from .modules.source.controller.vendor_bill_controller import create_router as vendor_bill_router
-from .modules.source.public import DeclarationService, SourceChanged, SourceDirectory
+from .modules.source.public import DeclarationService, EcommerceInvoicingReady, SourceChanged, SourceDirectory
 from .modules.source.public import SubpoContractSource as SourceContracts
+from .modules.source.service.ecommerce_order_service import on_ecommerce_approved
 from .modules.source.service.logistics_declaration_service import (
     LogisticsDeclarationService,
     on_logistics_declarations_fetched,
@@ -219,7 +220,7 @@ from .modules.task.service.supplier_owner_service import SupplierOwnerService
 from .modules.task.service.supplier_profile_service import SupplierProfileService
 from .modules.task.service.supplier_task_service import SupplierTaskService
 from .modules.task.service.task_board_service import TaskBoardService
-from .modules.task.service.task_generation_service import on_review_approved
+from .modules.task.service.task_generation_service import on_ecommerce_invoicing_ready, on_review_approved
 from .modules.task.service.task_service import TaskService
 from .modules.task.service.wecom_directory_service import WecomDirectoryService
 from .modules.task.service.wecom_directory_worker import WecomDirectoryWorker
@@ -378,6 +379,9 @@ def create_events(*, writeback_queue_enabled=True):
     events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events=events))
     events.subscribe(InvoiceReady, on_task_review_approved)
     events.subscribe(ReviewApproved, partial(on_finance_approved, events=events))
+    # 电商单审链路：海关审核通过 → source 生成电商子采购单 → task 生成电商开票任务
+    events.subscribe(EcommerceApproved, partial(on_ecommerce_approved, events=events))
+    events.subscribe(EcommerceInvoicingReady, on_ecommerce_invoicing_ready)
     events.subscribe(SourceChanged, request_calculation)
     events.subscribe(ReviewApproved, request_calculation)
     events.subscribe(InvoiceChanging, ledger_service.on_invoice_changing)
@@ -452,7 +456,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.include_router(
         customs_receipt_router(
             customs_receipts,
-            CustomsApprovalService(engine, events, origin_reader=customs_origin_reader),
+            CustomsApprovalService(
+                engine, events, origin_reader=customs_origin_reader, logistics_reader=customs_logistics_reader
+            ),
             customs_imports,
         )
     )

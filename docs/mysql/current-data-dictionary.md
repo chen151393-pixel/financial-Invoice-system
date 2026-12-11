@@ -2251,6 +2251,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `request_id` | `VARCHAR(36)` | 幂等请求编号 |
 | `owner` | `VARCHAR(190)` | 发起管理员身份 |
 | `container_no` | `VARCHAR(190)` | 柜号，空为当前全部资料 |
+| `start_date` / `end_date` | `VARCHAR(10)` | 实际装柜日期起止，含当天；均为空表示不限日期。迁移 `0078` 新增 |
 | `page_limit` | `INTEGER` | 每页资料份数上限；旧回传历史按分组扫描 |
 | `trigger_type` | `VARCHAR(20)` | manual 手动或 schedule 定时 |
 | `phase` | `VARCHAR(20)` | 作业状态：queued/running/completed/failed |
@@ -2294,6 +2295,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `revision` | `INTEGER` | 编辑版本 |
 | `enabled` | `BOOLEAN` | 是否启用 |
 | `times` | `JSON` | 北京时间 HH:mm 时点列表 |
+| `lookback_days` | `INTEGER` | 最近 N 个北京时间自然日；空为旧计划全量行为。迁移 `0078` 新增 |
 | `next_run_at` | `DATETIME` | 下次执行时间，UTC |
 | `created_at` | `DATETIME` | 本地记录创建时间，UTC |
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
@@ -2320,6 +2322,31 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `last_job_id` | `BIGINT` | 最近出现的 sync 作业 ID，无跨模块外键 |
 | `revision` | `INTEGER` | 本地观察版本 |
 | `snapshot` | `JSON` | 当前原始快照；金额数量字符串，不计算开票金额 |
+| `created_at` | `DATETIME` | 本地记录创建时间，UTC |
+| `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
+
+
+### source_logistics_declaration_sources｜物流报关项与 PO/箱单行的来源分配；多对一 / 多对多关系
+
+迁移：`0076_source_logistics_declaration_sources`；本地定义不代表目标库已升级。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `BIGINT` | 本地自增主键 |
+| `declaration_id` | `BIGINT` | 物流来源主键 |
+| `version_id` | `VARCHAR(190)` | 所属最终版本 ID |
+| `line_no` | `VARCHAR(40)` | 报关项序号 rows[].sequence |
+| `po_line_id` | `VARCHAR(190)` | 采购 PO 行稳定 ID |
+| `packing_line_id` | `VARCHAR(190)` | 箱单行稳定 ID |
+| `purchase_order_no` | `VARCHAR(150)` | 供应商采购订单号 |
+| `custom_order_no` | `VARCHAR(150)` | 自定义订单号 |
+| `supplier` | `VARCHAR(255)` | 供应商名称原文 |
+| `sku_code` | `VARCHAR(150)` | 来源行 SKU |
+| `tax_included_unit_price` | `DECIMAL(24, 8)` | 含税单价（人民币），不参与报关金额换算 |
+| `tax_included_amount` | `DECIMAL(24, 6)` | 该 PO/箱单行全额含税金额，不参与报关金额换算 |
+| `quantity` | `DECIMAL(26, 8)` | 该 PO/箱单行总数量 |
+| `unit` | `VARCHAR(50)` | 该 PO/箱单行单位 |
+| `allocated_quantity` | `DECIMAL(26, 8)` | 实际汇入本报关项的数量 |
 | `created_at` | `DATETIME` | 本地记录创建时间，UTC |
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
 

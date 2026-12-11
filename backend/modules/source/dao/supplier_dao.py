@@ -149,6 +149,30 @@ def manual_named(connection, normalized):
     return dict(row) if row else None
 
 
+def resolve_ecommerce(connection, name, now):
+    """按规范化名称解析电商供应商主档；上游已明确提供供应商名，缺失时按名称建档。"""
+    if not name:
+        return None
+    normalized = normalize_name(name)[:255]
+    existing = manual_named(connection, normalized)
+    if existing:
+        return existing["id"]
+    return connection.execute(
+        insert(suppliers).values(
+            business_line="ecommerce",
+            ns_account=None,
+            ns_internal_id=None,
+            name=name[:255],
+            name_normalized=normalized,
+            revision=1,
+            updated_by="",
+            is_active=True,
+            created_at=now,
+            updated_at=now,
+        )
+    ).inserted_primary_key[0]
+
+
 def save_manual(connection, supplier_id, name, normalized, actor, now):
     values = {"name": name, "name_normalized": normalized, "updated_by": actor, "updated_at": now}
     if supplier_id is None:

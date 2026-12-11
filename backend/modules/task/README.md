@@ -1,5 +1,23 @@
 # task 模块：开票跟进
 
+## 电商开票任务接入（2026-12-10 晚）
+
+电商海关审核通过（单审）后生成电商开票任务：`review` 发布 `EcommerceApproved` → `source` 生成电商子采购单（`business_line=ecommerce`）→ 发布 `EcommerceInvoicingReady` → `task_generation_service.on_ecommerce_invoicing_ready` 生成 `business_line=ecommerce` 任务。电商无财务审核，`task_tasks.review_id` 存海关审核记录 id、`customs_declaration_id` 存物流来源主键、`record_no` 置空，任务行 `review_line_id` 以电商子采购行 id 占位。
+
+开票跟进（board）放开电商：`policy.business_line_policy.availability` 对 `ecommerce` 返回 `allowed=true`，`task_dao.conditions` / `supplier_ids` / `workbench_task_dao.read` 按业务线过滤（`all` 不过滤）。应收看板（recovery）仍只开放外贸，用 `recovery_availability` 单独拒绝电商。迁移 `0075_source_purchase_business_line` 为子采购单冻结业务归属。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
+
+## 电商合同随通知生成、不落共享盘（2026-12-11）
+
+按用户决定，电商子采购合同**不保存共享盘**，改为发送通知时按当前子采购行实时生成：
+
+- 任务生成即 `notify_pending`，不再进入「待保存子采购合同」；电商没有归档动作，`document_dao` 不产生记录。
+- `delivery_snapshot.read_files(data, root, connection)` 按业务线分流：外贸仍读共享盘已归档合同；电商调 `source.public.ecommerce_contracts` 取内存字节，文件名 `<柜号>_<供应商简称>.xlsx`，附件数量与大小上限沿用外贸规则。
+- `basis_guard` 电商分支改为核对「海关审核记录仍对应当前回执版本 + 物流来源摘要未变」（`review.public.ecommerce_approvals_current` + `source.public.logistics_declarations_by_ids`），不查 `purchase_basis`。
+- 完结条件 `document_policy.missing_documents` 电商只要求回签合同；节点「资料准备」显示「合同随通知实时生成」，详情页隐藏合同归档与报关资料区块，回签合同上传保留。
+- `supplier_filename_name` 迁至 `backend/core/names.py`，外贸归档与电商附件共用一套简称规则。
+
+验证：`backend/tests/task/test_ecommerce_contract_delivery.py`；前端 `frontend/tests/task-documents.test.mjs` 覆盖电商隐藏归档区块。
+
 ## 应收与跟进业务归属筛选（2026-12-09，第一阶段）
 
 `POST /api/task/recovery/query`、`/export` 与 `POST /api/task/board/query`（含现有 `/api/tasks/board/query` 别名）接收 `businessLine: all | trade | ecommerce`，省略保持旧客户端外贸范围。新版三个采购页面默认显式提交 `all`。响应增加 `businessLine` 与 `availability: {allowed, reason}`；任务摘要、应收分组和任务明细返回真实归属。列表、节点数、卡片、图表、候选与导出采用同一业务线范围，并保留原月份、逾期和金额口径。

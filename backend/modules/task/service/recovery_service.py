@@ -17,7 +17,7 @@ from backend.modules.source.public import supplier_owner_directory
 
 from ..dao import supplier_owner_dao
 from ..policy import recovery_policy as policy
-from ..policy.business_line_policy import ECOMMERCE_REASON, availability
+from ..policy.business_line_policy import RECOVERY_ECOMMERCE_REASON, recovery_availability
 from ..vo.recovery_vo import RecoveryBoard, RecoveryExport
 from .supplier_owner_reader import china_today
 from .workbench_reader import workbench_tasks
@@ -149,8 +149,8 @@ class RecoveryService:
 
     def export(self, query, now=None):
         """导出当前条件下清单的全部任务（不分页），逐任务一行。"""
-        if not availability(query.businessLine)["allowed"]:
-            raise ApiError(409, ECOMMERCE_REASON)
+        if not recovery_availability(query.businessLine)["allowed"]:
+            raise ApiError(409, RECOVERY_ECOMMERCE_REASON)
         board = self.browse(query.model_copy(update={"page": 1, "pageSize": EXPORT_LIMIT}), now)
         return export_csv(board)
 
@@ -185,7 +185,7 @@ class RecoveryService:
         )
         return RecoveryBoard(
             businessLine=query.businessLine,
-            availability=availability(query.businessLine),
+            availability=recovery_availability(query.businessLine),
             today=today.isoformat(),
             month=month,
             monthLabel="全部月份" if month == "all" else f"{policy.month_label(month)}出口",

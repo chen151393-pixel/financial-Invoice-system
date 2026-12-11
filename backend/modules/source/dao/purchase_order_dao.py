@@ -1,6 +1,6 @@
 """子采购单与子采购行。"""
 
-from sqlalchemy import String, func, literal, or_, select, update
+from sqlalchemy import String, func, insert, literal, or_, select, update
 
 from ..entity import (
     companies,
@@ -10,6 +10,9 @@ from ..entity import (
     raw_records,
     sales_orders,
     suppliers,
+)
+from ..entity import (
+    logistics_declarations as logistics,
 )
 from . import document_dao
 
@@ -26,6 +29,67 @@ def save(connection, account, document, now):
         document["lines"],
         now,
     )
+
+
+def insert_ecommerce_order(connection, head, lines, now):
+    """电商开票单元：独立于 NS 同步，不依赖 raw_records，直接插入子采购单与子采购行。"""
+    order_id = connection.execute(
+        insert(purchase_orders).values(**head, created_at=now, updated_at=now)
+    ).inserted_primary_key[0]
+    line_ids = []
+    for line in lines:
+        line_ids.append(
+            connection.execute(
+                insert(purchase_order_lines).values(
+                    **line, purchase_order_id=order_id, created_at=now, updated_at=now
+                )
+            ).inserted_primary_key[0]
+        )
+    return order_id, line_ids
+
+
+def ecommerce_orders(connection, logistics_declaration_id):
+    """该物流来源已派生的电商子采购单；用于重复审核时避免重复建单。"""
+    rows = connection.execute(
+        select(purchase_orders.c.id, purchase_orders.c.ns_internal_id, purchase_orders.c.order_no).where(
+            purchase_orders.c.logistics_declaration_id == logistics_declaration_id,
+        )
+    ).mappings()
+    return {row["ns_internal_id"]: dict(row) for row in rows}
+
+
+def ecommerce_heads(connection, order_ids):
+    """电商子采购单连同物流来源（柜号、报关号、采购抬头）与供应商名称，供合同生成使用。"""
+    if not order_ids:
+        return []
+    query = (
+        select(
+            purchase_orders.c.id,
+            purchase_orders.c.ns_account,
+            purchase_orders.c.business_line,
+            purchase_orders.c.order_no,
+            purchase_orders.c.currency,
+            purchase_orders.c.supplier_id,
+            purchase_orders.c.company_id,
+            purchase_orders.c.logistics_declaration_id,
+            suppliers.c.name.label("supplier_name"),
+            companies.c.name.label("company_name"),
+            logistics.c.container_no,
+            logistics.c.declaration_no,
+            logistics.c.customs_title,
+        )
+        .select_from(
+            purchase_orders.outerjoin(suppliers, suppliers.c.id == purchase_orders.c.supplier_id)
+            .outerjoin(companies, companies.c.id == purchase_orders.c.company_id)
+            .outerjoin(
+                logistics,
+                logistics.c.id == purchase_orders.c.logistics_declaration_id,
+            )
+        )
+        .where(purchase_orders.c.id.in_(order_ids))
+        .order_by(purchase_orders.c.id)
+    )
+    return [dict(row) for row in connection.execute(query).mappings()]
 
 
 def find_ids(connection, account, ns_ids):

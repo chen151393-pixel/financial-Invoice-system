@@ -1,4 +1,4 @@
-"""采购首期业务归属：冻结身份、统计分页导出一致，未接入电商不冒充空台账。"""
+"""业务归属过滤：开票跟进按外贸／电商分别统计，应收与回写仍未接入电商。"""
 
 from datetime import UTC, datetime
 
@@ -34,25 +34,28 @@ def test_legacy_default_and_strict_query_values(model):
 @pytest.mark.parametrize("group_by", ["supplier", "declaration"])
 def test_board_filters_before_grouping_counts_and_paging(engine, app_services, approved, group_by):
     assert approved["business_line"] == "trade"
-    # 隔离的未来电商记录刻意复用同一供应商、抬头、账套，不能被合并办理扩入外贸。
+    # 同一供应商、抬头的电商任务：按业务线切换分别统计，全部口径两者都计入。
     with engine.begin() as connection:
         values = dict(connection.execute(select(tasks).where(tasks.c.id == approved["id"])).mappings().one())
         values.pop("id")
         values.update(business_line="ecommerce", group_key="f" * 64)
         connection.execute(tasks.insert().values(**values))
     service = TaskBoardService(engine, app_services["tasks"].directory, app_services["tasks"])
-    for line in ("all", "trade"):
-        result = service.browse(TaskBoardQuery(businessLine=line, groupBy=group_by, pageSize=1))
-        assert result.availability.allowed and result.businessLine == line
-        assert result.total == result.openTotal == 1
-        assert sum(node.count for node in result.nodes) == 1
-        assert result.items[0].task.businessLine == "trade"
-        assert result.items[0].task.id == str(approved["id"])
-        assert result.items[0].taskIds in ([], [str(approved["id"])])
-    empty = service.browse(TaskBoardQuery(businessLine="ecommerce", groupBy=group_by))
-    assert not empty.availability.allowed and "尚未接入" in empty.availability.reason
-    assert not empty.items and not empty.suppliers
-    assert empty.total == empty.openTotal == sum(node.count for node in empty.nodes) == 0
+    trade = service.browse(TaskBoardQuery(businessLine="trade", groupBy=group_by, pageSize=1))
+    assert trade.availability.allowed and trade.businessLine == "trade"
+    assert trade.total == trade.openTotal == 1
+    assert sum(node.count for node in trade.nodes) == 1
+    assert trade.items[0].task.businessLine == "trade"
+    assert trade.items[0].task.id == str(approved["id"])
+    assert trade.items[0].taskIds in ([], [str(approved["id"])])
+    ecommerce = service.browse(TaskBoardQuery(businessLine="ecommerce", groupBy=group_by, pageSize=1))
+    assert ecommerce.availability.allowed and ecommerce.businessLine == "ecommerce"
+    assert ecommerce.total == ecommerce.openTotal == 1
+    assert ecommerce.items[0].task.businessLine == "ecommerce"
+    everything = service.browse(TaskBoardQuery(businessLine="all", groupBy=group_by, pageSize=1))
+    assert everything.availability.allowed and everything.businessLine == "all"
+    assert everything.total == everything.openTotal == 2
+    assert sum(node.count for node in everything.nodes) == 2
     with engine.connect() as connection:
         assert task_dao.get(connection, approved["id"])["status"] == approved["status"]
 

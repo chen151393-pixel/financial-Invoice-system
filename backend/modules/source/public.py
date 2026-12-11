@@ -1,6 +1,7 @@
 """source 对外只读门面与来源变化事件。"""
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from backend.core.unit_labels import unit_label
 
@@ -15,6 +16,7 @@ from .policy.declared_price_policy import (
     declared_unit_price_cny,
     pick_sales_order,
 )
+from .policy.logistics_invoicing_policy import invoicing_issues as logistics_invoicing_issues
 from .service.contract_service import SubpoContractSource
 from .service.customs_number_reader import declarant_names_by_number as declarant_names_by_number
 from .service.customs_number_reader import declaration_refs_by_number as declaration_refs_by_number
@@ -25,9 +27,13 @@ from .service.customs_origin_reader import (
 )
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
+from .service.ecommerce_contract_service import contracts as ecommerce_contracts
+from .service.ecommerce_contract_service import filenames as ecommerce_contract_names
 from .service.logistics_declaration_reader import (
     declarations_by_ids as logistics_declarations_by_ids,
 )
+from .service.logistics_declaration_reader import invoicing_issues_by_ids as logistics_invoicing_issues_by_ids
+from .service.logistics_declaration_reader import sources_by_ids as logistics_declaration_sources_by_ids
 from .service.logistics_legacy_reader import logistics_legacy_state
 from .service.purchase_context import line_declarations, purchase_lines, supplier_line_ids
 from .service.workbench_reader import workbench_declarations, workbench_line_labels, workbench_purchases
@@ -38,6 +44,12 @@ __all__ = [
     "customs_origins_by_number",
     # 物流来源明细只读（review）：{来源主键: 比对用报关来源}，行口径为上游申报单位与总金额
     "logistics_declarations_by_ids",
+    "logistics_declaration_sources_by_ids",
+    "logistics_invoicing_issues",
+    "logistics_invoicing_issues_by_ids",
+    # 电商子采购合同：通知时实时生成字节，不写共享盘、不留归档记录
+    "ecommerce_contracts",
+    "ecommerce_contract_names",
     "logistics_job_numbers",
     "logistics_run_counts",
     "supplier_owner_directory",
@@ -80,6 +92,8 @@ __all__ = [
     # 海关回执比对（review）：按真实报关单号读取有效报关单与报关口径行
     "declarations_by_number",
     "SourceChanged",
+    "EcommerceInvoicingReady",
+    "EcommerceOrderLine",
 ]
 
 
@@ -88,3 +102,30 @@ class SourceChanged:
     ns_account: str
     purchase_line_ids: tuple[int, ...]
     reason: str = "采购来源关键内容变化，需重新审核"
+
+
+@dataclass(frozen=True)
+class EcommerceInvoicingReady:
+    """电商子采购单已生成，允许 task 生成电商开票任务。"""
+
+    purchase_order_id: int
+    declaration_no: str
+    logistics_declaration_id: int
+    approval_id: int
+    ns_account: str
+    order_no: str
+    currency: str | None
+    supplier_id: int | None
+    company_id: int | None
+    approved_by: str
+    lines: tuple["EcommerceOrderLine", ...]
+
+
+@dataclass(frozen=True)
+class EcommerceOrderLine:
+    """电商子采购行（开票口径），task 据此生成电商任务行。"""
+
+    purchase_line_id: int
+    quantity: "Decimal | None"
+    unit: str | None
+    amount: "Decimal | None"

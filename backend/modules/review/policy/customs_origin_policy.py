@@ -2,8 +2,7 @@
 
 
 def approval_origin_reason(origin, ns_id):
-    if origin["sourceSystem"] == "logistics":
-        return "已识别物流电商来源；明细比对已接入，电商海关审核尚未接入"
+    # 电商（物流来源）明细比对已接入，海关审核在本阶段放开；不再因来源归属直接拒绝。
     if origin["sourceSystem"] == "ambiguous":
         return origin["sourceReason"]
     if origin["sourceSystem"] == "ns" and origin["sourceId"] != ns_id:

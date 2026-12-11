@@ -25,8 +25,6 @@ def approved_current_receipts(connection):
 
 
 def current(connection, head, declaration_id, source_sha256):
-    if (head.get("match_result") or {}).get("sourceSystem", "ns") != "ns":
-        return None
     query = select(customs_approvals).where(
         customs_approvals.c.receipt_id == head["id"],
         customs_approvals.c.receipt_revision == head["revision"],
@@ -36,6 +34,31 @@ def current(connection, head, declaration_id, source_sha256):
     )
     row = connection.execute(query).mappings().first()
     return dict(row) if row else None
+
+
+def current_by_ids(connection, approval_ids):
+    """{审核 ID: {来源主键, 来源摘要}}；只保留仍对应当前回执版本的审核。"""
+    wanted = sorted({int(value) for value in approval_ids if value})
+    if not wanted:
+        return {}
+    query = (
+        select(
+            customs_approvals.c.id,
+            customs_approvals.c.customs_declaration_id,
+            customs_approvals.c.source_sha256,
+            customs_approvals.c.receipt_id,
+        )
+        .select_from(
+            customs_approvals.join(
+                customs_receipts,
+                (customs_approvals.c.receipt_id == customs_receipts.c.id)
+                & (customs_approvals.c.receipt_revision == customs_receipts.c.revision)
+                & (customs_approvals.c.receipt_sha256 == customs_receipts.c.content_sha256),
+            )
+        )
+        .where(customs_approvals.c.id.in_(wanted))
+    )
+    return {row["id"]: dict(row) for row in connection.execute(query).mappings()}
 
 
 def approve(connection, values, now):
