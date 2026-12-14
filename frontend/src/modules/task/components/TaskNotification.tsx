@@ -25,6 +25,7 @@ export function TaskNotification({
   delivery: DeliveryController;
 }) {
   const notification = detail.notification;
+  const ecommerce = detail.task.businessLine === "ecommerce";
   const messageId = useId();
   const [copiedMessage, setCopiedMessage] = useState<string | null>(null);
   const [draft, setDraft] = useState({
@@ -67,7 +68,12 @@ export function TaskNotification({
     try {
       await navigator.clipboard.writeText(draft.message);
       setCopiedMessage(draft.message);
-      setFeedback({ error: false, text: "通知正文已复制，请在企微外部群粘贴，并从共享盘添加对应合同。" });
+      setFeedback({
+        error: false,
+        text: ecommerce
+          ? "通知正文已复制。人工发送时，请从「资料准备」下载本次通知对应的合同。"
+          : "通知正文已复制，请在企微外部群粘贴，并从共享盘添加对应合同。",
+      });
     } catch {
       setFeedback({ error: true, text: "复制失败，请选中通知正文手动复制。" });
     }
@@ -135,13 +141,27 @@ export function TaskNotification({
               <span className="itn-files__collapse">收起</span>
             </summary>
             <div className="itn-files__content">
-              <PurchaseContracts
-                documents={detail.notificationDocuments ?? detail.documents}
-                label="本次通知合同清单"
-              />
+              {ecommerce ? (
+                notification.attachments?.length ? (
+                  <ul aria-label="本次通知合同清单">
+                    {notification.attachments.map((name, index) => (
+                      <li key={index}>{name}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="it-help">本次通知暂无可用合同，请核实子采购单。</p>
+                )
+              ) : (
+                <PurchaseContracts
+                  documents={detail.notificationDocuments ?? detail.documents}
+                  label="本次通知合同清单"
+                />
+              )}
             </div>
           </details>
-          <p className="it-help">企微群发由系统上传合同；人工发送时请从共享盘添加。正文不包含内部路径。</p>
+          {!ecommerce && (
+            <p className="it-help">企微群发由系统上传合同；人工发送时请从共享盘添加。正文不包含内部路径。</p>
+          )}
         </section>
       </div>
       <div className="itn-actions" role="group" aria-label="通知操作">

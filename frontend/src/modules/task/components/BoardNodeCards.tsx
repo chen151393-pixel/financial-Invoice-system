@@ -48,8 +48,8 @@ export function BoardNodeCards({
           compact
           glyph="进"
           tone="primary"
-          label="进行中任务"
-          value={`${openTotal} 个`}
+          label="全部进行中"
+          value={`${openTotal} 组`}
           note="未完成、未被替代"
           selected={value === ""}
           onSelect={() => onChange("")}
@@ -62,7 +62,7 @@ export function BoardNodeCards({
           glyph={NODE_GLYPHS[node.key]}
           tone={node.count > 0 ? (NODE_STAT_TONES[node.key] ?? "neutral") : "neutral"}
           label={node.label}
-          value={`${node.count} 个`}
+          value={`${node.count} 组`}
           note={node.hint}
           selected={value === node.key}
           onSelect={() => onChange(node.key)}

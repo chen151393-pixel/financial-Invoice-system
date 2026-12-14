@@ -18,6 +18,7 @@
 }
 .tb-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-control);
   padding: 16px 20px;
 }
@@ -98,11 +99,18 @@
 /* 任务卡片：摘要与六节点流程常驻。 */
 .tb-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 16px 18px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-surface);
+}
+.tb-item__supplier {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-small);
+  overflow-wrap: anywhere;
 }
 .tb-item__head {
   display: grid;

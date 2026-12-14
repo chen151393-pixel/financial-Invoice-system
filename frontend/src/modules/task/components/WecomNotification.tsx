@@ -10,9 +10,7 @@ export function WecomNotification({ controller: ui }: { controller: DeliveryCont
   return (
     <section className="itn-history task-wecom" aria-label="企微群发">
       <h3>企微群发</h3>
-      <p className="it-help">
-        从已归档合同上传附件，提交后由群主在企微确认。目标群以预览中的供应商绑定为准。
-      </p>
+      <p className="it-help">系统上传合同附件，提交后由群主在企微确认。目标群以预览中的供应商绑定为准。</p>
       {ui.error && <p role="alert">{ui.error}</p>}
       {ui.loading ? (
         <p role="status">正在读取发送记录…</p>

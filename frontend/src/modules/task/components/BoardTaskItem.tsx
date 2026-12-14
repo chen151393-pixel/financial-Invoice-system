@@ -1,9 +1,11 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { supplierTaskPath, taskPath } from "../../../app/paths";
-import { Alert, Badge, Progress, Stepper } from "../../../shared/components/ui";
+import { Alert, Badge, DataTable, Progress, Stepper } from "../../../shared/components/ui";
 import { money } from "../../../shared/format/money";
 import type { BoardItem } from "../types/board";
 import { NODE_GLYPHS, NODE_TONES } from "./BoardNodeCards";
+
+type Selection = { checked: boolean; disabled: boolean; onToggle: () => void };
 
 /**
  * 开票跟进的任务卡片：摘要与流程常驻，阻塞原因始终可见。
@@ -13,18 +15,31 @@ import { NODE_GLYPHS, NODE_TONES } from "./BoardNodeCards";
 export function BoardTaskItem({
   item,
   selection,
+  memberSelection,
 }: {
   item: BoardItem;
-  selection?: { checked: boolean; disabled: boolean; onToggle: () => void };
+  selection?: Selection;
+  memberSelection?: (id: string) => Selection;
 }) {
+  const [boardParams] = useSearchParams();
   const { task } = item;
+  const members = item.grouped ? [] : (item.members ?? []);
+  const multiple = members.length > 0;
+  const ecommerce = task.businessLine === "ecommerce";
   const title = item.grouped
     ? task.supplier
-    : `${task.recordNumber || "CD 号缺失"} · ${task.declarationNumber || "真实报关单号待补充"}`;
-  const name = `${task.supplier} ${task.recordNumber}`;
-  const detailPath = item.grouped
-    ? supplierTaskPath(task.id, task.status === "completed")
-    : taskPath(task.id);
+    : ecommerce
+      ? `${task.containerNo || "柜号待补充"}_${task.company}`
+      : `${task.recordNumber || "CD 号缺失"} · ${task.declarationNumber || "真实报关单号待补充"}`;
+  const name = ecommerce
+    ? `${task.supplier} ${task.containerNo || ""}`.trim()
+    : `${task.supplier} ${task.recordNumber}`;
+  function detailLocation(id: string, grouped: boolean, completed: boolean) {
+    const params = new URLSearchParams(boardParams);
+    if (grouped && completed) params.set("completed", "1");
+    return { pathname: grouped ? supplierTaskPath(id) : taskPath(id), search: params.toString() };
+  }
+  const detailPath = detailLocation(task.id, Boolean(item.grouped || ecommerce), task.status === "completed");
   return (
     <article className="tb-item" aria-labelledby={`tb-item-${task.id}`}>
       <header className="tb-item__head">
@@ -45,14 +60,20 @@ export function BoardTaskItem({
         </div>
         <div className="tb-item__summary">
           <div className="tb-item__title">
-            <h3 id={`tb-item-${task.id}`}>
-              <Link to={detailPath}>{title}</Link>
-            </h3>
+            <h3 id={`tb-item-${task.id}`}>{multiple ? title : <Link to={detailPath}>{title}</Link>}</h3>
             <Badge tone={NODE_TONES[item.currentNode]}>{item.currentLabel}</Badge>
           </div>
           <p className="tb-item__meta">
-            <span>{item.grouped ? task.recordNumber || "CD 号缺失" : task.supplier}</span>
-            <span>{task.company}</span>
+            <span>
+              {multiple && !item.grouped
+                ? `${item.supplierCount} 家供应商 · ${ecommerce ? `${task.orderNumbers.length} 份合同` : `${members.length} 个任务`}`
+                : item.grouped && ecommerce
+                  ? [`${task.orderNumbers.length} 份合同`, task.containerNo].filter(Boolean).join(" · ")
+                  : item.grouped
+                    ? task.recordNumber || "CD 号缺失"
+                    : task.supplier}
+            </span>
+            {(!ecommerce || item.grouped) && <span>{task.company}</span>}
           </p>
         </div>
         <div className="tb-item__money">
@@ -73,15 +94,17 @@ export function BoardTaskItem({
         </div>
         <div className="tb-item__aside">
           <span className="tb-item__waiting">{task.waitingLabel || "等待情况待获取"}</span>
-          <div className="tb-item__actions">
-            <Link
-              className="ui-button ui-button--secondary ui-button--sm"
-              to={detailPath}
-              aria-label={`${name} 跟进详情`}
-            >
-              跟进详情
-            </Link>
-          </div>
+          {!multiple && (
+            <div className="tb-item__actions">
+              <Link
+                className="ui-button ui-button--secondary ui-button--sm"
+                to={detailPath}
+                aria-label={`${name} 跟进详情`}
+              >
+                跟进详情
+              </Link>
+            </div>
+          )}
         </div>
       </header>
 
@@ -92,8 +115,72 @@ export function BoardTaskItem({
       )}
 
       <div className="tb-item__flow">
-        <Stepper label={`${task.supplier} 任务节点`} steps={item.steps} compact />
+        <Stepper label={`${title} 任务节点`} steps={item.steps} compact />
       </div>
+      {multiple && (
+        <DataTable
+          label={`${title} 供应商跟进明细`}
+          rows={members}
+          rowKey={({ task }) => task.id}
+          density="compact"
+          minWidth={720}
+          columns={[
+            {
+              key: "supplier",
+              header: "供应商",
+              render: (member) => {
+                const choice = member.notifyRecord.allowed && memberSelection?.(member.task.id);
+                return (
+                  <span className="tb-item__supplier">
+                    {choice && (
+                      <input
+                        className="tb-item__check"
+                        type="checkbox"
+                        checked={choice.checked}
+                        disabled={choice.disabled}
+                        onChange={choice.onToggle}
+                        aria-label={`选择 ${member.task.supplier} ${ecommerce ? title : member.task.orderNumbers.join("、")}，用于批量登记已通知`}
+                      />
+                    )}
+                    {member.task.supplier}
+                  </span>
+                );
+              },
+            },
+            {
+              key: "orders",
+              header: ecommerce ? "合同份数" : "子采购单号",
+              render: ({ task }) =>
+                ecommerce ? `${task.orderNumbers.length} 份` : task.orderNumbers.join("、") || "—",
+            },
+            {
+              key: "status",
+              header: "当前节点",
+              render: (member) => <Badge tone={NODE_TONES[member.currentNode]}>{member.currentLabel}</Badge>,
+            },
+            {
+              key: "amount",
+              header: `待收金额（${task.currency}）`,
+              align: "right",
+              render: ({ task }) => money(task.outstandingAmount),
+            },
+            {
+              key: "detail",
+              header: "操作",
+              align: "right",
+              width: "100px",
+              render: ({ task }) => (
+                <Link
+                  to={detailLocation(task.id, ecommerce, task.status === "completed")}
+                  aria-label={`${task.supplier} ${ecommerce ? title : task.orderNumbers.join("、")} 跟进详情`}
+                >
+                  跟进详情
+                </Link>
+              ),
+            },
+          ]}
+        />
+      )}
     </article>
   );
 }

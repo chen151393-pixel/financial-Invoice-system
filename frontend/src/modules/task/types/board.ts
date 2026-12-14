@@ -11,21 +11,27 @@ export interface BoardNode {
   count: number;
 }
 
-export interface BoardItem {
-  grouped?: boolean;
-  taskIds?: string[];
+export interface BoardMember {
   task: TaskSummary;
-  steps: TaskStep[];
   currentNode: BoardNodeKey;
   currentLabel: string;
-  nextAction: string;
-  blockedReason: string;
-  missing: string[];
   // 能否勾选后批量登记“线下已通知”，由后端判断；提交时后端逐个任务重新校验
   notifyRecord: Capability;
   // 后端给出的实际登记范围，不能用合并卡片的完整 taskIds 替代。
   notifyTargets: NotifyBatchTarget[];
   notifyScopeRevision: string;
+  notifyMemberIds?: string[];
+}
+
+export interface BoardItem extends BoardMember {
+  grouped?: boolean;
+  taskIds?: string[];
+  members?: BoardMember[];
+  supplierCount?: number;
+  steps: TaskStep[];
+  nextAction: string;
+  blockedReason: string;
+  missing: string[];
 }
 
 export interface NotifyBatchTarget {
@@ -38,6 +44,7 @@ export interface NotifyBatchTarget {
 export interface NotifyBatchGroup {
   id: string;
   scopeRevision: string;
+  memberIds?: string[];
   targets: NotifyBatchTarget[];
 }
 
@@ -55,6 +62,7 @@ export interface NotifyGroupBatchResult {
 }
 
 export interface TaskBoard {
+  selectionLimit: number;
   businessLine?: BusinessLine;
   availability?: BusinessAvailability;
   nodes: BoardNode[];
@@ -76,6 +84,10 @@ export interface TaskBoardQuery {
   createdTo?: string;
   keyword: string;
   supplierName?: string;
+  companyName?: string;
+  declarationNo?: string;
+  containerNo?: string;
+  // 旧链接条件沿用原含义。
   recordNo?: string;
   purchaseOrderNo?: string;
   supplierId: string;

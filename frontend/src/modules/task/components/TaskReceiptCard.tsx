@@ -61,7 +61,11 @@ export function TaskReceiptCard({
                   width: "42%",
                   render: (row) => (
                     <div className="it-materials__file">
-                      <strong>{row.recordNumber || "CD 号待补充"}</strong>
+                      <strong>
+                        {row.businessLine === "ecommerce"
+                          ? row.declarationNumber || "报关单号待补充"
+                          : row.recordNumber || "CD 号待补充"}
+                      </strong>
                       <span>
                         {row.orderNumbers.length ? row.orderNumbers.join("、") : "子采购单号待补充"}
                       </span>

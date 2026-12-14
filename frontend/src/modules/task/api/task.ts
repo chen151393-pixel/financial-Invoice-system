@@ -44,7 +44,7 @@ export const recordTaskNotification = (id: string, record: NotificationRecord) =
 // 通知日期按北京时间由后端校验保存；写操作不自动重试。
 export const recordNotificationGroups = (
   groupBy: "supplier" | "declaration",
-  groups: { id: string; scopeRevision: string }[],
+  groups: { id: string; scopeRevision: string; memberIds?: string[] }[],
   note: string,
   notifiedOn: string,
 ) =>

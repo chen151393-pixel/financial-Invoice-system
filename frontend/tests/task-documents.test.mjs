@@ -530,9 +530,34 @@ test("报关资料重试与回签上传只提交必要字段，失败时返回�
   ]);
 });
 
-test("电商任务不显示合同归档与报关资料，只提示合同随通知生成", () => {
+test("电商任务展示合同行并保留回签，不显示归档和报关资料", () => {
   const detail = {
     task: { businessLine: "ecommerce" },
+    contractAccess: { allowed: true, reason: "" },
+    contractRows: [
+      {
+        id: "9-1",
+        orderId: "9",
+        sources: [{ id: "1" }, { id: "2" }],
+        orderNumber: "EC-9-1",
+        name: "水杯",
+        quantity: "300",
+        unit: "个",
+        unitPrice: "12.00",
+        amount: "3600.00",
+      },
+      {
+        id: "9-2",
+        orderId: "9",
+        sources: [{ id: "3" }],
+        orderNumber: "EC-9-1",
+        name: "水杯",
+        quantity: "50",
+        unit: "套",
+        unitPrice: "20.00",
+        amount: "1000.00",
+      },
+    ],
     preparation: {
       contractSummary: "合同随通知生成，不保存共享盘",
       contractsReady: true,
@@ -571,6 +596,52 @@ test("电商任务不显示合同归档与报关资料，只提示合同随通�
   );
   assert.match(html, /随通知生成/);
   assert.match(html, /不保存共享盘/);
+  assert.match(html, /电商子采购合同行/);
+  assert.equal(html.match(/预览合同/g)?.length, 1);
+  assert.equal(html.match(/下载 Excel/g)?.length, 1);
+  assert.match(html, /查看来源（2）/);
+  assert.doesNotMatch(html, /全部下载 ZIP/);
+  const grouped = renderToStaticMarkup(
+    createElement(TaskDocuments, {
+      busy: null,
+      detail: {
+        ...detail,
+        grouped: true,
+        contractRows: [
+          ...detail.contractRows,
+          { ...detail.contractRows[0], id: "10-1", orderId: "10", orderNumber: "EC-10-1" },
+        ],
+      },
+    }),
+  );
+  assert.match(grouped, /全部下载 ZIP（2 份）/);
+  assert.equal(grouped.match(/预览合同/g)?.length, 2);
+  const blocked = renderToStaticMarkup(
+    createElement(TaskDocuments, {
+      busy: null,
+      detail: { ...detail, contractAccess: { allowed: false, reason: "采购来源已变化" } },
+    }),
+  );
+  assert.match(blocked, /采购来源已变化/);
+  assert.match(blocked, /<button[^>]*disabled[^>]*>预览合同/);
+  const legacy = renderToStaticMarkup(
+    createElement(TaskDocuments, {
+      busy: null,
+      detail: {
+        ...detail,
+        contractAccess: undefined,
+        contractRows: detail.contractRows.map((row) => ({ ...row, orderId: undefined, sources: undefined })),
+      },
+    }),
+  );
+  assert.match(legacy, /水杯/);
+  assert.match(legacy, /POB20260424035/);
+  assert.match(legacy, /当前服务未返回完整的合同资料/);
+  assert.match(legacy, /<button[^>]*disabled[^>]*>预览合同/);
+  assert.match(legacy, /<button[^>]*disabled[^>]*>下载 Excel/);
+  assert.doesNotMatch(legacy, /查看来源|全部下载 ZIP/);
+  assert.match(html, /EC-9-1[\s\S]*水杯[\s\S]*个[\s\S]*300[\s\S]*12\.00[\s\S]*3,600/);
+  assert.match(html, /水杯[\s\S]*套[\s\S]*50[\s\S]*20\.00/);
   assert.doesNotMatch(html, /报关资料清单|保存子采购合同到共享盘|重试保存/);
   // 回签合同仍需上传，任务完结依赖它
   assert.match(html, /POB20260424035[\s\S]*尚未上传/);

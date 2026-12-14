@@ -110,6 +110,29 @@ const notification = {
 };
 const controller = { items: [], loading: false, busy: false, error: "", preview: null, candidates: null };
 
+test("电商合并通知直接展示本次合同附件，不依赖共享盘归档", () => {
+  const attachments = ["1836_示例_EC-1-7.xlsx", "1836_示例_EC-2-7.xlsx"];
+  const html = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(TaskPanel, {
+        detail: {
+          grouped: true,
+          task: { businessLine: "ecommerce", supplier: "示例供应商", company: "示例公司" },
+          documents: [],
+          notificationDocuments: [],
+          notification: { ...notification, attachments },
+        },
+        delivery: controller,
+      }),
+    ),
+  );
+  for (const name of attachments) assert.ok(html.includes(name));
+  assert.match(html, /本次通知对应合同/);
+  assert.doesNotMatch(html, /实时生成并上传合同|预览与下载任务合同|共享盘|已归档合同/);
+});
+
 test("合并通知完整展示 11 份合同及各自状态，不按已归档附件名过滤", () => {
   const contracts = Array.from({ length: 11 }, (_, index) => ({
     taskId: String(index + 1),

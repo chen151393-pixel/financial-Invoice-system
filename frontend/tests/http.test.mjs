@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { http, HttpError, onForbidden, onUnauthorized } from "../src/shared/api/http.ts";
+import { http, httpFile, HttpError, onForbidden, onUnauthorized } from "../src/shared/api/http.ts";
+
+test("合同下载保留二进制和中文文件名，过期响应复用后端错误", async (t) => {
+  const filename = "1836_供应商.xlsx";
+  const bytes = new Uint8Array([80, 75, 255, 0]);
+  const fetchMock = t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(bytes, {
+        headers: { "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(filename) },
+      }),
+  );
+  const read = () => httpFile("/task/1/contracts/1/download", {}, new AbortController().signal);
+  const result = await read();
+  assert.equal(result.filename, filename);
+  assert.deepEqual(new Uint8Array(await result.blob.arrayBuffer()), bytes);
+  fetchMock.mock.mockImplementation(async () => Response.json({ error: "请重新预览" }, { status: 409 }));
+  await assert.rejects(read(), /请重新预览/);
+  fetchMock.mock.mockImplementation(async () => new Response("<html>proxy</html>"));
+  await assert.rejects(read(), /缺少文件名/);
+});
 
 test("明确的业务拒绝保留HTTP状态供表单恢复", async (t) => {
   t.mock.method(globalThis, "fetch", async () =>

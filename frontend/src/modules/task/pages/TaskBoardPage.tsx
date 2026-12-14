@@ -101,7 +101,7 @@ export function TaskBoardPage({
     try {
       const result = await recordNotificationGroups(
         groupBy,
-        items.map(({ id, scopeRevision }) => ({ id, scopeRevision })),
+        items.map(({ id, scopeRevision, memberIds }) => ({ id, scopeRevision, memberIds })),
         note,
         notifiedOn,
       );
@@ -126,6 +126,9 @@ export function TaskBoardPage({
   function showAll() {
     change({
       supplierName: "",
+      companyName: "",
+      declarationNo: "",
+      containerNo: "",
       recordNo: "",
       purchaseOrderNo: "",
       keyword: "",
@@ -146,23 +149,39 @@ export function TaskBoardPage({
     : query.stage
       ? "当前业务状态的任务"
       : "全部进行中";
+  const legacyRecord = query.declarationNo ? "" : query.recordNo;
+  const legacyOrder = query.containerNo ? "" : query.purchaseOrderNo;
   const scoped = Boolean(
-    query.stage || query.createdFrom || query.createdTo || query.supplierId || query.keyword,
+    query.stage ||
+      query.createdFrom ||
+      query.createdTo ||
+      query.supplierId ||
+      query.keyword ||
+      legacyRecord ||
+      legacyOrder,
   );
   const searchValues = {
     supplierName: query.supplierName || "",
-    recordNo: query.recordNo || "",
-    purchaseOrderNo: query.purchaseOrderNo || "",
+    companyName: query.companyName || "",
+    declarationNo: query.declarationNo || "",
+    containerNo: query.containerNo || "",
   };
   const filtered = Boolean(scoped || Object.values(searchValues).some(Boolean));
   // 后端允许登记的本页任务；勾选只在这些任务中生效
   const selectable =
     state.kind === "ready" && board && !unavailable
-      ? state.data.items.filter((item) => item.notifyRecord.allowed)
+      ? state.data.items
+          .flatMap((item) => (!item.grouped && item.members?.length ? item.members : [item]))
+          .filter((item) => item.notifyRecord.allowed)
       : [];
   const chosen = selectable.filter((item) => selected.includes(item.task.id));
   const chosenTargets = chosen.flatMap((item) => item.notifyTargets);
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
+  const limit = board?.selectionLimit ?? selectable.length;
+  function selectionFor(id: string) {
+    const checked = selected.includes(id);
+    return { checked, disabled: !checked && chosen.length >= limit, onToggle: () => toggle(id) };
+  }
 
   return (
     <div className="tb">
@@ -191,7 +210,7 @@ export function TaskBoardPage({
           title={<span id="tb-list-title">{nodeLabel}</span>}
           description={
             state.kind === "ready" && board && !unavailable
-              ? `共 ${state.data.total} 个任务 · ${query.node === "done" ? "最新完成的在前" : "等待最久的在前"}`
+              ? `共 ${state.data.total} 组 · ${query.node === "done" ? "最新完成的在前" : "等待最久的在前"}`
               : undefined
           }
           actions={
@@ -210,6 +229,7 @@ export function TaskBoardPage({
                         items: chosen.map((item) => ({
                           id: item.task.id,
                           scopeRevision: item.notifyScopeRevision,
+                          memberIds: item.notifyMemberIds?.length ? item.notifyMemberIds : undefined,
                           targets: item.notifyTargets,
                         })),
                         groupBy: query.groupBy || "supplier",
@@ -245,11 +265,20 @@ export function TaskBoardPage({
           busy={busy}
           filtered={filtered}
           onSearch={(values) =>
-            change({ ...values, supplierId: values.supplierName ? "" : query.supplierId, keyword: "" })
+            change({
+              ...values,
+              supplierId: values.supplierName ? "" : query.supplierId,
+              keyword: "",
+              recordNo: "",
+              purchaseOrderNo: "",
+            })
           }
           onClear={() =>
             change({
               supplierName: "",
+              companyName: "",
+              declarationNo: "",
+              containerNo: "",
               recordNo: "",
               purchaseOrderNo: "",
               keyword: "",
@@ -280,6 +309,8 @@ export function TaskBoardPage({
                 </span>
               )}
               {query.keyword && <span>旧版关键词：{query.keyword}。 </span>}
+              {legacyRecord && <span>旧版单号：{legacyRecord}。 </span>}
+              {legacyOrder && <span>旧版子采购单号：{legacyOrder}。 </span>}
               {query.stage && (
                 <span>
                   业务状态：
@@ -295,7 +326,16 @@ export function TaskBoardPage({
               <Button
                 size="sm"
                 onClick={() =>
-                  change({ stage: "", createdFrom: "", createdTo: "", supplierId: "", keyword: "", node: "" })
+                  change({
+                    stage: "",
+                    createdFrom: "",
+                    createdTo: "",
+                    supplierId: "",
+                    keyword: "",
+                    recordNo: "",
+                    purchaseOrderNo: "",
+                    node: "",
+                  })
                 }
               >
                 清除范围
@@ -328,32 +368,48 @@ export function TaskBoardPage({
             value={query.groupBy || "supplier"}
             options={[
               { value: "supplier", label: "按供应商合并" },
-              { value: "declaration", label: "按报关单分开" },
+              { value: "declaration", label: "按报关单合并" },
             ]}
             disabled={busy}
             onChange={(groupBy) => change({ groupBy })}
           />
         </div>
+        {query.groupBy === "supplier" &&
+          (query.declarationNo || query.containerNo || legacyRecord || legacyOrder) && (
+            <div className="tb-scope">
+              <Alert tone="info" title="按供应商合并会列出该供应商同一抬头下的整组任务">
+                如需只看匹配单号的任务，请切换到“按报关单合并”。
+              </Alert>
+            </div>
+          )}
         <section className="tb-list" aria-labelledby="tb-list-title">
           {state.kind === "loading" && <Skeleton label="正在读取开票任务" />}
 
           {selecting && selectable.length > 0 && (
             <div className="tb-select">
-              <label className="tb-select__all">
-                <input
-                  type="checkbox"
-                  checked={allChosen}
-                  ref={(input) => {
-                    if (input) input.indeterminate = chosen.length > 0 && !allChosen;
-                  }}
-                  onChange={() => setSelected(allChosen ? [] : selectable.map((item) => item.task.id))}
-                />
-                全选本页可登记项（{selectable.length} 项）
-              </label>
+              {selectable.length > limit ? (
+                <Button size="sm" disabled={!chosen.length} onClick={() => setSelected([])}>
+                  清空已选
+                </Button>
+              ) : (
+                <label className="tb-select__all">
+                  <input
+                    type="checkbox"
+                    checked={allChosen}
+                    ref={(input) => {
+                      if (input) input.indeterminate = chosen.length > 0 && !allChosen;
+                    }}
+                    onChange={() => setSelected(allChosen ? [] : selectable.map((item) => item.task.id))}
+                  />
+                  全选本页可登记项（{selectable.length} 项）
+                </label>
+              )}
               <span className="tb-select__hint" role="status">
-                {chosen.length
-                  ? `已选 ${chosen.length} 项，待登记 ${chosenTargets.length} 个任务`
-                  : "可全选本页后逐项取消勾选，仅登记线下已通知的任务"}
+                {selectable.length > limit
+                  ? `每次最多勾选 ${limit} 项，已选 ${chosen.length} 项`
+                  : chosen.length
+                    ? `已选 ${chosen.length} 项，待登记 ${chosenTargets.length} 个任务`
+                    : "可全选本页后逐项取消勾选，仅登记线下已通知的任务"}
               </span>
             </div>
           )}
@@ -375,15 +431,8 @@ export function TaskBoardPage({
                 <BoardTaskItem
                   key={item.task.id}
                   item={item}
-                  selection={
-                    selecting
-                      ? {
-                          checked: selected.includes(item.task.id),
-                          disabled: false,
-                          onToggle: () => toggle(item.task.id),
-                        }
-                      : undefined
-                  }
+                  selection={selecting ? selectionFor(item.task.id) : undefined}
+                  memberSelection={selecting ? selectionFor : undefined}
                 />
               ))
             ) : (
@@ -398,11 +447,17 @@ export function TaskBoardPage({
                 description={
                   filtered || query.node
                     ? "可切换节点或清除搜索条件查看其他任务。"
-                    : "财务审核通过后按供应商、采购公司和币种自动生成开票任务。"
+                    : query.businessLine === "ecommerce"
+                      ? "海关审核通过后，每张报关单按供应商自动生成子采购单和开票任务。"
+                      : "外贸通过海关和财务审核、电商通过海关审核后，系统自动生成开票任务。"
                 }
                 action={
                   filtered || query.node ? (
                     <Button onClick={showAll}>查看全部进行中</Button>
+                  ) : query.businessLine === "ecommerce" ? (
+                    <Link className="ui-button ui-button--secondary" to={paths.reviewCustoms}>
+                      前往海关比对
+                    </Link>
                   ) : (
                     <Link className="ui-button ui-button--secondary" to={paths.review}>
                       前往财务核对
@@ -435,7 +490,7 @@ export function TaskBoardPage({
           六个节点与任务详情页一致，各按自身事实判断：资料准备看子采购合同是否全部保存到共享盘；通知供应商看最新通知是否已发送（人工登记或企微确认）；等待收票看是否收到发票；发票比对看全部任务行是否已结束；完成要求发票收齐且子采购合同、报关单、销售合同、发票、回签合同全部到齐。
         </p>
         <p>
-          任务按“第一个未完成的节点”归入分区；发票可能先于合同或通知到达，此时停在较早的节点。分区计数覆盖全部筛选结果，不只本页。来源或开票依据变化的任务显示“暂不能推进”，需财务重新审核。查询和切换节点不会触发下载、通知或
+          列表和节点数量按当前分组统计，进行中和已完成分开。每组按成员中最早的待办节点归类，分区计数覆盖全部筛选结果。来源或开票依据变化的任务显示“暂不能推进”，需财务重新审核。查询和切换节点不会触发下载、通知或
           NS 写入。
         </p>
       </details>

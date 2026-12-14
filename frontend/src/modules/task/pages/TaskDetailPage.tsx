@@ -335,7 +335,11 @@ export function TaskDetailPage({
             <Card aria-labelledby="itd-lines-title">
               <CardHeader
                 title={<span id="itd-lines-title">应开明细与收票进度</span>}
-                description="按财务审核时冻结的数量和金额跟进；已收由比对通过的发票自动汇总"
+                description={
+                  data.task.businessLine === "ecommerce"
+                    ? "逐行显示海关审核冻结的采购来源，合并后的合同行可在「资料准备」查看。"
+                    : "按财务审核时冻结的数量和金额跟进；已收由比对通过的发票自动汇总"
+                }
               />
               <CardContent>
                 <TaskLines lines={data.lines} busy={!!busy} open onClose={closeLine} />
@@ -348,7 +352,11 @@ export function TaskDetailPage({
           <Card aria-labelledby="itd-docs-title">
             <CardHeader
               title={<span id="itd-docs-title">完结资料</span>}
-              description="子采购合同、报关单、销售合同、报关发票（NS 下载）、回签合同、进项发票文件"
+              description={
+                data.task.businessLine === "ecommerce"
+                  ? "子采购合同随通知生成，收票后需补齐回签合同。"
+                  : "子采购合同、报关单、销售合同、报关发票（NS 下载）、回签合同、进项发票文件"
+              }
             />
             <CardContent>
               {data.completion ? (
@@ -362,7 +370,9 @@ export function TaskDetailPage({
                     ))}
                   </ul>
                 ) : (
-                  <p className="itd-ready">✓ 合同与报关资料已齐</p>
+                  <p className="itd-ready">
+                    ✓ {data.task.businessLine === "ecommerce" ? "回签合同已齐" : "合同与报关资料已齐"}
+                  </p>
                 )
               ) : (
                 <p className="it-help">资料情况待获取</p>

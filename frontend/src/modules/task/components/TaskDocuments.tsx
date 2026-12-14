@@ -1,4 +1,5 @@
 import { Badge } from "../../../shared/components/ui";
+import { EcommerceContracts } from "./EcommerceContracts";
 import type { DeclarationDocumentType, TaskDetail } from "../types/task";
 import { DeclarationDocuments } from "./DeclarationDocuments";
 import { PurchaseContracts } from "./PurchaseContracts";
@@ -24,13 +25,11 @@ export function TaskDocuments({
   return (
     <div className="it-materials">
       {ecommerce ? (
-        <section className="it-materials__section" aria-label="子采购合同">
-          <div className="it-materials__heading">
-            <h4>子采购合同</h4>
-            <Badge tone="info">随通知生成</Badge>
-            <span className="it-help">发送通知时按当前子采购单实时生成，不保存共享盘。</span>
-          </div>
-        </section>
+        <EcommerceContracts
+          key={`${detail.task.id}:${detail.scopeRevision}:${detail.task.status}`}
+          detail={detail}
+          busy={busy !== null}
+        />
       ) : (
         <section className="it-materials__section" aria-label="子采购合同">
           <div className="it-materials__heading">

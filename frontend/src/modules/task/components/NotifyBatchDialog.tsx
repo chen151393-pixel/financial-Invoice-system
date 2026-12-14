@@ -68,7 +68,7 @@ export function NotifyBatchDialog({
             { key: "supplier", header: "供应商", render: (item) => item.targets[0]?.supplier || "—" },
             {
               key: "record",
-              header: "本组 CD 号",
+              header: "报关单号 / CD 号",
               render: (item) => item.targets.map((target) => target.recordNumber || "—").join("、"),
             },
             {

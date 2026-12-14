@@ -32,7 +32,9 @@ export function TaskOverview({
       <header className="itd-heading">
         <div className="itd-heading__main">
           <p className="itd-eyebrow">
-            {task.recordNumber || "报关单号缺失"} ·{" "}
+            {(task.businessLine === "ecommerce" ? task.declarationNumber : task.recordNumber) ||
+              "报关单号缺失"}{" "}
+            ·{" "}
             {detail.grouped
               ? `${detail.memberTasks?.length || 0} 个原任务合并办理`
               : `审核版本 ${task.reviewRevision}`}

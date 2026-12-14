@@ -7,7 +7,11 @@ export function TaskReview({ detail }: { detail: TaskDetail }) {
   const rows = detail.reviewRows || [];
   return (
     <div className="it-materials">
-      <p className="it-help">以下为任务生成时已通过的海关与财务审核依据，合并后继续保留各自的审核版本。</p>
+      <p className="it-help">
+        {detail.task?.businessLine === "ecommerce"
+          ? "海关审核通过后，每张报关单按供应商生成子采购单。合并办理保留各单的审核依据。"
+          : "以下为任务生成时已通过的海关与财务审核依据，合并后继续保留各自的审核版本。"}
+      </p>
       {!detail.compare.allowed && (
         <Alert tone="warning" title="审核依据需核实">
           {detail.sourceMessage}

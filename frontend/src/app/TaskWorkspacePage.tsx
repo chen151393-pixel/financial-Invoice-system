@@ -42,6 +42,8 @@ export default function TaskWorkspacePage() {
   const groupsPage = useMatch(paths.supplierGroups) !== null || ownerPage;
   const { taskId } = useParams();
   const supplierTask = useMatch(`${paths.supplierTasks}/:taskId`) !== null;
+  const boardParams = new URLSearchParams(params);
+  boardParams.delete("completed");
   const navigateView = useViewNavigate();
   return (
     <AppFrame
@@ -49,7 +51,9 @@ export default function TaskWorkspacePage() {
       activeId={groupsPage ? "supplier-profiles" : "invoice-followup"}
       onNavigate={navigateView}
       title={groupsPage ? "供应商档案" : taskId ? "开票任务详情" : "开票跟进"}
-      breadcrumb={taskId ? <Link to={paths.tasks}>开票跟进</Link> : undefined}
+      breadcrumb={
+        taskId ? <Link to={{ pathname: paths.tasks, search: boardParams.toString() }}>开票跟进</Link> : undefined
+      }
       description={
         ownerPage
           ? "按业务归属、供应商与采购抬头维护负责人，保留人员变更历史"
@@ -70,6 +74,7 @@ export default function TaskWorkspacePage() {
               props.initial ? (
                 <SupplierMasterEditor
                   initial={props.initial}
+                  businessLine={props.businessLine}
                   onClose={props.onClose}
                   onSaved={props.onSaved}
                 />

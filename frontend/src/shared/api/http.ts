@@ -35,6 +35,27 @@ export async function http<T>(
   value?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  return (await request(path, method, value, signal, false)) as T;
+}
+
+export async function httpFile(path: string, value: unknown, signal: AbortSignal) {
+  const result = await request(path, "POST", value, signal, true);
+  if (!(result instanceof Response)) throw new Error("下载响应无效，请重新下载");
+  const disposition = result.headers.get("Content-Disposition") ?? "";
+  const filename = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (!filename) throw new Error("下载响应缺少文件名，请重新下载");
+  const blob = await result.blob();
+  if (!blob.size) throw new Error("下载文件为空，请重新下载");
+  return { filename: decodeURIComponent(filename), blob };
+}
+
+async function request(
+  path: string,
+  method: string,
+  value: unknown,
+  signal: AbortSignal | undefined,
+  file: boolean,
+): Promise<unknown> {
   let response: Response;
   let text: string;
   try {
@@ -45,6 +66,7 @@ export async function http<T>(
       headers: value !== undefined ? { "Content-Type": "application/json" } : {},
       ...(value !== undefined ? { body: JSON.stringify(value) } : {}),
     });
+    if (response.ok && file) return response;
     text = await response.text();
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
@@ -93,5 +115,5 @@ export async function http<T>(
     throw new HttpError(message, response.status, fieldErrors);
   }
   if (data === null) throw new Error(fallback);
-  return data as T;
+  return data;
 }

@@ -3,15 +3,17 @@ import { Button, Field, FilterBar } from "../../../shared/components/ui";
 
 export interface BoardSearchValues {
   supplierName: string;
-  recordNo: string;
-  purchaseOrderNo: string;
+  companyName: string;
+  declarationNo: string;
+  containerNo: string;
 }
 
 function sameSearch(left: BoardSearchValues, right: BoardSearchValues) {
   return (
     left.supplierName === right.supplierName &&
-    left.recordNo === right.recordNo &&
-    left.purchaseOrderNo === right.purchaseOrderNo
+    left.companyName === right.companyName &&
+    left.declarationNo === right.declarationNo &&
+    left.containerNo === right.containerNo
   );
 }
 
@@ -53,7 +55,7 @@ export function BoardSearch({
           <Button
             disabled={busy || (!filtered && !Object.values(draft).some(Boolean))}
             onClick={() => {
-              setDraft({ supplierName: "", recordNo: "", purchaseOrderNo: "" });
+              setDraft({ supplierName: "", companyName: "", declarationNo: "", containerNo: "" });
               onClear();
             }}
           >
@@ -74,22 +76,31 @@ export function BoardSearch({
           onChange={(event) => setDraft({ ...draft, supplierName: event.target.value })}
         />
       </Field>
-      <Field label="CD 号">
+      <Field label="采购抬头">
         <input
           type="search"
-          name="recordNo"
-          placeholder="输入全部或部分 CD 号"
-          value={draft.recordNo}
-          onChange={(event) => setDraft({ ...draft, recordNo: event.target.value })}
+          name="companyName"
+          placeholder="输入采购公司名称或关键词"
+          value={draft.companyName}
+          onChange={(event) => setDraft({ ...draft, companyName: event.target.value })}
         />
       </Field>
-      <Field label="子采购单号">
+      <Field label="真实报关单号">
         <input
           type="search"
-          name="purchaseOrderNo"
-          placeholder="输入全部或部分子采购单号"
-          value={draft.purchaseOrderNo}
-          onChange={(event) => setDraft({ ...draft, purchaseOrderNo: event.target.value })}
+          name="declarationNo"
+          placeholder="输入全部或部分报关单号"
+          value={draft.declarationNo}
+          onChange={(event) => setDraft({ ...draft, declarationNo: event.target.value })}
+        />
+      </Field>
+      <Field label="货柜号">
+        <input
+          type="search"
+          name="containerNo"
+          placeholder="输入全部或部分货柜号"
+          value={draft.containerNo}
+          onChange={(event) => setDraft({ ...draft, containerNo: event.target.value })}
         />
       </Field>
     </FilterBar>

@@ -19,6 +19,7 @@ export interface TaskSummary {
   account: string;
   recordNumber: string;
   declarationNumber?: string;
+  containerNo?: string;
   supplier: string;
   company: string;
   currency: string;
@@ -152,7 +153,40 @@ export interface TaskCompletion {
   missing: string[];
   reason: string;
 }
+export interface ContractSource {
+  id: string;
+  lineNo: string;
+  packingLineId: string;
+  purchaseOrderNo: string;
+  sku: string;
+  quantity: string;
+  unit: string;
+  unitPrice: string;
+  amount: string;
+}
+
+export interface ContractPreview {
+  hasStamp?: boolean;
+  filename: string;
+  sha256: string;
+  rows: { text: string; rowSpan: number; colSpan: number }[][];
+}
+
+export interface EcommerceContractRow {
+  orderId?: string;
+  sources?: ContractSource[];
+  id: string;
+  orderNumber: string;
+  name: string;
+  unit: string;
+  quantity: string;
+  unitPrice: string;
+  amount: string;
+}
+
 export interface TaskDetail {
+  contractAccess?: Capability | null;
+  contractRows?: EcommerceContractRow[];
   invoiceFiles?: import("./invoice-file").TaskInvoiceFiles | null;
   grouped?: boolean;
   memberTasks?: TaskSummary[];

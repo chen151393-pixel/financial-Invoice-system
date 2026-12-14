@@ -3,10 +3,11 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter as Router } from "react-router";
+import { MemoryRouter as Router, Route, Routes } from "react-router";
 import { createServer } from "vite";
 
 let server, BoardTaskItem, BoardSearch, TaskOverview, TaskHistory, boardQuery, boardApi, taskApi, money;
+let SessionContext, TaskWorkspacePage;
 before(async () => {
   server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
@@ -22,6 +23,8 @@ before(async () => {
   ({ BoardTaskItem } = await server.ssrLoadModule("/src/modules/task/components/BoardTaskItem.tsx"));
   ({ TaskOverview } = await server.ssrLoadModule("/src/modules/task/components/TaskOverview.tsx"));
   ({ TaskHistory } = await server.ssrLoadModule("/src/modules/task/components/TaskHistory.tsx"));
+  ({ SessionContext } = await server.ssrLoadModule("/src/modules/identity/session-context.ts"));
+  ({ default: TaskWorkspacePage } = await server.ssrLoadModule("/src/app/TaskWorkspacePage.tsx"));
 });
 after(async () => {
   await server?.close();
@@ -195,8 +198,9 @@ test("跟进查询保留工作台范围，日期为空交给后端按不限处�
       keyword: "",
       supplierId: "7",
       supplierName: "供应商甲",
-      recordNo: "CD100",
-      purchaseOrderNo: "SUB-200",
+      companyName: "上海测试采购",
+      declarationNo: "223120260005227144",
+      containerNo: "1836",
       node: "",
       stage: "documents",
       createdFrom: "",
@@ -208,8 +212,11 @@ test("跟进查询保留工作台范围，日期为空交给后端按不限处�
   );
   assert.equal(calls[0].url, "/api/task/board/query");
   assert.equal(calls[0].body.supplierName, "供应商甲");
-  assert.equal(calls[0].body.recordNo, "CD100");
-  assert.equal(calls[0].body.purchaseOrderNo, "SUB-200");
+  assert.equal(calls[0].body.companyName, "上海测试采购");
+  assert.equal(calls[0].body.declarationNo, "223120260005227144");
+  assert.equal(calls[0].body.containerNo, "1836");
+  assert.equal(calls[0].body.recordNo, undefined);
+  assert.equal(calls[0].body.purchaseOrderNo, undefined);
   assert.equal(calls[0].body.stage, "documents");
   assert.equal(calls[0].body.supplierId, "7");
   assert.equal(calls[0].body.createdFrom, null);
@@ -223,6 +230,9 @@ test("组合查询地址保留中文、特殊字符、节点与分页，清空�
     keyword: "",
     supplierId: "",
     supplierName: "甲&乙",
+    companyName: "上海测试采购",
+    declarationNo: "223120260005227144",
+    containerNo: "001836",
     recordNo: "CD100",
     purchaseOrderNo: "SUB/200",
     node: "done",
@@ -233,6 +243,9 @@ test("组合查询地址保留中文、特殊字符、节点与分页，清空�
   const cleared = boardQuery.writeBoardQuery({
     ...query,
     supplierName: "",
+    companyName: "",
+    declarationNo: "",
+    containerNo: "",
     recordNo: "",
     purchaseOrderNo: "",
     node: "",
@@ -242,10 +255,15 @@ test("组合查询地址保留中文、特殊字符、节点与分页，清空�
   assert.equal(cleared.toString(), "businessLine=ecommerce");
 });
 
-test("查询栏展示三个独立可访问输入框，业务归属由页头提供，加载时禁止重复查询", () => {
+test("查询栏展示四个独立可访问输入框，业务归属由页头提供，加载时禁止重复查询", () => {
   const html = renderToStaticMarkup(
     createElement(BoardSearch, {
-      values: { supplierName: "上海", recordNo: "CD870", purchaseOrderNo: "SUB-200" },
+      values: {
+        supplierName: "上海",
+        companyName: "测试采购",
+        declarationNo: "223120260005227144",
+        containerNo: "1836",
+      },
       busy: true,
       filtered: true,
       onSearch() {},
@@ -253,9 +271,13 @@ test("查询栏展示三个独立可访问输入框，业务归属由页头提�
       onRefresh() {},
     }),
   );
-  for (const name of ["supplierName", "recordNo", "purchaseOrderNo"])
+  for (const name of ["supplierName", "companyName", "declarationNo", "containerNo"])
     assert.match(html, new RegExp(`name="${name}"`));
-  assert.equal((html.match(/<label/g) || []).length, 3);
+  assert.equal((html.match(/<label/g) || []).length, 4);
+  assert.match(html, /采购抬头/);
+  assert.match(html, /真实报关单号/);
+  assert.match(html, /货柜号/);
+  assert.doesNotMatch(html, /name="recordNo"|name="purchaseOrderNo"/);
   assert.equal((html.match(/disabled=""/g) || []).length, 3);
   assert.match(html, /查询中/);
   assert.doesNotMatch(html, /name="businessLine"/);
@@ -353,16 +375,67 @@ test("报关单分开模式以 CD 与真实报关单号为主标题，缺号时�
   assert.match(render(""), /CD001 · 真实报关单号待补充/);
 });
 
-test("供应商合并任务进入独立详情路由，报关单模式写入查询地址", () => {
+test("同一张电商报关单共用一个流程，供应商逐项查看详情和勾选", () => {
+  const members = ["甲厂", "乙厂"].map((supplier, index) => ({
+    task: { ...task, id: String(index + 1), supplier, orderNumbers: index ? ["PO-2"] : ["PO-0", "PO-1"] },
+    currentNode: index ? "invoices" : "notification",
+    currentLabel: index ? "待供应商开票" : "待通知供应商",
+    notifyRecord: { allowed: !index },
+  }));
   const html = renderToStaticMarkup(
     createElement(
       Router,
       null,
       createElement(BoardTaskItem, {
         item: {
+          task: {
+            ...task,
+            containerNo: "1704",
+            declarationNumber: "223120260005227144",
+            company: "潮州市鸥德厨卫科技有限公司",
+            businessLine: "ecommerce",
+            orderNumbers: ["PO-0", "PO-1", "PO-2"],
+          },
+          members,
+          supplierCount: 2,
+          currentNode: "notification",
+          currentLabel: "待通知供应商",
+          steps: [{ key: "notification", label: "通知供应商", state: "current" }],
+        },
+        memberSelection: (id) => ({ checked: id === "1", disabled: false, onToggle() {} }),
+      }),
+    ),
+  );
+  assert.match(html, /<h3[^>]*>1704_潮州市鸥德厨卫科技有限公司<\/h3>/);
+  assert.match(html, /2 家供应商 · 3 份合同/);
+  assert.equal((html.match(/<tbody>.*?<\/tbody>/)?.[0].match(/<tr/g) || []).length, 2);
+  assert.match(html, /甲厂[\s\S]*href="\/tasks\/supplier\/1"[\s\S]*乙厂[\s\S]*href="\/tasks\/supplier\/2"/);
+  assert.equal((html.match(/type="checkbox"/g) || []).length, 1);
+  assert.match(html, /选择 甲厂 1704_潮州市鸥德厨卫科技有限公司，用于批量登记已通知/);
+  assert.doesNotMatch(html, /CD 号缺失|223120260005227144|子采购单号|PO-0|PO-1/);
+});
+
+test("供应商合并任务进入独立详情路由，报关单模式写入查询地址", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      Router,
+      {
+        initialEntries: [
+          "/tasks?businessLine=ecommerce&groupBy=declaration&containerNo=1704&supplierName=%E7%94%B2&node=done&page=2&pageSize=50",
+        ],
+      },
+      createElement(BoardTaskItem, {
+        item: {
           grouped: true,
           taskIds: ["1", "2"],
-          task,
+          task: {
+            ...task,
+            status: "completed",
+            businessLine: "ecommerce",
+            containerNo: "1704",
+            orderNumbers: ["PO-1", "PO-2"],
+          },
+          members: [{ task: { ...task, supplier: "不应显示的任务行" } }],
           currentNode: "notification",
           currentLabel: "待通知供应商",
           missing: [],
@@ -374,8 +447,41 @@ test("供应商合并任务进入独立详情路由，报关单模式写入查�
       }),
     ),
   );
-  assert.match(html, /href="\/tasks\/supplier\/1"/);
+  const href = html.match(/href="(\/tasks\/supplier\/1\?[^" ]+)"/)?.[1];
+  assert.ok(href);
+  const params = new URL(href.replaceAll("&amp;", "&"), "http://localhost").searchParams;
+  assert.deepEqual(Object.fromEntries(params), {
+    businessLine: "ecommerce",
+    groupBy: "declaration",
+    containerNo: "1704",
+    supplierName: "甲",
+    node: "done",
+    page: "2",
+    pageSize: "50",
+    completed: "1",
+  });
+  const detail = renderToStaticMarkup(
+    createElement(
+      Router,
+      { initialEntries: [`/tasks/supplier/1?${params}#task-notification`] },
+      createElement(
+        SessionContext.Provider,
+        { value: { user: null, busy: false, error: "" } },
+        createElement(
+          Routes,
+          null,
+          createElement(Route, { path: "/tasks/supplier/:taskId", element: createElement(TaskWorkspacePage) }),
+        ),
+      ),
+    ),
+  );
+  const back = detail.match(/href="(\/tasks\?[^" ]+)"[^>]*>开票跟进<\/a>/)?.[1];
+  assert.ok(back);
+  params.delete("completed");
+  assert.equal(back.replaceAll("&amp;", "&"), `/tasks?${params}`);
   assert.match(html, /<h3[^>]*><a[^>]*>隔离测试供应商<\/a><\/h3>/);
+  assert.match(html, /2 份合同 · 1704/);
+  assert.doesNotMatch(html, /<table|PO-1|PO-2|不应显示的任务行/);
   assert.doesNotMatch(html, /收起流程|生成通知/);
   const query = boardQuery.readBoardQuery(new URLSearchParams("groupBy=declaration"));
   assert.equal(query.groupBy, "declaration");
