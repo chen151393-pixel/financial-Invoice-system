@@ -19,6 +19,7 @@ SHARED = {
 }
 PREFIXES = (
     ("/api/source/logistics", ("sync",)),
+    ("/api/source/contract-stamps", ("access",)),
     ("/api/source/suppliers", ("supplier-profiles",)),
     ("/api/task/supplier-configurations", ("supplier-profiles",)),
     ("/api/task/supplier-owners", ("supplier-profiles",)),

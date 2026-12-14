@@ -42,6 +42,7 @@ export const paths = {
   writeback: "/writeback",
   access: "/settings/access",
   rolePages: "/settings/access/roles",
+  contractStamps: "/settings/contract-stamps",
   forbidden: "/access-denied",
 } as const;
 

@@ -139,6 +139,7 @@ from .modules.settlement.service.overview_service import OverviewService as Sett
 from .modules.settlement.service.package_service import PackageService as SettlementPackageService
 from .modules.settlement.service.party_service import PartyService as SettlementPartyService
 from .modules.settlement.service.receivable_service import ReceivableService as SettlementReceivableService
+from .modules.source.controller import contract_stamp_controller
 from .modules.source.controller.logistics_declaration_controller import (
     create_router as logistics_source_router,
 )
@@ -147,6 +148,7 @@ from .modules.source.controller.supplier_controller import create_router as sour
 from .modules.source.controller.vendor_bill_controller import create_router as vendor_bill_router
 from .modules.source.public import DeclarationService, EcommerceInvoicingReady, SourceChanged, SourceDirectory
 from .modules.source.public import SubpoContractSource as SourceContracts
+from .modules.source.service.contract_stamp_service import ContractStampService
 from .modules.source.service.ecommerce_order_service import on_ecommerce_approved
 from .modules.source.service.logistics_declaration_service import (
     LogisticsDeclarationService,
@@ -336,6 +338,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
             **settlement_documents.JSON_BODY_LIMITS,
             **settlement_hk_receipt.JSON_BODY_LIMITS,
             **settlement_parties.JSON_BODY_LIMITS,
+            **contract_stamp_controller.JSON_BODY_LIMITS,
             **settlement_bank_receipts.JSON_BODY_LIMITS,
         },
     )
@@ -598,7 +601,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     )
     directory = SourceDirectory(engine)
     archive = ContractArchive(settings.subpo_archive_root)
-    contracts = SourceContracts(contract_ns, ContractContextReader(engine).read)
+    contract_stamps = ContractStampService(engine, app.state.identity.require_admin)
+    app.include_router(contract_stamp_controller.create_router(contract_stamps))
+    contracts = SourceContracts(contract_ns, ContractContextReader(engine).read, contract_stamps.read)
     task_queries = TaskService(
         engine, directory, contracts, archive, settings, invoice_files_reader=invoice_file_scope
     )

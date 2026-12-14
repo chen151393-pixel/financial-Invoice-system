@@ -4,14 +4,15 @@ from backend.core.errors import ApiError
 from backend.integrations.netsuite import declaration_documents
 from backend.integrations.netsuite.subpo_contract import read_contract, read_stamp_image, read_stamp_url
 
-from ..mapper.contract_excel_mapper import render
-from ..policy.contract_excel_policy import stamp_url, view
+from ..mapper.contract_excel_mapper import TEMPLATE_STAMP_TITLE, render
+from ..policy.contract_excel_policy import contract_buyer, stamp_url, view
 
 
 class SubpoContractSource:
-    def __init__(self, ns, context_reader=None):
+    def __init__(self, ns, context_reader=None, stamp_reader=None):
         self.ns = ns
         self.context_reader = context_reader
+        self.stamp_reader = stamp_reader
         self.environment = ns.settings.account
 
     def unavailable_reason(self):
@@ -29,10 +30,11 @@ class SubpoContractSource:
         data["contract_context"] = self.context_reader(
             self.environment, data["declaration_id"], data["declaration_no"]
         )
-        fields = view(data)
-        stamp = None
+        title = contract_buyer(data)
+        stamp = self.stamp_reader(title) if title and self.stamp_reader else None
+        fields = view(data, has_configured_stamp=stamp is not None)
         # 底板内的绎色章可直接离线使用；其他抬头必须嵌入其各自印章，不能套用绎色章。
-        if fields["company"] != "上海绎色数码科技有限公司":
+        if stamp is None and title != TEMPLATE_STAMP_TITLE:
             url, file_id = read_stamp_url(self.ns, fields["stampFilename"])
             stamp = read_stamp_image(self.ns, stamp_url(self.environment, url, file_id))
         return {

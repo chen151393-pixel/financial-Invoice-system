@@ -1,0 +1,15 @@
+.purchase-stamp-form {
+  display: grid;
+  gap: var(--space-control);
+  padding: var(--space-control);
+}
+
+.purchase-stamp-form > .ui-button {
+  justify-self: end;
+}
+
+.purchase-stamp-preview {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}

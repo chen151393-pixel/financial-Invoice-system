@@ -27,6 +27,7 @@ const WritebackWorkspacePage = lazy(() => import("./WritebackWorkspacePage"));
 const RolePagesWorkspacePage = lazy(() => import("./RolePagesWorkspacePage"));
 const AccessDeniedWorkspacePage = lazy(() => import("./AccessDeniedWorkspacePage"));
 const AccessWorkspacePage = lazy(() => import("./AccessWorkspacePage"));
+const ContractStampsWorkspacePage = lazy(() => import("./ContractStampsWorkspacePage"));
 const TaskWorkflowDemoWorkspacePage = lazy(() => import("./TaskWorkflowDemoWorkspacePage"));
 
 function page(view: View, label: string, element: ReactNode) {
@@ -183,6 +184,10 @@ export const router = createBrowserRouter([
           },
           { path: paths.access, element: page("access", "人员与权限", <AccessWorkspacePage />) },
           { path: paths.rolePages, element: page("access", "角色管理", <RolePagesWorkspacePage />) },
+          {
+            path: paths.contractStamps,
+            element: page("access", "采购合同印章", <ContractStampsWorkspacePage />),
+          },
           {
             path: paths.forbidden,
             element: (

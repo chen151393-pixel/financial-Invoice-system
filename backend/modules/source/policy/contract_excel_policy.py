@@ -74,7 +74,11 @@ def day(value):
     return parsed.isoformat(), "星期" + "一二三四五六日"[parsed.weekday()]
 
 
-def view(data, *, generation_day: date | None = None):
+def contract_buyer(data):
+    return (text(data["parent"].get("class")) or text(data["head"].get("custrecord_swc_subpo_class"))).strip()
+
+
+def view(data, *, generation_day: date | None = None, has_configured_stamp=False):
     head, parent = data["head"], data["parent"]
     export_contract_no = text((data.get("contract_context") or {}).get("export_contract_no")).strip()
     if not export_contract_no:
@@ -84,8 +88,8 @@ def view(data, *, generation_day: date | None = None):
         raise ApiError(409, "合同模板仅支持已核实的人民币母采购单，当前币种未核实或不是人民币")
     if not text(parent.get("tranId")):
         raise ApiError(409, "母采购单编号缺失，未生成合同")
-    company = text(parent.get("class")) or text(head.get("custrecord_swc_subpo_class"))
-    if company not in STAMPS:
+    company = contract_buyer(data)
+    if company not in STAMPS and not has_configured_stamp:
         raise ApiError(409, "该公司尚无已核实的 NS 合同模板及印章，未生成合同")
     items = build_items(data)
     total = sum((Decimal(item["amount"]) for item in items), Decimal(0))
@@ -95,7 +99,7 @@ def view(data, *, generation_day: date | None = None):
     generated = generation_day or datetime.now(ZoneInfo("Asia/Shanghai")).date()
     return {
         "company": company,
-        "stampFilename": STAMPS[company],
+        "stampFilename": STAMPS.get(company, ""),
         "name": text(head.get("name")),
         "purchaseNumber": "、".join(data.get("parent_numbers") or [text(parent.get("tranId"))]),
         "soNum": export_contract_no,
