@@ -79,6 +79,8 @@ def test_board_groups_before_paging_and_expands_matching_declaration(grouped, en
     assert merged.items[0].task.declarationNumber == "REAL870、REAL871"
     assert merged.items[0].task.expectedAmount == "241.0"
     assert board.browse(TaskBoardQuery(groupBy="declaration")).total == 2
+    by_number = board.browse(TaskBoardQuery(groupBy="declaration", recordNo="REAL871"))
+    assert by_number.total == 1 and by_number.items[0].task.recordNumber == "CD871"
     detail = groups.detail(tasks[0]["id"])
     assert len(detail.memberTasks) == 2 and len(detail.documents) == 2 and len(detail.lines) == 4
     assert {member.declarationNumber for member in detail.memberTasks} == {"REAL870", "REAL871"}

@@ -9,10 +9,13 @@ from backend.core.dto import StrictModel
 
 from .notification_dto import NotificationBatchRecord
 
+SELECTION_LIMIT = 50
+
 
 class NotificationGroupSelection(StrictModel):
     id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
     scopeRevision: str = Field(pattern=r"^[0-9a-f]{64}$")
+    memberIds: list[str] = Field(default_factory=list)
 
     @field_validator("id")
     @classmethod
@@ -21,11 +24,25 @@ class NotificationGroupSelection(StrictModel):
             raise ValueError("任务组编号超出范围")
         return value
 
+    @field_validator("memberIds")
+    @classmethod
+    def valid_member_ids(cls, value):
+        if len(set(value)) != len(value) or any(
+            not item.isascii()
+            or not item.isdecimal()
+            or len(item) > 19
+            or str(int(item)) != item
+            or not 0 < int(item) <= 2**63 - 1
+            for item in value
+        ):
+            raise ValueError("登记成员编号无效")
+        return value
+
 
 class NotificationGroupBatchRecord(StrictModel):
     groupBy: Literal["supplier", "declaration"]
-    # 对应列表每页至多 50 组；每组原任务数不受旧接口的 50 条限制。
-    groups: list[NotificationGroupSelection] = Field(min_length=1, max_length=50)
+    # 按供应商为办理组，按报关单为组内独立任务。
+    groups: list[NotificationGroupSelection] = Field(min_length=1, max_length=SELECTION_LIMIT)
     note: str = Field(default="", max_length=300)
     notifiedOn: date | None = None
 

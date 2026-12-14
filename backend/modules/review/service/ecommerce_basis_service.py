@@ -1,0 +1,130 @@
+"""电商单审：按当前海关审核冻结整批子采购行，恢复时只复用完全一致的证据。"""
+
+from datetime import UTC, datetime
+
+from backend.core.errors import ApiError
+from backend.modules.source.public import purchase_lines
+
+from ..dao import purchase_basis_dao
+from ..public import EcommerceBasesReady, EcommerceBasisLine, PurchaseBasisInvalidated
+from .basis_reader import current_bases, current_logistics, logistics_refs
+from .purchase_basis_service import _digest
+
+
+def invalidate_changed(connection, numbers, events):
+    """回执换版、物流更正或撤回后，将历史收票转入待复核并保留原额度占用。"""
+    ids = purchase_basis_dao.active_ecommerce_lines(connection, numbers)
+    if not ids:
+        return
+    current = current_bases(connection, ids, lock=True)
+    changed = [basis for basis in current.values() if not basis["source_current"]]
+    if changed:
+        purchase_basis_dao.set_status(
+            connection, [b["id"] for b in changed], "review_required", datetime.now(UTC).replace(tzinfo=None)
+        )
+        events.publish(
+            connection,
+            PurchaseBasisInvalidated(
+                tuple(b["purchase_line_id"] for b in changed), "电商海关回执或物流来源已变化，请核实开票依据"
+            ),
+        )
+
+
+def _values(event, order, line, source, head):
+    if not source or not source["company_name"]:
+        raise ApiError(409, "电商子采购来源或采购抬头缺失，不能冻结开票依据")
+    if (
+        not source["active"]
+        or source["business_line"] != "ecommerce"
+        or source["logistics_declaration_id"] != head["id"]
+        or source["ns_account"] != event.source_scope
+        or source["order_no"] != order.order_no
+        or source["purchase_order_id"] != order.purchase_order_id
+        or not order.supplier_id
+        or source["supplier_id"] != order.supplier_id
+        or source["company_id"] != order.company_id
+        or source["currency"] != order.currency
+        or order.currency != "CNY"
+        or (source["quantity"], source["unit"], source["amount"]) != (line.quantity, line.unit, line.amount)
+        or not source["unit"]
+        or any(source[k] is None or source[k] <= 0 for k in ("unit_price", "quantity", "amount"))
+    ):
+        raise ApiError(409, "电商子采购身份、数量、单位、含税单价或金额不一致，无法冻结开票依据")
+    fields = ("purchase_order_id", "supplier_id", "company_id", "currency", "quantity", "unit", "amount")
+    values = {key: source[key] for key in fields}
+    values.update(
+        purchase_line_id=line.purchase_line_id,
+        unit_price=source["unit_price"],
+        customs_approval_id=event.approval_id,
+        currency_source="logistics_cny",
+        source_sha256=source["digest"],
+        source_refs=logistics_refs(head),
+    )
+    return values
+
+
+def on_ecommerce_orders_ready(connection, event, *, events):
+    pair = current_logistics(connection, [event.approval_id]).get(event.approval_id)
+    if not pair:
+        raise ApiError(409, "电商海关审核或物流来源已变化，请刷新核实")
+    approval, head = pair
+    if (
+        head["id"] != event.logistics_declaration_id
+        or head["scope_key"] != event.source_scope
+        or head["declaration_no"] != event.declaration_no
+    ):
+        raise ApiError(409, "电商来源与原海关审核不一致")
+    rows = [(order, line) for order in event.orders for line in order.lines]
+    ids = [line.purchase_line_id for _, line in rows]
+    if not ids or len(set(ids)) != len(ids) or any(not o.lines for o in event.orders):
+        raise ApiError(409, "电商子采购明细为空或重复，不能冻结开票依据")
+    sources = purchase_lines(connection, ids, lock=True)
+    current = purchase_basis_dao.current(connection, ids, lock=True)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    frozen = []
+    for order, line in rows:
+        key = line.purchase_line_id
+        values = _values(event, order, line, sources.get(key), head)
+        digest = _digest(values)
+        old = current.get(key)
+        if old:
+            if (
+                old["status"] != "active"
+                or old["basis_sha256"] != digest
+                or any(old[k] != v for k, v in values.items())
+            ):
+                raise ApiError(409, "电商开票依据已变化，请核实版本，未覆盖已有依据或任务")
+            basis_id = old["id"]
+        else:
+            values.update(
+                revision=purchase_basis_dao.next_revision(connection, key),
+                status="active",
+                basis_sha256=digest,
+                approved_by=approval["approved_by"],
+                approved_at=approval["approved_at"],
+            )
+            basis_id = purchase_basis_dao.insert_basis(connection, values, now)
+        frozen.append(
+            EcommerceBasisLine(
+                purchase_line_id=key,
+                purchase_basis_id=basis_id,
+                purchase_order_id=order.purchase_order_id,
+                supplier_id=order.supplier_id,
+                company_id=order.company_id,
+                currency=order.currency,
+                quantity=line.quantity,
+                unit=line.unit,
+                amount=line.amount,
+            )
+        )
+    events.publish(
+        connection,
+        EcommerceBasesReady(
+            approval_id=event.approval_id,
+            logistics_declaration_id=event.logistics_declaration_id,
+            declaration_no=event.declaration_no,
+            source_scope=event.source_scope,
+            approved_by=event.approved_by,
+            lines=tuple(frozen),
+        ),
+    )

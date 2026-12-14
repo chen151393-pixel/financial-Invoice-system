@@ -13,7 +13,7 @@ from ..dao.notification_scope_dao import match_scope
 from ..mapper import invoice_file_mapper
 from ..mapper.task_detail_mapper import sections
 from ..mapper.task_history_mapper import records as history_records
-from ..policy.notification_policy import EDITABLE_STATUSES, default_message
+from ..policy.notification_policy import EDITABLE_STATUSES, attachment_names, default_message
 from ..policy.supplier_task_policy import apply_status, capability, steps_and_node, summary
 from ..vo.capability import Capability
 from .task_service import READ_ERROR
@@ -81,8 +81,11 @@ class SupplierTaskService:
         base = details[0].model_copy(deep=True)
         base.grouped, base.scopeRevision = True, token
         base.memberTasks = [detail.task for detail in details]
+        base.contractRows = [line for detail in details for line in detail.contractRows]
+        if base.contractAccess is not None:
+            base.contractAccess = capability([detail.contractAccess for detail in details])
         base.task = summary(base.memberTasks, raw_lines)
-        base.steps, node = steps_and_node([detail.steps for detail in details])
+        base.steps, node = steps_and_node([detail.steps for detail in details], base.task.businessLine)
         apply_status(base.task, node)
         base.steps[2].description = "本供应商已全部通知" if base.steps[2].state == "done" else "待通知供应商"
         base.lines = [
@@ -142,10 +145,11 @@ class SupplierTaskService:
             (detail.sourceMessage for detail in details if not detail.compare.allowed),
             "同一供应商的资料与通知合并办理，原审核与收票依据逐项保留。",
         )
-        base.prepare = Capability(
-            allowed=any(doc.prepare.allowed for doc in base.documents),
-            reason="获取各子采购合同并保存到原报关单目录",
-        )
+        if base.task.businessLine == "trade":
+            base.prepare = Capability(
+                allowed=any(doc.prepare.allowed for doc in base.documents),
+                reason="获取各子采购合同并保存到原报关单目录",
+            )
         base.compare = capability([detail.compare for detail in details])
         self._notification(base, rows, by_id, waiting, data)
         return sections(base)
@@ -183,11 +187,13 @@ class SupplierTaskService:
             reverse=True,
         )
         orders = sorted({number for row in selected for number in by_id[row["id"]].task.orderNumbers})
-        records = "、".join(dict.fromkeys(by_id[row["id"]].task.recordNumber for row in selected))
-        notice.defaultMessage = default_message(base.task.supplier, base.task.company, orders, records)
-        if not valid and waiting:
-            notice.message = notice.defaultMessage
-            notice.revision = 0
+        ecommerce = base.task.businessLine == "ecommerce"
+        members = [by_id[row["id"]] for row in selected]
+        records = "、".join(
+            dict.fromkeys(
+                detail.task.declarationNumber if ecommerce else detail.task.recordNumber for detail in members
+            )
+        )
         notice.taskIds = [str(row["id"]) for row in selected]
         base.notificationDocuments = [
             doc.model_copy(update={"taskId": str(row["id"])})
@@ -200,10 +206,34 @@ class SupplierTaskService:
         total = len(base.notificationDocuments)
         archived = sum(doc.status == "ready" for doc in base.notificationDocuments)
         contract_reason = f"子采购合同已归档 {archived} / {total} 份。"
-        if total and archived == total:
+        if ecommerce:
+            task_ids = {row["id"] for row in selected}
+            order_ids = sorted(
+                {line["purchase_order_id"] for line in data["lines"] if line["task_id"] in task_ids}
+            )
+            notice.attachments = attachment_names(
+                [
+                    (data["contract_names"][order_id], data["order_numbers"][order_id])
+                    for order_id in order_ids
+                    if order_id in data["contract_names"]
+                ]
+            )
+            contract_reason = f"发送时实时生成 {len(notice.attachments)} 份子采购合同。"
+        elif total and archived == total:
             contract_reason += "全部对应子采购合同已归档，发送时请附上。"
         else:
             contract_reason += "合同尚未齐全，请先完成归档。"
+        notice.defaultMessage = default_message(
+            base.task.supplier,
+            base.task.company,
+            orders,
+            records,
+            ecommerce=ecommerce,
+            attachments=notice.attachments,
+        )
+        if not valid and waiting:
+            notice.message = notice.defaultMessage
+            notice.revision = 0
         notice.scopeReason = (
             f"本次通知覆盖 {len(selected)} 个原任务、{len(orders)} 张子采购单。{contract_reason}"
             if waiting

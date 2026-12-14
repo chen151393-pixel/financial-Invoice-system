@@ -1,8 +1,4 @@
-"""电商开票单元生成：海关审核通过后，按 PO/箱单来源行派生子采购单与行。
-
-使用稳定 ID（poLineId/packingLineId）分组；数量取 allocatedQuantity，
-拆分金额按 allocatedQuantity / quantity 计算。来源缺失时阻止生成任务。
-"""
+"""电商单审按物流报关单和供应商建单，保留箱单行作为逐行冻结及收票的依据。"""
 
 import hashlib
 from collections import defaultdict
@@ -13,19 +9,20 @@ from backend.core.errors import ApiError
 from backend.core.names import normalize_name
 
 from ..dao import (
+    company_dao,
     logistics_declaration_dao,
     logistics_declaration_source_dao,
     purchase_order_dao,
     supplier_dao,
 )
 from ..policy.logistics_invoicing_policy import invoicing_issues
-from ..public import EcommerceInvoicingReady, EcommerceOrderLine
+from ..public import EcommerceInvoicingReady, EcommerceOrder, EcommerceOrderLine
 
 CENT = Decimal("0.01")
 
 
-def ecommerce_identity(logistics_declaration_id, order_no, supplier_id=None):
-    """电商子采购单的合成身份：同一物流来源下同一单号唯一，跨柜同 PO 号不会互相覆盖。"""
+def _legacy_identity(logistics_declaration_id, order_no, supplier_id=None):
+    """恢复按 PO 拆单的两种历史身份，不重排原任务和收票。"""
     identity = f"ecom:{logistics_declaration_id}:{order_no}"
     if supplier_id:
         digest = hashlib.sha256(f"{order_no}:{supplier_id}".encode()).hexdigest()
@@ -64,36 +61,60 @@ def _row_map(snapshot):
     }
 
 
-def _publish(events, connection, order_id, head, event, order_no, currency, supplier_id, lines, now):
-    events.publish(
-        connection,
-        EcommerceInvoicingReady(
-            purchase_order_id=order_id,
-            declaration_no=event.declaration_no,
-            logistics_declaration_id=event.logistics_declaration_id,
-            approval_id=event.approval_id,
-            source_scope=head["scope_key"],
-            order_no=order_no,
-            currency=currency,
-            supplier_id=supplier_id,
-            company_id=None,
-            approved_by=event.approved_by,
-            lines=tuple(lines),
-        ),
-    )
+def _groups(connection, head, source_rows, existing, now):
+    legacy_suppliers = {row["supplier_id"] for key, row in existing.items() if key.startswith("ecom:")}
+    if any(
+        row["supplier_id"] in legacy_suppliers
+        for key, row in existing.items()
+        if key.startswith("ecom-supplier:")
+    ):
+        raise ApiError(409, "已有电商子采购单拆分规则不一致，请核实后恢复")
+    suppliers = {}
+    groups = defaultdict(list)
+    for source in source_rows:
+        name = source["supplier"].strip()
+        if name not in suppliers:
+            suppliers[name] = supplier_dao.resolve_ecommerce(connection, name, now)
+        supplier_id = suppliers[name]
+        po = source["purchase_order_no"] if supplier_id in legacy_suppliers else None
+        groups[(supplier_id, po)].append(source)
+
+    if any(supplier_id not in legacy_suppliers for supplier_id, _ in groups):
+        title = (head["customs_title"] or "").strip()
+        if not title or len(title) > 255:
+            raise ApiError(409, "电商采购抬头缺失或过长，无法生成子采购单")
+        # 物流环境和完整采购抬头独立建档，不通过模糊名称关联 NS 公司。
+        company_id = company_dao.upsert(
+            connection,
+            head["scope_key"],
+            {"name": title, "ns_internal_id": "ecom-buyer:" + hashlib.sha256(title.encode()).hexdigest()},
+            now,
+        )
+    for (supplier_id, po), group in groups.items():
+        if supplier_id in legacy_suppliers:
+            identity = _legacy_identity(head["id"], po, supplier_id)
+            old = existing.get(identity) or existing.get(_legacy_identity(head["id"], po))
+            if not old:
+                raise ApiError(409, "历史电商采购来源已变化，无法恢复原单")
+            yield old["ns_internal_id"], po, supplier_id, old["company_id"], group
+        else:
+            key = f"{head['id']}-{supplier_id}"
+            yield f"ecom-supplier:{key}", f"EC-{key}", supplier_id, company_id, group
 
 
 def _from_sources(connection, event, events, head, source_rows, now):
     rows = _row_map(head["snapshot"] or {})
-    existing = purchase_order_dao.ecommerce_orders(connection, head["id"])
+    # 已退役的旧 PO 保留供历史追溯，恢复当前任务时按供应商识别仍在使用的拆单规则。
+    existing = {
+        key: row
+        for key, row in purchase_order_dao.ecommerce_orders(connection, head["id"]).items()
+        if row["is_active"] or not key.startswith("ecom:")
+    }
     used = set()
-    groups = defaultdict(list)
-    for source in source_rows:
-        order_no = source["purchase_order_no"] or source["packing_line_id"]
-        groups[(order_no, source["supplier"] or "")].append(source)
-
-    for (order_no, supplier_name), group in groups.items():
-        supplier_id = supplier_dao.resolve_ecommerce(connection, supplier_name, now)
+    orders = []
+    for identity, order_no, supplier_id, company_id, group in _groups(
+        connection, head, source_rows, existing, now
+    ):
         lines, event_lines = [], []
         for source in group:
             row = rows.get(str(source["line_no"])) or {}
@@ -123,8 +144,7 @@ def _from_sources(connection, event, events, head, source_rows, now):
                     "is_active": True,
                 }
             )
-        identity = ecommerce_identity(head["id"], order_no, supplier_id)
-        old = existing.get(identity) or existing.get(ecommerce_identity(head["id"], order_no))
+        old = existing.get(identity)
         if old:
             actual = purchase_order_dao.lines(connection, [old["id"]])
             fields = (
@@ -142,6 +162,9 @@ def _from_sources(connection, event, events, head, source_rows, now):
 
             if (
                 old["supplier_id"] != supplier_id
+                or old["company_id"] != company_id
+                or old["order_no"] != order_no
+                or old["ns_account"] != head["scope_key"]
                 or old["business_line"] != "ecommerce"
                 or old["currency"] != "CNY"
                 or not old["is_active"]
@@ -155,13 +178,12 @@ def _from_sources(connection, event, events, head, source_rows, now):
                 connection,
                 {
                     "ns_account": head["scope_key"],
-                    # 电商单没有 NS 身份：用物流来源主键与 PO 号组成合成身份，跨柜同 PO 也不会互相覆盖
                     "ns_internal_id": identity,
                     "business_line": "ecommerce",
                     "logistics_declaration_id": head["id"],
                     "order_no": order_no,
                     "supplier_id": supplier_id,
-                    "company_id": None,
+                    "company_id": company_id,
                     "currency": "CNY",
                     "parent_relation_status": "no_parent",
                     "detail_status": "complete",
@@ -181,9 +203,20 @@ def _from_sources(connection, event, events, head, source_rows, now):
                     amount=line["amount"],
                 )
             )
-        _publish(events, connection, order_id, head, event, order_no, "CNY", supplier_id, event_lines, now)
+        orders.append(EcommerceOrder(order_id, order_no, "CNY", supplier_id, company_id, tuple(event_lines)))
     if {order["id"] for order in existing.values()} - used:
         raise ApiError(409, "已有电商子采购不在当前来源范围内，请核实，未重复生成任务")
+    events.publish(
+        connection,
+        EcommerceInvoicingReady(
+            declaration_no=event.declaration_no,
+            logistics_declaration_id=event.logistics_declaration_id,
+            approval_id=event.approval_id,
+            source_scope=head["scope_key"],
+            approved_by=event.approved_by,
+            orders=tuple(orders),
+        ),
+    )
 
 
 def on_ecommerce_approved(connection, event, *, events):

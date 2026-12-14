@@ -11,6 +11,7 @@ def approved_current_receipts(connection):
     query = select(
         customs_receipts.c.declaration_no,
         customs_receipts.c.match_result,
+        customs_receipts.c.title_name,
         customs_approvals.c.customs_declaration_id,
         customs_approvals.c.source_sha256,
     ).select_from(
@@ -47,6 +48,9 @@ def current_by_ids(connection, approval_ids):
             customs_approvals.c.customs_declaration_id.label("declaration_id"),
             customs_approvals.c.source_sha256,
             customs_approvals.c.receipt_id,
+            customs_approvals.c.approved_by,
+            customs_approvals.c.approved_at,
+            customs_receipts.c.declaration_no,
         )
         .select_from(
             customs_approvals.join(

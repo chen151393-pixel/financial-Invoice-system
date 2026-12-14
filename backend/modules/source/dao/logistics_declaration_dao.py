@@ -104,6 +104,35 @@ def listing(connection, scope, container_no, page, size):
     return rows, total
 
 
+def ids_by_number(connection, number):
+    query = select(heads.c.id).where(
+        heads.c.is_active.is_(True), heads.c.declaration_no.contains(number, autoescape=True)
+    )
+    return list(connection.scalars(query))
+
+
+def ids_by_container(connection, container_no):
+    query = select(heads.c.id).where(
+        heads.c.is_active.is_(True), heads.c.container_no.contains(container_no, autoescape=True)
+    )
+    return list(connection.scalars(query))
+
+
+def ids_by_title(connection, title):
+    query = select(heads.c.id).where(
+        heads.c.is_active.is_(True), heads.c.customs_title.contains(title, autoescape=True)
+    )
+    return list(connection.scalars(query))
+
+
+def basis_versions(connection, ids):
+    """只取当前版本身份和摘要，整单比对无需加载报关快照明细。"""
+    query = select(
+        heads.c.id, heads.c.scope_key, heads.c.version_id, heads.c.content_sha256, heads.c.declaration_no
+    ).where(heads.c.is_active.is_(True), heads.c.id.in_(ids))
+    return {row["id"]: dict(row) for row in connection.execute(query).mappings()} if ids else {}
+
+
 def snapshots_by_ids(connection, scope, head_ids):
     """按来源主键读取当前快照；只读当前有效资料，不读历史版本。
 

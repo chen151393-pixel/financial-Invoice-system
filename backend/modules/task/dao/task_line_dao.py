@@ -64,6 +64,14 @@ def active_by_purchase_lines(connection, purchase_line_ids, *, lock=False):
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
+def link_basis(connection, line_id, basis_id, now):
+    connection.execute(
+        update(task_lines)
+        .where(task_lines.c.id == line_id, task_lines.c.purchase_basis_id.is_(None))
+        .values(purchase_basis_id=basis_id, updated_at=now)
+    )
+
+
 def update_progress(connection, line_id, values, now):
     """values：received_quantity、received_amount、status、over_invoiced、closed_with_difference。"""
     connection.execute(update(task_lines).where(task_lines.c.id == line_id).values(updated_at=now, **values))

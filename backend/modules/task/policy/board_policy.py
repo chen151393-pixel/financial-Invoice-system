@@ -33,6 +33,16 @@ NEXT_ACTIONS = {
 }
 
 
+def declaration_key(row):
+    """按报关来源主键合并，不以柜号、子采购单号或缺失的 CD 号代替报关单。"""
+    ecommerce = row["business_line"] == "ecommerce"
+    scope = row["source_scope"] if ecommerce else row["ns_account"]
+    source_id = row["logistics_declaration_id"] if ecommerce else row["customs_declaration_id"]
+    if not scope or not source_id or not row["currency"]:
+        return ("task", row["id"])
+    return (row["business_line"], scope, source_id, row["currency"])
+
+
 def next_action(node, missing):
     if node != "completion":
         return NEXT_ACTIONS[node]

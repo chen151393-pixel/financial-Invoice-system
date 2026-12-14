@@ -6,6 +6,7 @@ line_digest 覆盖比对用到的全部来源字段：建议生成后子采购�
 import hashlib
 import json
 
+from backend.core.names import normalize_name
 from backend.core.unit_labels import unit_label
 
 from ..dao import purchase_order_dao
@@ -41,6 +42,12 @@ FIELDS = (
 
 def line_digest(context):
     content = {key: canonical(context[key]) for key in FIELDS} | {"active": context["active"]}
+    # 仅扩展电商摘要，避免既有外贸依据和待审建议被整体判为过期。
+    if context.get("business_line") == "ecommerce":
+        content.update(
+            logistics_declaration_id=context["logistics_declaration_id"],
+            unit_price=canonical(context["unit_price"]),
+        )
     return hashlib.sha256(
         json.dumps(content, ensure_ascii=False, sort_keys=True, default=str).encode()
     ).hexdigest()
@@ -57,6 +64,14 @@ def purchase_lines(connection, line_ids, *, lock=False):
     names = unit_names(connection)
     for row in purchase_order_dao.line_context(connection, sorted(set(line_ids)), lock=lock):
         context = {key: row[key] for key in FIELDS}
+        context.update(
+            business_line=row["business_line"],
+            logistics_declaration_id=row["logistics_declaration_id"],
+            unit_price=row["unit_price"],
+        )
+        if row["business_line"] == "ecommerce":
+            context["company_name"] = (row["customs_title"] or "").strip()
+            context["company_name_normalized"] = normalize_name(context["company_name"])
         context["active"] = bool(row["is_active"] and row["order_active"])
         context["digest"] = line_digest(context)
         # NS 单位存编号，比对须用字典名称；不参与摘要，字典调整不会使已有建议过期

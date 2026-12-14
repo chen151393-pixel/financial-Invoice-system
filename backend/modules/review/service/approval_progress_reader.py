@@ -12,6 +12,7 @@ from ..dao import (
     review_line_dao,
     review_record_dao,
 )
+from ..policy.customs_origin_policy import ecommerce_title
 from ..vo.approval_progress_vo import ApprovalProgress, ApprovalStatus
 from ..vo.review_vo import ReviewState
 
@@ -48,6 +49,8 @@ def read_progress(connection, targets, task_reader=None, *, finance_views=None):
         active = reviews.get(declaration_id)
         finance = _finance(digest, active, required, finance_views.get(declaration_id))
         receipt = receipts.get(number)
+        if receipt and ecommerce_title(receipt["title_name"]):
+            receipt = None
         customs = _customs(number, matches, digest, receipt, declaration_id, history)
         result[key] = _progress(finance, customs, receipt, active, tasks)
         result[key].linked = bool(receipt and declaration_id and len(matches) == 1)

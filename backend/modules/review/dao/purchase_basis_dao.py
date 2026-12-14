@@ -2,7 +2,17 @@
 
 from sqlalchemy import func, insert, select, update
 
-from ..entity import bases, lines
+from ..entity import bases, customs_approvals, customs_receipts, lines
+
+
+def active_ecommerce_lines(connection, numbers):
+    query = (
+        select(bases.c.purchase_line_id)
+        .join(customs_approvals, bases.c.customs_approval_id == customs_approvals.c.id)
+        .join(customs_receipts, customs_approvals.c.receipt_id == customs_receipts.c.id)
+        .where(customs_receipts.c.declaration_no.in_(numbers), bases.c.status == "active")
+    )
+    return list(connection.scalars(query)) if numbers else []
 
 
 def current(connection, ids, *, lock=False):

@@ -14,6 +14,7 @@ from ..policy.notification_policy import edit_block, record_block
 from .basis_guard import require_current
 from .notification_batch_service import record_batch
 from .notification_group_service import record_groups
+from .notification_scope import MERGE_REQUIRED, current_pending
 from .supplier_scope_reader import group_for_task
 from .task_status_service import change_status
 
@@ -50,6 +51,8 @@ class NotificationService:
 
     def save_draft(self, task_id, body, actor):
         def action(connection, task, latest, now):
+            if task["business_line"] == "ecommerce" and len(current_pending(connection, task)) > 1:
+                raise ApiError(409, MERGE_REQUIRED)
             block = edit_block(task["status"], latest["status"] if latest else None)
             if block:
                 raise ApiError(409, block)
@@ -103,6 +106,8 @@ class NotificationService:
                 if same:
                     return
                 raise ApiError(409, "已登记发送，请刷新查看原记录，不可重复登记")
+            if task["business_line"] == "ecommerce" and len(current_pending(connection, task)) > 1:
+                raise ApiError(409, MERGE_REQUIRED)
             block = record_block(task["status"], latest)
             if block:
                 raise ApiError(409, block)

@@ -22,7 +22,9 @@ bases = Table(
     Column(
         "id", ID, comment="本地自增主键；与 NS 内部 ID、单号分开保存", primary_key=True, autoincrement=True
     ),
-    Column("ns_account", String(100), comment="NS 账套标识，用于隔离正式、沙箱等来源", nullable=False),
+    Column("ns_account", String(100), comment="外贸 NS 账套，电商为空"),
+    Column("customs_approval_id", ID, comment="电商单审依据，指向 review_customs_approvals.id"),
+    Column("unit_price", Numeric(24, 8), comment="电商审核时冻结的物流含税单价"),
     Column(
         "purchase_order_id", ID, comment="子采购单本地主键，指向 source_purchase_orders.id", nullable=False
     ),
@@ -54,7 +56,7 @@ bases = Table(
     Column(
         "currency_source",
         String(24),
-        comment="依据币种来源：parent_order 母单继承；manual_verified 人工有据核实；unresolved 待核实",
+        comment="parent_order 母单；manual_verified 人工；logistics_cny 物流人民币；unresolved 待核实",
         nullable=False,
     ),
     Column(
@@ -83,8 +85,7 @@ bases = Table(
     Column(
         "origin_review_id",
         ID,
-        comment="首次建立此依据的报关审核 ID，逻辑指向 review_records.id",
-        nullable=False,
+        comment="首次建立此依据的外贸财务审核 ID，电商为空",
     ),
     Column("approved_by", String(200), comment="审核通过的认证操作者", nullable=False),
     Column("approved_at", TIMESTAMP, comment="审核通过时间，UTC", nullable=False),
@@ -92,6 +93,13 @@ bases = Table(
     UniqueConstraint("purchase_line_id", "revision", name="uq_review_basis_revision"),
     UniqueConstraint("current_purchase_line_id", name="uq_review_basis_current"),
     Index("ix_review_basis_order", "purchase_order_id"),
+    Index("ix_review_basis_customs", "customs_approval_id"),
+    CheckConstraint(
+        "(origin_review_id IS NOT NULL AND ns_account IS NOT NULL AND customs_approval_id IS NULL) OR "
+        "(origin_review_id IS NULL AND ns_account IS NULL AND customs_approval_id IS NOT NULL "
+        "AND unit_price IS NOT NULL AND unit_price > 0)",
+        name="ck_review_basis_origin",
+    ),
     CheckConstraint("status IN ('active','review_required','superseded')", name="ck_review_basis_status"),
     comment="全局开票依据版本",
     **table_options,

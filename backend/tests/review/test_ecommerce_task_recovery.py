@@ -8,6 +8,7 @@ import pytest
 from backend.app import create_events
 from backend.modules.review.dto.customs_receipt_dto import CustomsApproveRequest, CustomsReceiptQuery
 from backend.modules.review.entity.customs_approval import customs_approvals
+from backend.modules.review.entity.purchase_basis import bases
 from backend.modules.review.service.customs_approval_service import CustomsApprovalService
 from backend.modules.review.service.customs_receipt_service import CustomsReceiptService
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
@@ -48,14 +49,22 @@ def setup_case(engine):
     ]
     with engine.begin() as connection:
         insert_source(connection, 1, rows=[item])
+    return approval_case(engine)
+
+
+def approval_case(engine, receipt_rows=None):
     origins = partial(customs_origins_by_number, logistics_scope=SCOPE)
     logistics = partial(logistics_declarations_by_ids, logistics_scope=SCOPE)
     events = create_events()
     receipts = CustomsReceiptService(
-        engine, origin_reader=origins, logistics_reader=logistics, task_reader=review_task_outcomes
+        engine,
+        origin_reader=origins,
+        logistics_reader=logistics,
+        task_reader=review_task_outcomes,
+        events=events,
     )
     approvals = CustomsApprovalService(engine, events, origin_reader=origins, logistics_reader=logistics)
-    _import(receipts, [row(NUMBER, "01", "哑铃", "套", 300, total="2832.90")])
+    _import(receipts, receipt_rows or [row(NUMBER, "01", "哑铃", "套", 300, total="2832.90")])
     item = receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0]
     request = CustomsApproveRequest(items=[{"id": item.id, "token": item.approval.token}])
     return receipts, approvals, request
@@ -131,6 +140,7 @@ def test_task_failure_rolls_back_approval_projection_and_orders(schema_engine, m
         assert count(connection, customs_approvals) == 0
         assert count(connection, logistics_declaration_sources) == 0
         assert count(connection, purchase_orders) == 0
+        assert count(connection, bases) == 0
     assert not receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0].approval.approved
 
 
@@ -158,4 +168,5 @@ def test_concurrent_recovery_generates_once(schema_engine):
     assert any(result.approved for result in results)
     with schema_engine.connect() as connection:
         assert count(connection, customs_approvals) == 1
+        assert count(connection, bases) == 2
         assert count(connection, purchase_orders) == count(connection, tasks) == 2

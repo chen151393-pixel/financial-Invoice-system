@@ -10,7 +10,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 
-from ..dao import company_dao, customs_declaration_dao, purchase_order_dao, supplier_dao
+from ..dao import (
+    company_dao,
+    customs_declaration_dao,
+    logistics_declaration_dao,
+    purchase_order_dao,
+    supplier_dao,
+)
 from ..dao.unit_dictionary_dao import unit_names
 
 CHINA_OFFSET = timedelta(hours=8)
@@ -88,8 +94,10 @@ class SourceDirectory:
 
         return self._read(read)
 
-    def search_task_filters(self, *, supplier_name="", purchase_order_no=""):
-        """任务组合查询：分别匹配供应商名称与子采购单号，不截断匹配 ID；None 表示不限。"""
+    def search_task_filters(
+        self, *, supplier_name="", purchase_order_no="", declaration_no="", container_no="", company_name=""
+    ):
+        """组合筛选：真实报关号分别查外贸和电商来源，不能混用两张表的主键。"""
         return self._read(
             lambda connection: {
                 "supplier_ids": supplier_dao.ids_like(connection, supplier_name, None)
@@ -97,6 +105,19 @@ class SourceDirectory:
                 else None,
                 "order_ids": purchase_order_dao.ids_like(connection, purchase_order_no, None)
                 if purchase_order_no
+                else None,
+                "trade_ids": customs_declaration_dao.ids_by_number(connection, declaration_no)
+                if declaration_no
+                else None,
+                "logistics_ids": logistics_declaration_dao.ids_by_number(connection, declaration_no)
+                if declaration_no
+                else None,
+                "container_ids": logistics_declaration_dao.ids_by_container(connection, container_no)
+                if container_no
+                else None,
+                "company_ids": company_dao.ids_like(connection, company_name) if company_name else None,
+                "logistics_title_ids": logistics_declaration_dao.ids_by_title(connection, company_name)
+                if company_name
                 else None,
             }
         )

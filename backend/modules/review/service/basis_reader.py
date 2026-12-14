@@ -1,8 +1,41 @@
 """只读开票依据门面：确认时重新核对来源摘要；不使用任务缓存作为审核依据。"""
 
-from backend.modules.source.public import purchase_lines
+from collections import defaultdict
 
-from ..dao import purchase_basis_dao
+from backend.modules.source.public import customs_origins_by_number, logistics_basis_versions, purchase_lines
+
+from ..dao import customs_approval_dao, purchase_basis_dao
+
+
+def current_logistics(connection, approval_ids):
+    """按海关审核版本、物流环境和报关号唯一归属批量核实电商来源。"""
+    approvals = customs_approval_dao.current_by_ids(connection, approval_ids)
+    heads = logistics_basis_versions(connection, sorted({a["declaration_id"] for a in approvals.values()}))
+    scopes = defaultdict(set)
+    for head in heads.values():
+        scopes[head["scope_key"]].add(head["declaration_no"])
+    origins = {
+        scope: customs_origins_by_number(connection, numbers, logistics_scope=scope)
+        for scope, numbers in scopes.items()
+    }
+    result = {}
+    for key, approval in approvals.items():
+        head = heads.get(approval["declaration_id"])
+        if not head or head["content_sha256"] != approval["source_sha256"]:
+            continue
+        origin = origins[head["scope_key"]].get(approval["declaration_no"], {})
+        if origin.get("sourceSystem") == "logistics" and origin["sourceId"] == head["id"]:
+            result[key] = (approval, head)
+    return result
+
+
+def logistics_refs(head):
+    return {
+        "logistics_declaration_id": head["id"],
+        "source_scope": head["scope_key"],
+        "version_id": head["version_id"],
+        "content_sha256": head["content_sha256"],
+    }
 
 
 def current_bases(connection, line_ids, *, lock=False, sources=None):
@@ -10,13 +43,26 @@ def current_bases(connection, line_ids, *, lock=False, sources=None):
     if sources is None or lock:
         sources = purchase_lines(connection, line_ids, lock=lock)
     found = purchase_basis_dao.current(connection, line_ids, lock=lock)
+    ids = {b["customs_approval_id"] for b in found.values() if b["customs_approval_id"] is not None}
+    logistics = current_logistics(connection, ids) if ids else {}
     for line_id, basis in found.items():
         source = sources.get(line_id)
         reason = ""
+        approval_id = basis["customs_approval_id"]
         if basis["status"] != "active":
-            reason = "开票依据待复核，请重新进行财务审核"
+            reason = (
+                "电商开票依据待复核，请核实海关审核" if approval_id else "开票依据待复核，请重新进行财务审核"
+            )
         elif not source or not source["active"] or source["digest"] != basis["source_sha256"]:
             reason = "采购来源已变化，请重新审核开票依据"
+        elif approval_id is not None and (
+            approval_id not in logistics
+            or logistics_refs(logistics[approval_id][1]) != basis["source_refs"]
+            or source["business_line"] != "ecommerce"
+            or source["logistics_declaration_id"] != basis["source_refs"]["logistics_declaration_id"]
+            or source["ns_account"] != basis["source_refs"]["source_scope"]
+        ):
+            reason = "海关回执或物流来源已变化，请重新核实电商开票依据"
         source_current = not reason
         if source_current and not basis["currency"]:
             reason = "子采购币种待核实，请在财务审核时补充结算证据"

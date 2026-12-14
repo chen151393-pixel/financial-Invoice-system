@@ -103,6 +103,8 @@ def approve(service, connection, allocation, body, actor, now, *, reverify=False
 
 def _validate(connection, allocation, body, invoice, item, line, task_line, basis, reverify):
     block = rules.hard_block(invoice, line, task_line)
+    if not block and (not basis or task_line["purchase_basis_id"] != basis["id"]):
+        block = "任务关联的开票依据已变化，请核实后再确认"
     if not block and not item["is_active"]:
         block = "发票逻辑明细已停用，须核实或取消原分配"
     if not block and body.closesPurchaseLine:

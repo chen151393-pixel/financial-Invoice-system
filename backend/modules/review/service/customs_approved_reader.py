@@ -3,6 +3,7 @@
 from backend.modules.source.public import declaration_refs_by_number
 
 from ..dao import customs_approval_dao
+from ..policy.customs_origin_policy import ecommerce_title
 
 
 def approved_declaration_ids(connection):
@@ -12,7 +13,8 @@ def approved_declaration_ids(connection):
     for row in approvals:
         matches = refs.get(row["declaration_no"], [])
         if (
-            (row.get("match_result") or {}).get("sourceSystem", "ns") in {"ns", "unresolved"}
+            not ecommerce_title(row["title_name"])
+            and (row.get("match_result") or {}).get("sourceSystem", "ns") in {"ns", "unresolved"}
             and len(matches) == 1
             and matches[0]["id"] == row["customs_declaration_id"]
             and matches[0]["content_sha256"] == row["source_sha256"]

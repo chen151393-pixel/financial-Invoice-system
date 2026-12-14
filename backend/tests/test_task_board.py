@@ -87,7 +87,16 @@ def test_independent_search_combines_filters_and_counts(ns, engine, board, app_s
     hit = board.browse(TaskBoardQuery(supplierName=" 上海 ", recordNo="870", purchaseOrderNo="200"))
     assert hit.total == 1 and hit.openTotal == 1 and counts(hit)["documents"] == 1
     assert hit.items[0].task.id == str(approved["id"])
+    actual = board.browse(
+        TaskBoardQuery(declarationNo=" REAL870 ", supplierName="上海", companyName=" 公司A ")
+    )
+    assert actual.total == 1 and actual.items[0].task.id == str(approved["id"])
     for fields in [
+        {"declarationNo": "CD870"},
+        {"declarationNo": "REAL870", "companyName": "申报主体"},
+        {"companyName": "%"},
+        {"declarationNo": "%"},
+        {"declarationNo": "REAL870", "containerNo": "1836"},
         {"supplierName": "北京", "recordNo": "870"},
         {"supplierName": "上海", "purchaseOrderNo": "300"},
         {"supplierName": "不存在"},
@@ -105,8 +114,17 @@ def test_independent_search_combines_filters_and_counts(ns, engine, board, app_s
 def test_search_validates_text_and_whitespace():
     assert TaskBoardQuery(supplierName="  ", recordNo=" CD870 ").recordNo == "CD870"
     assert TaskBoardQuery(supplierName="  ").supplierName == ""
-    for field in ("supplierName", "recordNo", "purchaseOrderNo"):
-        for value in ("字" * 121, 123, None):
+    assert TaskBoardQuery(containerNo=" 01836 ").containerNo == "01836"
+    limits = {
+        "supplierName": 120,
+        "companyName": 500,
+        "recordNo": 120,
+        "purchaseOrderNo": 120,
+        "declarationNo": 150,
+        "containerNo": 190,
+    }
+    for field, limit in limits.items():
+        for value in ("字" * (limit + 1), 123, None):
             with pytest.raises(ValidationError):
                 TaskBoardQuery(**{field: value})
 

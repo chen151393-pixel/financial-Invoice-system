@@ -1,6 +1,7 @@
 """source 模块拥有的表；导入本包即把全部表登记到 schema_metadata。"""
 
 from .company import companies
+from .contract_stamp import contract_stamps
 from .customs_declaration import customs_declarations
 from .customs_line import customs_lines
 from .customs_purchase_link import customs_purchase_links
@@ -38,6 +39,7 @@ __all__ = [
     "logistics_versions",
     "SOURCE_TABLES",
     "companies",
+    "contract_stamps",
     "customs_declarations",
     "customs_lines",
     "customs_purchase_links",

@@ -54,13 +54,14 @@ def ids_by_numbers(connection, numbers):
 
 def export_heads(connection, declaration_ids):
     """只读批量取当前海关回执出口日期；来源身份与唯一性由 reader 核实。"""
-    wanted = sorted(set(declaration_ids))
+    wanted = sorted({value for value in declaration_ids if value is not None})
     result = []
     for start in range(0, len(wanted), 500):
         query = select(
             receipts.c.ns_declaration_id,
             receipts.c.declaration_no,
             receipts.c.export_date,
+            receipts.c.title_name,
             receipts.c.match_status,
         ).where(receipts.c.ns_declaration_id.in_(wanted[start : start + 500]))
         result.extend(dict(row) for row in connection.execute(query).mappings())
@@ -96,6 +97,8 @@ def current_lines(connection, receipt_ids):
     """各回执当前版本的明细：{回执 ID: [行, ...]}，按项号排序。"""
     if not receipt_ids:
         return {}
+    if not receipt_ids:
+        return {}
     query = (
         select(lines)
         .select_from(
@@ -114,7 +117,7 @@ def current_lines(connection, receipt_ids):
 
 def ids(connection, receipt_ids=None, *, lock=False):
     """全部回执 ID（或给定范围内存在的 ID），按 ID 排序；lock 时锁定对应头行。"""
-    query = select(receipts.c.id, receipts.c.declaration_no).order_by(receipts.c.id)
+    query = select(receipts.c.id, receipts.c.declaration_no, receipts.c.title_name).order_by(receipts.c.id)
     if receipt_ids is not None:
         query = query.where(receipts.c.id.in_(receipt_ids))
     if lock:
@@ -195,12 +198,26 @@ def _conditions(filters):
     return conditions
 
 
+def linked_titles(connection):
+    """规则调整前已关联 NS 的回执抬头，供服务识别尚未重新匹配的历史记录。"""
+    query = select(receipts.c.title_name).where(receipts.c.ns_declaration_id.is_not(None)).distinct()
+    return list(connection.scalars(query))
+
+
+def _effective_status(filters):
+    titles = filters.get("conflicting_titles")
+    if not titles:
+        return receipts.c.match_status
+    conflict = and_(receipts.c.ns_declaration_id.is_not(None), receipts.c.title_name.in_(titles))
+    return case((conflict, "ns_duplicate"), else_=receipts.c.match_status)
+
+
 def status_counts(connection, filters):
     """按比对状态计数（不含状态筛选）：{状态: 张数}。"""
     query = (
-        select(receipts.c.match_status, func.count())
+        select(_effective_status(filters).label("effective_status"), func.count())
         .where(*_conditions(filters))
-        .group_by(receipts.c.match_status)
+        .group_by("effective_status")
     )
     return {status: count for status, count in connection.execute(query)}
 
@@ -208,7 +225,7 @@ def status_counts(connection, filters):
 def difference_counts(connection, filters, kinds):
     """按差异类型计数（不含状态筛选）：{类型: 张数}；一张回执可计入多类。"""
     query = select(*(func.sum(case((receipts.c[kind] == true(), 1), else_=0)) for kind in kinds)).where(
-        *_conditions(filters)
+        *_conditions(filters), _effective_status(filters) == "different"
     )
     row = connection.execute(query).one()
     return {kind: int(value or 0) for kind, value in zip(kinds, row, strict=True)}
@@ -235,6 +252,7 @@ def approval_candidates(connection, filters):
             receipts.c.id,
             receipts.c.declaration_no,
             receipts.c.match_result,
+            receipts.c.title_name,
             approvals.c.customs_declaration_id,
             approvals.c.source_sha256,
         )
@@ -256,9 +274,9 @@ def approval_candidates(connection, filters):
 def page(connection, filters, statuses, offset, limit, *, kind=None, approved_ids=None):
     conditions = _conditions(filters)
     if statuses:
-        conditions.append(receipts.c.match_status.in_(statuses))
+        conditions.append(_effective_status(filters).in_(statuses))
     if kind:
-        conditions.append(receipts.c[kind] == true())
+        conditions.extend([receipts.c[kind] == true(), _effective_status(filters) == "different"])
     if approved_ids is not None:
         conditions.append(receipts.c.id.in_(approved_ids))
     total = connection.execute(select(func.count()).select_from(receipts).where(*conditions)).scalar_one()

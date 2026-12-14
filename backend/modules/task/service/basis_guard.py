@@ -1,8 +1,7 @@
 """资料和通知操作前复核冻结依据，防止来源变化后继续发通知。"""
 
 from backend.core.errors import ApiError
-from backend.modules.review.public import current_bases, ecommerce_approvals_current
-from backend.modules.source.public import logistics_declarations_by_ids
+from backend.modules.review.public import current_bases
 
 from ..dao import task_dao, task_line_dao
 
@@ -15,20 +14,25 @@ def _changed(row, bases):
     return not basis or not basis["source_current"] or basis["id"] != row["purchase_basis_id"]
 
 
-def _ecommerce_reason(connection, task):
-    """电商没有财务审核与采购依据：依据即海关审核记录与物流来源摘要是否仍为当前版本。"""
-    approval = ecommerce_approvals_current(connection, [task["customs_approval_id"]]).get(
-        task["customs_approval_id"]
-    )
-    if not approval or approval["declaration_id"] != task["logistics_declaration_id"]:
+def _ecommerce_reason(connection, task, *, lines=None, bases=None):
+    if lines is None:
+        lines = task_line_dao.by_tasks(connection, [task["id"]])
+    if not lines:
         return CHANGED
-    source = logistics_declarations_by_ids(
-        connection, [task["logistics_declaration_id"]], logistics_scope=task["source_scope"]
-    ).get(task["logistics_declaration_id"])
-    if not source or source["contentSha256"] != (approval["source_sha256"] or ""):
-        return CHANGED
-    if not task_line_dao.by_tasks(connection, [task["id"]]):
-        return CHANGED
+    if bases is None:
+        bases = current_bases(connection, [row["purchase_line_id"] for row in lines])
+    for row in lines:
+        if _changed(row, bases):
+            return CHANGED
+        basis = bases[row["purchase_line_id"]]
+        refs = basis["source_refs"]
+        if (
+            not basis["allowed"]
+            or basis["customs_approval_id"] != task["customs_approval_id"]
+            or refs.get("source_scope") != task["source_scope"]
+            or refs.get("logistics_declaration_id") != task["logistics_declaration_id"]
+        ):
+            return CHANGED
     return ""
 
 
@@ -48,10 +52,15 @@ def changed_task_ids(connection, lines):
     task_ids = sorted({row["task_id"] for row in lines})
     tasks = {row["id"]: row for row in task_dao.by_ids(connection, task_ids)}
     ecommerce = {task_id for task_id, task in tasks.items() if task["business_line"] == "ecommerce"}
-    trade_lines = [row for row in lines if row["task_id"] not in ecommerce]
-    bases = current_bases(connection, [row["purchase_line_id"] for row in trade_lines])
-    changed = {row["task_id"] for row in trade_lines if _changed(row, bases)}
-    changed.update(task_id for task_id in ecommerce if _ecommerce_reason(connection, tasks[task_id]))
+    bases = current_bases(connection, [row["purchase_line_id"] for row in lines])
+    changed = {row["task_id"] for row in lines if _changed(row, bases)}
+    grouped = {key: [] for key in ecommerce}
+    for row in lines:
+        if row["task_id"] in grouped:
+            grouped[row["task_id"]].append(row)
+    for key, own in grouped.items():
+        if _ecommerce_reason(connection, tasks[key], lines=own, bases=bases):
+            changed.add(key)
     return changed
 
 

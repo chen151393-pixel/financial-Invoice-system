@@ -1,10 +1,11 @@
-"""电商子采购合同的需方档案与明细口径；只做字段组装，不读数据库。
+"""电商子采购合同的需方、日期与明细口径；只做字段组装，不读数据库。
 
-电商没有 NS 母采购单，合同的供方地址、联系方式与供方代码没有来源，按空值输出；
-需方（采购抬头）信息集中在此处维护，补录后无需改动生成流程。
+需方名称来自实际采购抬头，地址、经办人和电话使用电商统一的合同资料。
+电商没有 NS 母采购单，合同的供方地址、联系方式与供方代码按空值输出。
 """
 
 import re
+from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 
@@ -13,32 +14,44 @@ from backend.core.errors import ApiError
 from .contract_excel_policy import amount_upper
 from .contract_line_policy import money
 
-# 电商采购抬头档案：键为物流快照的采购抬头 customsTitle/purchaseTitle 原文。
-# 地址、经办人、电话、传真待业务补录；未收录的抬头按空值输出并在合同上留空。
-BUYERS = {
-    "上海毅烁供应链管理有限公司": {
-        "address": "",
-        "contact": "",
-        "phone": "",
-        "fax": "",
-        "stamp": "",
-    },
+BUYER_CONTACT = {
+    "buyerAddress": "上海市普陀区桃浦镇真南路 1199 弄-8 号楼（T8）-18 层",
+    "buyerContact": "陈慧莉",
+    "buyerPhone": "15121103364",
+    "buyerFax": "",
 }
 
-# 采购单号内嵌的 YYYYMMDD 日期段即交货期；不含日期时留空，不推测其他日期。
-PO_DATE = re.compile(r"(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])")
+# 原 PO 的 YYYYMMDD 在字母前缀之后，后面可紧随流水号。
+PO_DATE = re.compile(r"^PO[A-Z]*[-_ ]?(20[0-9]{6})", re.IGNORECASE)
 
 
-def due_date(order_no):
-    """从采购单号提取交货期；返回 (ISO 日期, 星期)；无法提取时返回空字符串。"""
+def purchase_order_number(source):
+    """物流的人工 PO 编号优先，兼容直接在采购订单号中保存 PO 的历史来源。"""
+    custom = (source.get("custom_order_no") or "").strip()
+    if custom.upper().startswith("PO"):
+        return custom
+    return (source.get("purchase_order_no") or "").strip()
+
+
+def signing_date(order_no):
+    """从原始 PO 号提取签订日期，无法提取时返回空字符串。"""
     match = PO_DATE.search(order_no or "")
     if not match:
-        return "", ""
+        return ""
     try:
-        parsed = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        return date.fromisoformat(match.group(1)).isoformat()
     except ValueError:
+        return ""
+
+
+def _delivery_date(signed):
+    if not signed:
         return "", ""
-    return parsed.isoformat(), "星期" + "一二三四五六日"[parsed.weekday()]
+    day = date.fromisoformat(signed)
+    year = day.year + (day.month == 12)
+    month = day.month % 12 + 1
+    due = date(year, month, min(day.day, monthrange(year, month)[1]))
+    return due.isoformat(), "星期" + "一二三四五六日"[due.weekday()]
 
 
 def _decimal(value, field):
@@ -50,28 +63,56 @@ def _decimal(value, field):
     return parsed
 
 
-def items(lines):
-    """明细 A–H 列：品名取申报品名，型号取规格，包装方式海关回执无来源，保持空白。"""
-    result = []
-    for line in lines:
+def items(lines, *, merge=True, trace=False):
+    """一张合同内同报关品名、采购单位合计。单价仅展示，不反推含税金额。"""
+    grouped = {}
+    for index, line in enumerate(lines):
         quantity = _decimal(line.get("quantity"), "数量")
         amount = _decimal(line.get("amount"), "金额")
         if quantity <= 0:
             raise ApiError(409, "电商合同明细数量必须为正数，未生成合同")
         unit_price = _decimal(line.get("unit_price"), "单价")
-        name = line.get("declaration_name") or line.get("item_name") or ""
+        name = (line.get("declaration_name") or line.get("item_name") or "").strip()
+        unit = (line.get("unit") or "").strip()
         if not name:
             raise ApiError(409, "电商合同明细缺少产品名称，未生成合同")
+        if not unit:
+            raise ApiError(409, "电商合同明细缺少单位，未生成合同")
+        key = (name, unit, None if merge else index)
+        row = grouped.setdefault(key, {"quantity": Decimal(0), "amount": Decimal(0), "specs": set()})
+        row["quantity"] += quantity
+        row["amount"] += amount
+        row["specs"].add(line.get("specification") or "")
+        row["price"] = unit_price
+        if trace:
+            row.setdefault("sources", []).append(
+                {
+                    "id": str(line["id"]),
+                    "lineNo": line["line_no"] or "",
+                    "packingLineId": line["source_line_key"],
+                    "purchaseOrderNo": line.get("source_po") or "",
+                    "sku": line["item_code"] or "",
+                    "quantity": format(quantity.normalize(), "f"),
+                    "unit": unit,
+                    "unitPrice": format(unit_price.normalize(), "f"),
+                    "amount": format(amount.normalize(), "f"),
+                }
+            )
+    result = []
+    for (name, unit, _), row in grouped.items():
+        quantity, amount = row["quantity"], row["amount"]
+        price = amount / quantity if merge else row["price"]
         result.append(
             {
                 "number": str(len(result) + 1),
                 "declareName": name,
-                "specification": line.get("specification") or "",
+                "specification": next(iter(row["specs"])) if len(row["specs"]) == 1 else "",
                 "packaging": "",
                 "quantity": format(quantity.normalize(), "f"),
-                "unit": line.get("unit") or "",
-                "unitPrice": money(unit_price),
+                "unit": unit,
+                "unitPrice": money(price),
                 "amount": money(amount),
+                **({"sources": row["sources"]} if trace else {}),
             }
         )
     if not result:
@@ -79,24 +120,37 @@ def items(lines):
     return result
 
 
-def view(head, lines, generated_on):
+def contract_items(head, lines, *, trace=False):
+    """历史 PO 合同按原行、原单价重现。"""
+    return items(lines, merge=not head.get("ns_internal_id", "").startswith("ecom:"), trace=trace)
+
+
+def buyer_title(head):
+    return (head.get("customs_title") or head.get("company_name") or "").strip()
+
+
+def view(head, lines, export_contract_no):
     """组装 subpo_contract.xlsx 填充字段；缺需方或采购单号时拒绝生成。"""
-    buyer = (head.get("customs_title") or head.get("company_name") or "").strip()
+    buyer = buyer_title(head)
     if not buyer:
         raise ApiError(409, "电商采购抬头缺失，未生成合同")
     order_no = (head.get("order_no") or "").strip()
     if not order_no:
         raise ApiError(409, "电商子采购单号缺失，未生成合同")
-    rows = items(lines)
+    if not export_contract_no:
+        raise ApiError(409, "已审核海关回执缺少出口合同号，未生成采购合同")
+    if any(not line.get("source_po") for line in lines):
+        raise ApiError(409, "电商合同明细缺少原始 PO 号，请核实物流箱单来源")
+    purchase_orders = list(dict.fromkeys(line["source_po"] for line in lines))
+    rows = contract_items(head, lines)
     total = sum((Decimal(row["amount"]) for row in rows), Decimal(0))
-    due, week = due_date(order_no)
-    profile = BUYERS.get(buyer, {})
+    dates = {signing_date(po) for po in purchase_orders}
+    signed = next(iter(dates)) if len(dates) == 1 else ""
+    due, week = _delivery_date(signed)
     return {
         "company": buyer,
-        # 请购单号取真实报关号：电商没有出口合同号，用可追溯的报关单号代替
-        "soNum": head.get("declaration_no") or "",
-        "gongfdm": "",
-        "purchaseNumber": order_no,
+        "soNum": export_contract_no,
+        "purchaseNumber": "、".join(purchase_orders),
         "totalAmount": money(total),
         "totalAmountChinese": amount_upper(total),
         "duedate": due,
@@ -106,10 +160,7 @@ def view(head, lines, generated_on):
         "contacts": "",
         "phone": "",
         "fax": "",
-        "trandate": generated_on.isoformat(),
-        "buyerAddress": profile.get("address", ""),
-        "buyerContact": profile.get("contact", ""),
-        "buyerPhone": profile.get("phone", ""),
-        "buyerFax": profile.get("fax", ""),
+        "trandate": signed,
+        **BUYER_CONTACT,
         "itemArr": rows,
     }

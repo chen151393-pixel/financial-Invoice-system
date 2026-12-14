@@ -49,6 +49,10 @@ class TaskBoardQuery(TaskScopeQuery):
     keyword: str = Field(default="", max_length=120)
     groupBy: Literal["supplier", "declaration"] = "declaration"
     supplierName: str = Field(default="", max_length=120)
+    companyName: str = Field(default="", max_length=500)
+    declarationNo: str = Field(default="", max_length=150)
+    containerNo: str = Field(default="", max_length=190)
+    # 兼容旧查询链接及接口调用方。
     recordNo: str = Field(default="", max_length=120)
     purchaseOrderNo: str = Field(default="", max_length=120)
     supplierId: str = Field(default="", max_length=20, pattern=r"^([1-9][0-9]*)?$")
@@ -56,7 +60,15 @@ class TaskBoardQuery(TaskScopeQuery):
     page: int = Field(default=1, ge=1, le=100000)
     pageSize: int = Field(default=20, ge=1, le=50)
 
-    @field_validator("supplierName", "recordNo", "purchaseOrderNo", mode="before")
+    @field_validator(
+        "supplierName",
+        "companyName",
+        "declarationNo",
+        "containerNo",
+        "recordNo",
+        "purchaseOrderNo",
+        mode="before",
+    )
     @classmethod
     def trim_search(cls, value):
         return value.strip() if isinstance(value, str) else value

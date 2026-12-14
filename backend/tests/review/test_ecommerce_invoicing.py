@@ -1,6 +1,8 @@
 """电商开票链路：海关审核通过 → 生成电商子采购单 → 生成电商开票任务。"""
 
+import zipfile
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from backend.app import create_events
@@ -8,6 +10,11 @@ from backend.core.errors import ApiError
 from backend.modules.review.public import EcommerceApproved, EcommerceReceiptLine
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
 from backend.modules.source.entity.logistics_declaration_source import logistics_declaration_sources
+from backend.modules.source.public import SourceDirectory
+from backend.modules.task.service import delivery_snapshot
+from backend.modules.task.service.ecommerce_contract_context_reader import generate_contracts
+from backend.modules.task.service.task_service import TaskService
+from backend.tests.review.test_ecommerce_task_recovery import approval_case
 from backend.tests.review.test_logistics_customs_match import insert_source
 from backend.tests.review.test_logistics_customs_match import row as logistics_row
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
@@ -47,7 +54,6 @@ def test_ecommerce_approval_without_sources_does_not_generate_order_or_task(sche
 
 
 def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
-    events = create_events()
     with schema_engine.begin() as connection:
         insert_source(
             connection, 22, rows=[logistics_row(1, "哑铃", "套", "300.0000000000", "2832.9000000000")]
@@ -96,6 +102,7 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
                 "poLineId": f"po-{number}",
                 "packingLineId": f"pack-{number}",
                 "purchaseOrderNo": f"PO-{letter}",
+                "skuCode": f"SKU-{letter}",
                 "supplier": "供应商A",
                 "taxIncludedUnitPrice": price,
                 "taxIncludedAmount": amount,
@@ -111,26 +118,8 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
         connection.execute(
             update(logistics_declarations).where(logistics_declarations.c.id == 22).values(snapshot=snapshot)
         )
-        events.publish(
-            connection,
-            EcommerceApproved(
-                receipt_id=1,
-                declaration_no="223120260005227144",
-                logistics_declaration_id=22,
-                approval_id=8,
-                approved_by="user:admin",
-                lines=(
-                    EcommerceReceiptLine(
-                        item_no="01",
-                        name="哑铃",
-                        specification=None,
-                        deal_quantity=Decimal("300"),
-                        deal_unit="套",
-                        currency="USD",
-                    ),
-                ),
-            ),
-        )
+    _, approvals, request = approval_case(schema_engine)
+    assert approvals.approve_batch(request, "user:admin").approved
     with schema_engine.connect() as connection:
         orders = (
             connection.execute(
@@ -139,7 +128,9 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
             .mappings()
             .all()
         )
-        assert [order["order_no"] for order in orders] == ["PO-A", "PO-B"]
+        assert len(orders) == 1
+        assert orders[0]["order_no"] == f"EC-22-{orders[0]['supplier_id']}"
+        assert orders[0]["company_id"]
         assert all(order["supplier_id"] for order in orders)
         lines = (
             connection.execute(text("SELECT * FROM source_purchase_order_lines ORDER BY id")).mappings().all()
@@ -159,7 +150,28 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
             .mappings()
             .all()
         )
-        assert [row["purchase_order_id"] for row in task_lines] == [
-            orders[0]["id"],
-            orders[1]["id"],
+        assert [row["purchase_order_id"] for row in task_lines] == [orders[0]["id"]] * 2
+        task_id = connection.execute(text("SELECT id FROM task_tasks")).scalar_one()
+        order_id = orders[0]["id"]
+        data = delivery_snapshot.load(connection, task_id)
+        document = generate_contracts(connection, [order_id], data["scopeTasks"], data["lines"])[order_id][
+            "content"
         ]
+        with zipfile.ZipFile(BytesIO(document)) as book:
+            sheet = book.read("xl/worksheets/sheet1.xml").decode()
+        assert sheet.count("哑铃") == 1
+        assert "9.44" in sheet and "2832.60" in sheet
+        assert "PO-A、PO-B" in sheet and orders[0]["order_no"] not in sheet
+    service = TaskService(schema_engine, SourceDirectory(schema_engine), invoice_files_reader=lambda *_: [])
+    detail = service.detail(task_id)
+    assert len(detail.lines) == 2
+    assert len(detail.contractRows) == 1
+    contract = detail.contractRows[0]
+    assert (contract.name, contract.unit, contract.quantity) == ("哑铃", "套", "300")
+    assert (contract.unitPrice, contract.amount) == ("9.44", "2832.60")
+    assert [(s.purchaseOrderNo, s.sku, s.quantity, s.amount) for s in contract.sources] == [
+        ("PO-A", "SKU-A", "120", "1200"),
+        ("PO-B", "SKU-B", "180", "1632.6"),
+    ]
+    assert detail.task.company == "上海毅烁供应链管理有限公司"
+    assert approvals.approve_batch(request, "user:admin").approved

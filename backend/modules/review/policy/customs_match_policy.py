@@ -40,7 +40,7 @@ LOGISTICS_STATUS_LABELS = {
     "matched": "一致",
     "split_matched": "拆行一致",
     "different": "有差异",
-    "ns_missing": "未找到电商来源",
+    "ns_missing": "待匹配物流",
     "ns_duplicate": "来源待核实",
 }
 # 差异类型（回执头上的标记列）→ 归入该类的分组状态；一张回执可同时属于多类。
@@ -316,4 +316,3 @@ def compare_logistics(declarations, items):
         "note": "",
     }
     return status, None, result
-

@@ -94,6 +94,11 @@ def conditions(
     supplier_id=None,
     declaration_ids=None,
     record_no="",
+    trade_ids=None,
+    logistics_ids=None,
+    container_ids=None,
+    company_ids=None,
+    logistics_title_ids=None,
     matching_supplier_ids=None,
     matching_order_ids=None,
     business_line=None,
@@ -108,10 +113,32 @@ def conditions(
         if business_line in ("trade", "ecommerce"):
             result.append(tasks.c.business_line == business_line)
     # 独立条件取交集；空匹配集合必须返回空结果，不能按未筛选处理。
-    if record_no:
-        result.append(tasks.c.record_no.contains(record_no, autoescape=True))
+    if record_no or trade_ids is not None or logistics_ids is not None:
+        trade_matches = [tasks.c.customs_declaration_id.in_(trade_ids or ())]
+        if record_no:
+            trade_matches.append(tasks.c.record_no.contains(record_no, autoescape=True))
+        result.append(
+            or_(
+                (tasks.c.business_line == "trade") & or_(*trade_matches),
+                (tasks.c.business_line == "ecommerce")
+                & tasks.c.logistics_declaration_id.in_(logistics_ids or ()),
+            )
+        )
+    if container_ids is not None:
+        result.extend(
+            (tasks.c.business_line == "ecommerce", tasks.c.logistics_declaration_id.in_(container_ids))
+        )
     if matching_supplier_ids is not None:
         result.append(tasks.c.supplier_id.in_(matching_supplier_ids))
+    if company_ids is not None:
+        result.append(
+            or_(
+                tasks.c.company_id.in_(company_ids),
+                (tasks.c.business_line == "ecommerce")
+                & tasks.c.company_id.is_(None)
+                & tasks.c.logistics_declaration_id.in_(logistics_title_ids or ()),
+            )
+        )
     if matching_order_ids is not None:
         result.append(
             tasks.c.id.in_(

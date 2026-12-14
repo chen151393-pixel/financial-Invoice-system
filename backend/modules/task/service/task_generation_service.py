@@ -1,5 +1,6 @@
 """按全局依据生成任务后继；相同依据复用，任何完成状态的任务都可以换版。"""
 
+from collections import defaultdict
 from datetime import datetime, timezone
 
 from backend.core.errors import ApiError
@@ -161,12 +162,50 @@ def on_ecommerce_invoicing_ready(connection, event):
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if not event.lines:
         raise ApiError(409, "电商子采购单没有开票明细，未生成任务")
-    active = task_line_dao.active_by_purchase_lines(
-        connection, [line.purchase_line_id for line in event.lines]
+    groups = defaultdict(list)
+    for line in event.lines:
+        groups[line.purchase_order_id].append(line)
+    for lines in groups.values():
+        _ecommerce_task(connection, event, lines, now)
+
+
+def _restore_basis(connection, task, row, basis_id, actor, now):
+    if row["status"] != "open" or any(
+        row[k]
+        for k in (
+            "received_quantity",
+            "received_amount",
+            "pending_quantity",
+            "pending_amount",
+            "requires_review",
+            "closure_event_id",
+        )
+    ):
+        raise ApiError(409, "已有收票或待复核记录，请先核实，不能补写开票依据")
+    task_line_dao.link_basis(connection, row["id"], basis_id, now)
+    event_dao.append(
+        connection,
+        {
+            "task_id": task["id"],
+            "task_line_id": row["id"],
+            "event_type": "evidence_linked",
+            "from_status": task["status"],
+            "to_status": task["status"],
+            "reason": "核实原海关审核及物流来源后补齐电商开票依据",
+            "actor": actor,
+            "details": {"purchaseBasisId": basis_id},
+        },
+        now,
     )
+
+
+def _ecommerce_task(connection, event, lines, now):
+    first = lines[0]
+    expected = {line.purchase_line_id: line for line in lines}
+    active = task_line_dao.active_by_purchase_lines(connection, list(expected))
     if active:
         tasks = task_dao.by_ids(connection, sorted({row["task_id"] for row in active}), lock=True)
-        expected = {line.purchase_line_id: line for line in event.lines}
+        active = task_line_dao.active_by_purchase_lines(connection, list(expected), lock=True)
         if len(tasks) != 1 or set(expected) != {row["purchase_line_id"] for row in active}:
             raise ApiError(409, "电商子采购任务不完整，请核实后恢复")
         task = tasks[0]
@@ -175,6 +214,10 @@ def on_ecommerce_invoicing_ready(connection, event):
             or task["customs_approval_id"] != event.approval_id
             or task["logistics_declaration_id"] != event.logistics_declaration_id
             or task["source_scope"] != event.source_scope
+            or task["status"] == "superseded"
+            or task["supplier_id"] != first.supplier_id
+            or task["company_id"] != first.company_id
+            or task["currency"] != first.currency
         ):
             raise ApiError(409, "已有电商任务依据已变化，请核实任务版本，不能重复生成")
         for row in active:
@@ -185,8 +228,15 @@ def on_ecommerce_invoicing_ready(connection, event):
                 line.amount,
             ):
                 raise ApiError(409, "已有电商任务开票明细与当前来源不一致，请核实")
+            if row["purchase_order_id"] != first.purchase_order_id or row["purchase_basis_id"] not in (
+                None,
+                line.purchase_basis_id,
+            ):
+                raise ApiError(409, "已有电商任务关联其他开票依据，请核实")
+            if row["purchase_basis_id"] is None:
+                _restore_basis(connection, task, row, line.purchase_basis_id, event.approved_by, now)
         return task["id"]
-    key = f"ecommerce:{event.purchase_order_id}"
+    key = f"ecommerce:{first.purchase_order_id}"
     task_id = task_dao.insert_task(
         connection,
         {
@@ -195,9 +245,9 @@ def on_ecommerce_invoicing_ready(connection, event):
             "source_scope": event.source_scope,
             "logistics_declaration_id": event.logistics_declaration_id,
             "record_no": None,
-            "supplier_id": event.supplier_id,
-            "company_id": event.company_id,
-            "currency": event.currency,
+            "supplier_id": first.supplier_id,
+            "company_id": first.company_id,
+            "currency": first.currency,
             "group_key": key,
             # 电商合同不落共享盘，随通知实时生成：生成任务即可通知，不进入待保存子采购合同
             "status": "notify_pending",
@@ -211,15 +261,15 @@ def on_ecommerce_invoicing_ready(connection, event):
             {
                 "task_id": task_id,
                 "review_line_id": None,
-                "purchase_basis_id": None,
-                "purchase_order_id": event.purchase_order_id,
+                "purchase_basis_id": line.purchase_basis_id,
+                "purchase_order_id": line.purchase_order_id,
                 "purchase_line_id": line.purchase_line_id,
                 "expected_quantity": line.quantity,
                 "unit": line.unit,
                 "expected_amount": line.amount,
                 "status": "open",
             }
-            for line in event.lines
+            for line in lines
         ],
         now,
     )

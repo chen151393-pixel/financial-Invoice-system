@@ -28,6 +28,7 @@ class TaskSummary(StrictModel):
     account: str
     recordNumber: str
     declarationNumber: str = ""
+    containerNo: str = ""
     supplier: str
     company: str
     currency: str
@@ -209,7 +210,33 @@ class TaskEvent(StrictModel):
     reason: str
 
 
+class ContractSource(StrictModel):
+    id: str
+    lineNo: str
+    packingLineId: str
+    purchaseOrderNo: str
+    sku: str
+    quantity: str
+    unit: str
+    unitPrice: str
+    amount: str
+
+
+class EcommerceContractRow(StrictModel):
+    orderId: str
+    sources: list[ContractSource]
+    id: str
+    orderNumber: str
+    name: str
+    unit: str
+    quantity: str
+    unitPrice: str
+    amount: str
+
+
 class TaskDetail(StrictModel):
+    contractAccess: Capability | None = None
+    contractRows: list[EcommerceContractRow] = Field(default_factory=list)
     grouped: bool = False
     memberTasks: list[TaskSummary] = Field(default_factory=list)
     reviewRows: list[TaskReviewRow] = Field(default_factory=list)
@@ -248,25 +275,32 @@ class BoardNode(StrictModel):
     count: int
 
 
-class BoardItem(StrictModel):
-    grouped: bool = False
-    taskIds: list[str] = Field(default_factory=list)
+class BoardMember(StrictModel):
+    """展示组内的独立办理入口，沿用原任务的登记版本。"""
+
     task: TaskSummary
-    steps: list[TaskStep]
     currentNode: str
     currentLabel: str
+    notifyRecord: Capability
+    notifyTargets: list[NotificationBatchTarget] = Field(default_factory=list)
+    notifyScopeRevision: str = ""
+    notifyMemberIds: list[str] = Field(default_factory=list)
+
+
+class BoardItem(BoardMember):
+    members: list[BoardMember] = Field(default_factory=list)
+    supplierCount: int = 0
+    grouped: bool = False
+    taskIds: list[str] = Field(default_factory=list)
+    steps: list[TaskStep]
     nextAction: str
     # 来源或开票依据变化时不能继续推进，需财务重新审核
     blockedReason: str = ""
     missing: list[str]
-    # 能否在列表勾选后批量登记“线下已通知”；提交时后端逐个任务重新校验
-    notifyRecord: Capability
-    # 本次允许批量登记的原任务；已通知及当前不可登记成员不在此范围。
-    notifyTargets: list[NotificationBatchTarget] = Field(default_factory=list)
-    notifyScopeRevision: str = ""
 
 
 class TaskBoard(StrictModel):
+    selectionLimit: int
     businessLine: Literal["all", "trade", "ecommerce"] = "trade"
     availability: Capability = Field(
         default_factory=lambda: Capability(allowed=True, reason="当前为外贸任务。")

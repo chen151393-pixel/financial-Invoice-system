@@ -65,6 +65,7 @@ def ecommerce_heads(connection, order_ids):
     query = (
         select(
             purchase_orders.c.id,
+            purchase_orders.c.ns_internal_id,
             purchase_orders.c.ns_account,
             purchase_orders.c.business_line,
             purchase_orders.c.order_no,
@@ -225,6 +226,9 @@ def line_context(connection, line_ids, *, lock=False):
         select(
             purchase_order_lines,
             purchase_orders.c.ns_account,
+            purchase_orders.c.business_line,
+            purchase_orders.c.logistics_declaration_id,
+            logistics.c.customs_title,
             purchase_orders.c.supplier_id,
             purchase_orders.c.company_id,
             purchase_orders.c.parent_order_id,
@@ -247,6 +251,7 @@ def line_context(connection, line_ids, *, lock=False):
             purchase_order_lines.join(
                 purchase_orders, purchase_orders.c.id == purchase_order_lines.c.purchase_order_id
             )
+            .outerjoin(logistics, logistics.c.id == purchase_orders.c.logistics_declaration_id)
             .outerjoin(suppliers, suppliers.c.id == purchase_orders.c.supplier_id)
             .outerjoin(companies, companies.c.id == purchase_orders.c.company_id)
             .outerjoin(

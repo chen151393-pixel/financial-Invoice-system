@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 
 from backend.core.errors import ApiError
-from backend.core.names import supplier_filename_name
-from backend.modules.source.public import ecommerce_contracts
 
 from ..dao import document_dao, notification_dao, task_dao, task_line_dao
+from ..policy.notification_policy import attachment_names
 from . import notification_scope
 from .basis_guard import reason as basis_reason
+from .ecommerce_contract_context_reader import generate_contracts
 from .supplier_scope_reader import group_for_task
 
 
@@ -113,7 +113,7 @@ def read_files(data, root, connection=None):
     """通知附件：外贸读共享盘已归档合同；电商按当前子采购行实时生成，不落盘。"""
     orders = {row["purchase_order_id"] for row in data["lines"]}
     if data["task"]["business_line"] == "ecommerce":
-        return _ecommerce_files(connection, orders)
+        return _ecommerce_files(connection, orders, data["scopeTasks"], data["lines"])
     saved = {}
     for doc in data["documents"]:
         previous = saved.get(doc["purchase_order_id"])
@@ -155,25 +155,26 @@ def read_files(data, root, connection=None):
     return files, contents
 
 
-def _ecommerce_files(connection, orders):
+def _ecommerce_files(connection, orders, tasks, lines):
     """电商合同：柜号_供应商简称.xlsx，内容按当前子采购行生成；不读取共享盘、不依赖归档记录。"""
     if not orders:
         raise ApiError(409, "本任务没有子采购单，无法生成电商合同")
     if len(orders) > 9:
         raise ApiError(409, "本次合同超过 9 个附件，不能自动拆分发送，请使用人工流程")
-    generated = ecommerce_contracts(connection, sorted(orders))
+    generated = generate_contracts(connection, orders, tasks, lines)
     if set(generated) != orders:
         raise ApiError(409, "电商子采购合同生成不完整，请刷新后核对子采购单")
     files, contents = [], []
-    for order_id in sorted(orders):
+    ids = sorted(orders)
+    names = attachment_names([(generated[key]["filename"], generated[key]["order_no"]) for key in ids])
+    for order_id, filename in zip(ids, names, strict=True):
         contract = generated[order_id]
         content = contract["content"]
         if len(content) <= 5 or len(content) > 20 * 1024 * 1024:
             raise ApiError(409, "电商合同必须大于 5 字节且不超过 20 MB，不能自动发送")
         files.append(
             {
-                "filename": f"{contract['container_no'] or contract['order_no']}_"
-                f"{supplier_filename_name(contract['supplier'])}.xlsx",
+                "filename": filename,
                 "sha256": contract["sha256"],
                 "size": len(content),
             }

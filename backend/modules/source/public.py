@@ -5,10 +5,12 @@ from decimal import Decimal
 
 from backend.core.unit_labels import unit_label
 
+from .dao.logistics_declaration_dao import basis_versions as logistics_basis_versions
 from .dao.logistics_declaration_dao import run_counts as logistics_run_counts
 from .dao.purchase_order_dao import lines as purchase_order_lines
 from .dao.supplier_owner_directory_dao import directory as supplier_owner_directory
 from .dao.unit_dictionary_dao import unit_names
+from .mapper.contract_preview_mapper import preview_rows as ecommerce_contract_preview
 from .policy.admission_policy import admission_issues, admission_reason
 from .policy.declared_price_policy import (
     declared_cny,
@@ -27,6 +29,7 @@ from .service.customs_origin_reader import (
 )
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
+from .service.ecommerce_contract_service import contract_rows as ecommerce_contract_rows
 from .service.ecommerce_contract_service import contracts as ecommerce_contracts
 from .service.ecommerce_contract_service import filenames as ecommerce_contract_names
 from .service.logistics_declaration_reader import (
@@ -44,11 +47,14 @@ __all__ = [
     "customs_origins_by_number",
     # 物流来源明细只读（review）：{来源主键: 比对用报关来源}，行口径为上游申报单位与总金额
     "logistics_declarations_by_ids",
+    "logistics_basis_versions",
     "logistics_declaration_sources_by_ids",
     "logistics_invoicing_issues",
     "logistics_invoicing_issues_by_ids",
     # 电商子采购合同：通知时实时生成字节，不写共享盘、不留归档记录
     "ecommerce_contracts",
+    "ecommerce_contract_preview",
+    "ecommerce_contract_rows",
     "ecommerce_contract_names",
     "logistics_job_numbers",
     "logistics_run_counts",
@@ -93,6 +99,7 @@ __all__ = [
     "declarations_by_number",
     "SourceChanged",
     "EcommerceInvoicingReady",
+    "EcommerceOrder",
     "EcommerceOrderLine",
 ]
 
@@ -106,18 +113,23 @@ class SourceChanged:
 
 @dataclass(frozen=True)
 class EcommerceInvoicingReady:
-    """电商子采购单已生成，允许 task 生成电商开票任务。"""
+    """整张报关单的子采购已就绪，在同一事务冻结依据并生成任务。"""
 
-    purchase_order_id: int
     declaration_no: str
     logistics_declaration_id: int
     approval_id: int
     source_scope: str
+    approved_by: str
+    orders: tuple["EcommerceOrder", ...]
+
+
+@dataclass(frozen=True)
+class EcommerceOrder:
+    purchase_order_id: int
     order_no: str
     currency: str | None
     supplier_id: int | None
     company_id: int | None
-    approved_by: str
     lines: tuple["EcommerceOrderLine", ...]
 
 

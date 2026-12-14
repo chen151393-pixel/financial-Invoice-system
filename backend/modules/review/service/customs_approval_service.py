@@ -19,7 +19,7 @@ from backend.modules.source.public import (
 
 from ..dao import customs_approval_dao, customs_receipt_dao
 from ..policy.customs_match_policy import AUTO_RULE, auto_review, compare, compare_logistics
-from ..policy.customs_origin_policy import approval_origin_reason
+from ..policy.customs_origin_policy import approval_origin_reason, receipt_origin
 from ..public import EcommerceApproved, EcommerceReceiptLine
 from ..vo.customs_receipt_vo import CustomsApproval, CustomsApproveOutcome, CustomsApproveResult
 from .task_release_service import release_if_ready
@@ -38,7 +38,7 @@ def approved_receipt_ids(connection, filters, *, origin_reader=None, logistics_r
     }
     logistics = logistics_reader(connection, logistics_ids) if logistics_reader and logistics_ids else {}
     for row in candidates:
-        origin = origins[row["declaration_no"]]
+        origin = receipt_origin(row["title_name"], origins[row["declaration_no"]])
         if origin["sourceSystem"] == "logistics":
             source = logistics.get(origin["sourceId"])
             if (
@@ -52,7 +52,7 @@ def approved_receipt_ids(connection, filters, *, origin_reader=None, logistics_r
             continue
         matches = refs.get(row["declaration_no"], [])
         if (
-            not approval_origin_reason(origins[row["declaration_no"]], row["customs_declaration_id"])
+            not approval_origin_reason(origin, row["customs_declaration_id"])
             and len(matches) == 1
             and matches[0]["id"] == row["customs_declaration_id"]
             and matches[0]["content_sha256"]
@@ -203,7 +203,8 @@ class CustomsApprovalService:
                 if not head:
                     raise ApiError(404, "海关回执不存在")
                 rows = customs_receipt_dao.current_lines(connection, [head["id"]])[head["id"]]
-                origin = self.origin_reader(connection, [head["declaration_no"]])[head["declaration_no"]]
+                number = head["declaration_no"]
+                origin = receipt_origin(head["title_name"], self.origin_reader(connection, [number])[number])
                 if origin["sourceSystem"] == "logistics":
                     return self._commit_logistics(connection, item, body, owner, head, rows, origin)
                 view, declaration_id, source_sha, status, result = approval_view(connection, head, rows)

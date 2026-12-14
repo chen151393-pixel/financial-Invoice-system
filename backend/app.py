@@ -67,7 +67,13 @@ from .modules.matching.service.workbench_service import WorkbenchService
 from .modules.review.controller.customs_receipt_controller import create_router as customs_receipt_router
 from .modules.review.controller.review_controller import create_router as review_router
 from .modules.review.policy.customs_import_policy import JSON_BODY_LIMITS as CUSTOMS_IMPORT_BODY_LIMITS
-from .modules.review.public import EcommerceApproved, InvoiceReady, PurchaseBasisInvalidated, ReviewApproved
+from .modules.review.public import (
+    EcommerceApproved,
+    EcommerceBasesReady,
+    InvoiceReady,
+    PurchaseBasisInvalidated,
+    ReviewApproved,
+)
 from .modules.review.service.calculation_service import CalculationService, request_calculation
 from .modules.review.service.calculation_worker import CalculationWorker
 from .modules.review.service.customs_approval_service import CustomsApprovalService
@@ -75,6 +81,7 @@ from .modules.review.service.customs_import_service import CustomsImportService
 from .modules.review.service.customs_import_worker import CustomsImportWorker
 from .modules.review.service.customs_origin_refresh_service import on_logistics_origins_changed
 from .modules.review.service.customs_receipt_service import CustomsReceiptService
+from .modules.review.service.ecommerce_basis_service import on_ecommerce_orders_ready
 from .modules.review.service.purchase_basis_service import on_source_changed
 from .modules.review.service.review_service import ReviewService
 from .modules.review.service.task_release_service import on_finance_approved
@@ -186,6 +193,7 @@ from .modules.sync.service.sync_health_service import SyncHealthService
 from .modules.sync.service.sync_history_service import SyncHistoryService
 from .modules.task.controller.board_controller import create_router as task_board_router
 from .modules.task.controller.delivery_controller import create_router as delivery_router
+from .modules.task.controller.ecommerce_contract_controller import create_router as ecommerce_contract_router
 from .modules.task.controller.recovery_controller import create_router as task_recovery_router
 from .modules.task.controller.signed_contract_controller import create_router as signed_contract_router
 from .modules.task.controller.signed_upload_controller import JSON_BODY_LIMITS
@@ -206,6 +214,7 @@ from .modules.task.service.delivery_receipt_service import DeliveryReceiptServic
 from .modules.task.service.delivery_reconcile_service import DeliveryReconcileService
 from .modules.task.service.delivery_submit_service import DeliverySubmitService
 from .modules.task.service.document_service import DocumentService
+from .modules.task.service.ecommerce_contract_service import EcommerceContractService
 from .modules.task.service.notification_service import NotificationService
 from .modules.task.service.progress_service import on_allocation_changed
 from .modules.task.service.recovery_service import RecoveryService
@@ -367,7 +376,7 @@ def create_events(*, writeback_queue_enabled=True):
     events = EventBus()
     events.subscribe(LogisticsDeclarationsFetched, on_logistics_declarations_fetched)
     events.subscribe(LogisticsSnapshotCompleted, on_logistics_snapshot_completed)
-    events.subscribe(LogisticsSnapshotCompleted, on_logistics_origins_changed)
+    events.subscribe(LogisticsSnapshotCompleted, partial(on_logistics_origins_changed, events=events))
     from .modules.review.public import CustomsReceiptsSaved
 
     events.subscribe(CustomsReceiptsSaved, on_customs_receipts_saved)
@@ -379,9 +388,12 @@ def create_events(*, writeback_queue_enabled=True):
     events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events=events))
     events.subscribe(InvoiceReady, on_task_review_approved)
     events.subscribe(ReviewApproved, partial(on_finance_approved, events=events))
-    # 电商单审链路：海关审核通过 → source 生成电商子采购单 → task 生成电商开票任务
+    # 整张回执的采购和依据就绪后先生成全部任务，最后只重评一次已有发票。
     events.subscribe(EcommerceApproved, partial(on_ecommerce_approved, events=events))
-    events.subscribe(EcommerceInvoicingReady, on_ecommerce_invoicing_ready)
+    events.subscribe(EcommerceInvoicingReady, partial(on_ecommerce_orders_ready, events=events))
+    events.subscribe(EcommerceBasesReady, on_ecommerce_invoicing_ready)
+    events.subscribe(EcommerceBasesReady, partial(ledger_service.on_ecommerce_ready, events=events))
+    events.subscribe(EcommerceBasesReady, on_task_review_approved)
     events.subscribe(SourceChanged, request_calculation)
     events.subscribe(ReviewApproved, request_calculation)
     events.subscribe(InvoiceChanging, ledger_service.on_invoice_changing)
@@ -621,6 +633,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     app.include_router(task_board_router(TaskBoardService(engine, directory, task_queries)))
+    app.include_router(ecommerce_contract_router(EcommerceContractService(engine)))
     app.include_router(task_recovery_router(RecoveryService(engine, logistics_scope=logistics_jobs.scope)))
     signed_contracts = SignedContractService(engine, directory, archive)
     app.include_router(signed_contract_router(signed_contracts))

@@ -5,6 +5,7 @@ from collections import defaultdict
 from backend.modules.source.public import customs_origins_by_number
 
 from ..dao import customs_receipt_dao
+from ..policy.customs_origin_policy import receipt_origin
 
 
 def customs_export_dates(connection, declaration_ids, *, logistics_scope=""):
@@ -21,7 +22,7 @@ def customs_export_dates(connection, declaration_ids, *, logistics_scope=""):
         if len(rows) != 1:
             continue
         head = rows[0]
-        origin = origins[head["declaration_no"]]
+        origin = receipt_origin(head["title_name"], origins[head["declaration_no"]])
         if (
             head["match_status"] in ("matched", "split_matched", "different")
             and origin["sourceSystem"] == "ns"

@@ -3,12 +3,12 @@
 from decimal import Decimal
 
 from ..vo.capability import Capability
-from ..vo.task_vo import BoardItem, TaskStep
+from ..vo.task_vo import BoardItem, BoardMember, TaskStep
 from .board_policy import NODE_LABELS
 from .followup_policy import amounts
 from .notification_group_policy import group_revision
 from .stage_policy import STAGE_LABELS, task_stage
-from .task_policy import STATUS_LABELS, STATUS_REASONS
+from .task_policy import STATUS_LABELS, status_reason
 
 NODE_STATUS = {
     "documents": "documents_pending",
@@ -27,6 +27,7 @@ def summary(items, lines):
     first.declarationNumber = "、".join(
         dict.fromkeys(item.declarationNumber for item in items if item.declarationNumber)
     )
+    first.containerNo = "、".join(dict.fromkeys(item.containerNo for item in items if item.containerNo))
     first.orderNumbers = sorted({number for item in items for number in item.orderNumbers})
     first.lineCount = sum(item.lineCount for item in items)
     first.createdAt = min(item.createdAt for item in items)
@@ -52,7 +53,7 @@ def summary(items, lines):
     return first
 
 
-def steps_and_node(items):
+def steps_and_node(items, business_line="trade"):
     result = []
     current = False
     for index, template in enumerate(items[0]):
@@ -68,12 +69,16 @@ def steps_and_node(items):
         )
         if state == "current":
             current = True
+        sample = next((steps[index] for steps in items if steps[index].state == state), template)
         result.append(
-            TaskStep(key=template.key, label=template.label, description=template.description, state=state)
+            TaskStep(key=template.key, label=template.label, description=sample.description, state=state)
         )
-    result[1].description = (
-        "子采购合同已全部归档" if result[1].state == "done" else "保存全部子采购合同到共享盘"
-    )
+    if business_line == "ecommerce":
+        result[1].description = "合同随通知实时生成"
+    else:
+        result[1].description = (
+            "子采购合同已全部归档" if result[1].state == "done" else "保存全部子采购合同到共享盘"
+        )
     node = next((step.key for step in result if step.state == "current"), "done")
     return result, node
 
@@ -86,26 +91,44 @@ def capability(values):
 def apply_status(task, node):
     task.status = NODE_STATUS[node]
     task.statusLabel = STATUS_LABELS[task.status]
-    task.reason = STATUS_REASONS[task.status]
+    task.reason = status_reason(task.status, task.businessLine)
     task.stage = task_stage(task.status) or ""
     task.stageLabel = STAGE_LABELS.get(task.stage, "")
 
 
-def board_item(items, lines):
+def board_item(items, lines, *, supplier_mode, supplier_count, members=None):
+    if not supplier_mode and len(items) == 1:
+        return items[0]
     merged = summary([item.task for item in items], lines)
-    steps, node = steps_and_node([item.steps for item in items])
+    steps, node = steps_and_node([item.steps for item in items], merged.businessLine)
     apply_status(merged, node)
     missing = list(dict.fromkeys(name for item in items for name in item.missing))
     targets = [target for item in items for target in item.notifyTargets]
-    steps[1].description = (
-        "子采购合同已全部归档" if steps[1].state == "done" else "保存全部子采购合同到共享盘"
-    )
-    steps[2].description = "本供应商已全部通知" if steps[2].state == "done" else "待通知供应商"
+    if steps[2].state != "skipped":
+        steps[2].description = "已全部通知" if steps[2].state == "done" else "待通知供应商"
     steps[-1].description = (
         "已完成" if node == "done" else ("尚缺：" + "、".join(missing) if missing else "发票收齐后任务完结")
     )
+    if not supplier_mode:
+        # 同单不同供应商共用展示卡，不合并办理。每行保留独立的通知范围和版本。
+        merged.supplier = "、".join(dict.fromkeys(item.task.supplier for item in items))
+        merged.company = "、".join(dict.fromkeys(item.task.company for item in items))
+        if merged.businessLine == "ecommerce":
+            merged.recordNumber = ""
+        if members is None:
+            members = [BoardMember.model_validate(item, from_attributes=True) for item in items]
+    if members:
+        record = Capability(allowed=False, reason="请按供应商任务逐项登记")
+    elif targets:
+        record = Capability(
+            allowed=True, reason=f"本组可登记 {len(targets)} 个待通知任务，其余任务不在本次范围。"
+        )
+    else:
+        record = capability([item.notifyRecord for item in items])
     return BoardItem(
-        grouped=True,
+        grouped=supplier_mode,
+        members=members or [],
+        supplierCount=supplier_count,
         taskIds=[item.task.id for item in items],
         task=merged,
         steps=steps,
@@ -114,11 +137,9 @@ def board_item(items, lines):
         nextAction=NODE_LABELS[node],
         blockedReason="；".join(dict.fromkeys(item.blockedReason for item in items if item.blockedReason)),
         missing=missing,
-        notifyRecord=Capability(
-            allowed=True, reason=f"本组可登记 {len(targets)} 个待通知任务，其余任务不在本次范围。"
-        )
-        if targets
-        else capability([item.notifyRecord for item in items]),
-        notifyTargets=targets,
-        notifyScopeRevision=group_revision([(item.task.id, item.notifyScopeRevision) for item in items]),
+        notifyRecord=record,
+        notifyTargets=[] if members else targets,
+        notifyScopeRevision=""
+        if members
+        else group_revision([(item.task.id, item.notifyScopeRevision) for item in items]),
     )

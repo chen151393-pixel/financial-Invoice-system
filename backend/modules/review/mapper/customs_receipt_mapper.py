@@ -89,11 +89,13 @@ def receipt(head, rows, approval):
     ]
     # 未找到 NS 报关单时没有分组，仍逐项展示海关明细
     if not groups:
+        ecommerce = result.get("businessLine") == "ecommerce"
+        reason = result.get("sourceReason") or result.get("note", "")
         groups = [
             CompareGroup(
                 status="missing_in_ns",
-                label="NS 无对应行",
-                note="无可对应的 NS 报关单",
+                label=result.get("sourceLabel", "待匹配物流") if ecommerce else "NS 无对应行",
+                note=reason if ecommerce else "无可对应的 NS 报关单",
                 consistent=False,
                 nsLines=[],
                 items=list(items.values()),

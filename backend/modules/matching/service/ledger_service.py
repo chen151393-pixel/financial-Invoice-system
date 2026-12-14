@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from backend.core.errors import ApiError
 from backend.modules.invoice.public import lock_invoice
 from backend.modules.review.public import basis_versions, current_bases
 from backend.modules.task.public import open_lines, related_line_ids
@@ -154,6 +155,17 @@ def on_invoice_changed(connection, event, *, events):
     )
     publish(connection, [r["purchase_line_id"] for r in rows], events, "system", "发票版本变化，收票进度重算")
     events.publish(connection, InvoiceMatchingChanged((event.invoice_id,), "system", "发票版本变化"))
+
+
+def on_ecommerce_ready(connection, event, *, events):
+    """只初始化新关联的账本；重复放行不自动承接其他版本的收票。"""
+    lines = open_lines(connection, [line.purchase_line_id for line in event.lines])
+    ids = [row["purchase_line_id"] for row in lines if not row["ledger_sha256"]]
+    if not ids:
+        return
+    if any(row["status"] == "confirmed" for row in ledger_dao.by_lines(connection, ids, lock=True)):
+        raise ApiError(409, "电商采购行已有收票记录，请先核实账本后恢复")
+    publish(connection, ids, events, event.approved_by, "电商海关审核冻结开票依据，初始化收票台账")
 
 
 def on_review_approved(connection, event, *, events):

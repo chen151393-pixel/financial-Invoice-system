@@ -6,7 +6,7 @@ from backend.core.unit_labels import unit_label
 
 from ..policy.followup_policy import fields as followup_fields
 from ..policy.stage_policy import STAGE_LABELS, task_stage
-from ..policy.task_policy import LINE_STATUS_LABELS, STATUS_LABELS, STATUS_REASONS, event_label
+from ..policy.task_policy import LINE_STATUS_LABELS, STATUS_LABELS, event_label, status_reason
 from ..vo.capability import Capability
 from ..vo.task_vo import TaskCounts, TaskEvent, TaskLine, TaskStep, TaskSummary
 
@@ -39,29 +39,31 @@ def order_numbers(lines, names):
 def summary(task, lines, names, contact=None):
     supplier = names["suppliers"].get(task["supplier_id"]) or {}
     numbers = order_numbers(lines, names)
+    ecommerce = task["business_line"] == "ecommerce"
+    origin = names.get("logistics", {}).get(task.get("logistics_declaration_id")) or {}
+    company = names["companies"].get(task["company_id"])
     record_no = task["record_no"] or ""
-    # 电商无 CD 号，列表与详情用柜号（子采购单号）兜底展示
-    if task["business_line"] == "ecommerce" and not record_no:
+    # 保留既有记录标识供历史与通知附件消歧，柜号单独返回。
+    if ecommerce and not record_no:
         record_no = numbers[0] if numbers else ""
     return TaskSummary(
         businessLine=task["business_line"],
         id=str(task["id"]),
         account=task.get("source_scope") or task["ns_account"] or "",
         recordNumber=record_no,
-        declarationNumber=(names.get("logistics", {}).get(task.get("logistics_declaration_id")) or {}).get(
-            "declarationNo", ""
-        )
-        if task["business_line"] == "ecommerce"
+        declarationNumber=(origin.get("declarationNo") or "")
+        if ecommerce
         else (names.get("declarations", {}).get(task["customs_declaration_id"]) or {}).get("declaration_no")
         or "",
+        containerNo=origin.get("containerNo") or "",
         supplier=supplier.get("name") or UNKNOWN_SUPPLIER,
-        company=names["companies"].get(task["company_id"]) or UNKNOWN_COMPANY,
+        company=company or (origin.get("title") or "").strip() or UNKNOWN_COMPANY,
         currency=task["currency"] or "",
         status=task["status"],
         statusLabel=STATUS_LABELS[task["status"]],
         stage=task_stage(task["status"]) or "",
         stageLabel=STAGE_LABELS.get(task_stage(task["status"]) or "", ""),
-        reason=STATUS_REASONS[task["status"]],
+        reason=status_reason(task["status"], task["business_line"]),
         createdAt=iso(task["created_at"]),
         reviewRevision=task["review_revision"],
         predecessorTaskIds=[str(i) for i in task["predecessor_task_ids"] or []],
@@ -148,7 +150,11 @@ def events(rows):
                 "supplier_notice_scope": "保存供应商合并通知",
                 "contract_recovered": "子采购合同补存成功",
             }.get(row["event_type"])
-            or event_label(row["from_status"], row["to_status"]),
+            or event_label(
+                row["from_status"],
+                row["to_status"],
+                ecommerce=bool((row.get("details") or {}).get("logisticsDeclarationId")),
+            ),
             reason=row["reason"] or "",
         )
         for row in rows

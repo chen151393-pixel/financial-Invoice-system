@@ -4,6 +4,7 @@ from decimal import Decimal
 from io import BytesIO
 from math import ceil
 from unicodedata import east_asian_width
+from xml.dom import minidom
 from xml.etree import ElementTree as ET
 
 from PIL import Image
@@ -38,6 +39,26 @@ def fit_row(row, texts):
         raise ApiError(409, "合同文字过长，超过模板单行可完整展示的范围，请核对商品型号或地址")
     row.set("ht", str(height))
     row.set("customHeight", "1")
+
+
+def single_line_address(styles_xml, cell):
+    """保留模板字体和兼容性命名空间，仅调整需方地址的字号及换行。"""
+    with minidom.parseString(styles_xml) as styles:
+        formats = styles.getElementsByTagNameNS(S, "cellXfs")[0]
+        originals = formats.getElementsByTagNameNS(S, "xf")
+        address_format = originals[int(cell.get("s", "0"))].cloneNode(deep=True)
+        fonts = styles.getElementsByTagNameNS(S, "fonts")[0]
+        original_fonts = fonts.getElementsByTagNameNS(S, "font")
+        address_font = original_fonts[int(address_format.getAttribute("fontId"))].cloneNode(deep=True)
+        address_font.getElementsByTagNameNS(S, "sz")[0].setAttribute("val", "9")
+        address_format.setAttribute("fontId", str(len(original_fonts)))
+        fonts.appendChild(address_font)
+        fonts.setAttribute("count", str(len(original_fonts) + 1))
+        address_format.getElementsByTagNameNS(S, "alignment")[0].setAttribute("wrapText", "0")
+        cell.set("s", str(len(originals)))
+        formats.appendChild(address_format)
+        formats.setAttribute("count", str(len(originals) + 1))
+        return styles.toxml(encoding="UTF-8")
 
 
 def move_drawing(drawing, before, after, extra):

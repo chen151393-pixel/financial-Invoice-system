@@ -5,7 +5,11 @@ from collections import Counter
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
-from backend.modules.source.public import ecommerce_contract_names, logistics_declarations_by_ids
+from backend.modules.source.public import (
+    ecommerce_contract_names,
+    ecommerce_contract_rows,
+    logistics_declarations_by_ids,
+)
 
 from ..dao import notification_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
@@ -18,10 +22,12 @@ from ..mapper import (
     task_mapper,
 )
 from ..policy.delivery_policy import BLOCK_REASON, LABELS, submit_reason
+from ..policy.notification_policy import attachment_names
 from ..policy.stage_policy import declaration_stage
 from ..policy.task_policy import SUPERSEDED_REASON, missing_identity_reasons
 from ..vo.capability import Capability
-from ..vo.task_vo import SupplierOption, TaskDetail, TaskDocument, TaskGroup, TaskList
+from ..vo.task_vo import EcommerceContractRow, SupplierOption, TaskDetail, TaskDocument, TaskGroup, TaskList
+from .notification_scope import MERGE_REQUIRED, current_pending
 from .task_detail_reader import read_details
 
 READ_ERROR = "开票任务读取失败，请检查业务数据库及迁移状态"
@@ -91,7 +97,11 @@ class TaskService:
         return staged if declaration_ids is None else declaration_ids & staged
 
     def supplier_options(self, supplier_ids):
-        found = self.directory.describe(supplier_ids=supplier_ids)["suppliers"] if supplier_ids else {}
+        found = (
+            self.directory.describe(supplier_ids=supplier_ids, business_line="all")["suppliers"]
+            if supplier_ids
+            else {}
+        )
         options = [
             SupplierOption(id=str(key), name=(found.get(key) or {}).get("name") or f"供应商 {key}")
             for key in supplier_ids
@@ -100,6 +110,7 @@ class TaskService:
 
     def names(self, tasks, lines):
         names = self.directory.describe(
+            business_line="all",
             supplier_ids=[task["supplier_id"] for task in tasks if task["supplier_id"]],
             company_ids=[task["company_id"] for task in tasks if task["company_id"]],
             order_ids=[line["purchase_order_id"] for line in lines],
@@ -167,7 +178,17 @@ class TaskService:
                 if task is None:
                     raise ApiError(404, "开票任务不存在")
                 details, _ = self.details(connection, [task], scope_member=scope_member)
-                return details[0]
+                detail = details[0]
+                if (
+                    not scope_member
+                    and task["business_line"] == "ecommerce"
+                    and detail.notification.edit.allowed
+                    and len(current_pending(connection, task)) > 1
+                ):
+                    blocked = Capability(reason=MERGE_REQUIRED)
+                    detail.notification.edit = detail.notification.record = detail.notification.send = blocked
+                    detail.notify = blocked
+                return detail
         except SQLAlchemyError:
             raise ApiError(503, READ_ERROR) from None
 
@@ -175,16 +196,17 @@ class TaskService:
         data = read_details(connection, rows, invoice_files_reader=self.invoice_files_reader)
         names = self.names(rows, data["lines"])
         # 电商合同随通知生成：附件名按当前子采购单实时取，不依赖共享盘归档记录
-        ecommerce_orders = sorted(
-            {
-                line["purchase_order_id"]
-                for row in rows
-                if row["business_line"] == "ecommerce"
-                for line in data["lines"]
-                if line["task_id"] == row["id"]
-            }
-        )
-        contract_names = ecommerce_contract_names(connection, ecommerce_orders) if ecommerce_orders else {}
+        ecommerce_ids = {row["id"] for row in rows if row["business_line"] == "ecommerce"}
+        orders = {
+            line["purchase_order_id"]: line["task_id"]
+            for line in data["lines"]
+            if line["task_id"] in ecommerce_ids
+        }
+        contract_names = ecommerce_contract_names(connection, list(orders)) if orders else {}
+        data["contract_names"] = contract_names
+        data["order_numbers"] = names["orders"]
+        current = [key for key, task_id in orders.items() if not data["tasks"][task_id]["basis_reason"]]
+        contract_rows = ecommerce_contract_rows(connection, current) if current else {}
         details = []
         for row in rows:
             task_data = data["tasks"][row["id"]]
@@ -194,9 +216,33 @@ class TaskService:
                 if latest and not scope_member
                 else None
             )
-            details.append(
-                self._detail(task_data, names, data["signed"], scope=scope, contract_names=contract_names)
+            detail = self._detail(
+                task_data, names, data["signed"], scope=scope, contract_names=contract_names
             )
+            if row["business_line"] == "ecommerce":
+                block = SUPERSEDED_REASON if row["status"] == "superseded" else task_data["basis_reason"]
+                if (
+                    not all(contract_rows.get(key) for key in self.order_ids(task_data["lines"]))
+                    or not task_data["lines"]
+                ):
+                    block = block or "任务缺少有效采购行，请核实来源"
+                detail.contractAccess = Capability(allowed=not block, reason=block or "可预览和下载当前合同")
+            detail.contractRows = [
+                EcommerceContractRow(
+                    id=f"{order_id}-{item['number']}",
+                    orderId=str(order_id),
+                    sources=item["sources"],
+                    orderNumber=names["orders"][order_id],
+                    name=item["declareName"],
+                    unit=item["unit"],
+                    quantity=item["quantity"],
+                    unitPrice=item["unitPrice"],
+                    amount=item["amount"],
+                )
+                for order_id in self.order_ids(task_data["lines"])
+                for item in contract_rows.get(order_id, [])
+            ]
+            details.append(detail)
         return details, data
 
     def order_ids(self, lines):
@@ -221,11 +267,13 @@ class TaskService:
             else "尚未配置有效的供应商默认群，请先维护供应商群配置。"
         )
         attachments = (
-            [
-                contract_names[order_id]
-                for order_id in order_ids
-                if contract_names and order_id in contract_names
-            ]
+            attachment_names(
+                [
+                    (contract_names[order_id], names["orders"][order_id])
+                    for order_id in order_ids
+                    if contract_names and order_id in contract_names
+                ]
+            )
             if ecommerce
             else [doc.filename for doc in documents if doc.status == "ready"]
         )

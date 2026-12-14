@@ -28,6 +28,13 @@ def save(connection, account, document, now):
     )
 
 
+def ids_by_number(connection, number):
+    query = select(customs_declarations.c.id).where(
+        customs_declarations.c.declaration_no.contains(number, autoescape=True)
+    )
+    return list(connection.scalars(query))
+
+
 def find_ids(connection, account, ns_ids):
     if not ns_ids:
         return {}

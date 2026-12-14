@@ -45,7 +45,15 @@ def status_label(latest):
 def view(task, summary, rows, attachments, binding, group_reason):
     """rows 为通知版本（新到旧）；binding 为有效的供应商默认群或 None。"""
     latest = rows[0] if rows else None
-    default = default_message(summary.supplier, summary.company, summary.orderNumbers, summary.recordNumber)
+    ecommerce = summary.businessLine == "ecommerce"
+    default = default_message(
+        summary.supplier,
+        summary.company,
+        summary.orderNumbers,
+        summary.declarationNumber if ecommerce else summary.recordNumber,
+        ecommerce=ecommerce,
+        attachments=attachments,
+    )
     edit = edit_block(task["status"], latest["status"] if latest else None)
     record = record_block(task["status"], latest)
     return NotificationDetail(

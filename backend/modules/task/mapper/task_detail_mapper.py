@@ -9,7 +9,7 @@ def sections(detail):
     for member in members:
         key = (member.recordNumber, member.reviewRevision)
         if key not in reviews:
-            # 开票任务只在海关及财务审核均通过后生成；这里展示生成时的依据，不宣称来源仍有效。
+            # 展示生成时的审核依据，当前来源是否有效由任务服务另行复核。
             reviews[key] = (
                 TaskReviewRow(
                     taskId=member.id,
@@ -59,8 +59,8 @@ def sections(detail):
     if detail.task.businessLine == "ecommerce":
         # 电商合同不落共享盘：随通知实时生成，没有归档数与下载动作可展示
         detail.preparation = TaskPreparation(
-            contractCount=total,
-            archivedCount=total,
+            contractCount=sum(row.orderCount for row in detail.reviewRows),
+            archivedCount=0,
             contractsReady=True,
             contractSummary="合同随通知生成，不保存共享盘",
             declarationCount=len(declarations),

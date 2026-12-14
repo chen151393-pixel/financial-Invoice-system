@@ -39,6 +39,11 @@ def upsert(connection, account, party, now):
     return row["id"]
 
 
+def ids_like(connection, name):
+    query = select(companies.c.id).where(companies.c.name.contains(name, autoescape=True))
+    return list(connection.scalars(query))
+
+
 def names(connection, ids):
     """采购公司名称，按 ID 返回（含已停用，供历史任务展示）。"""
     if not ids:

@@ -8,9 +8,14 @@ from .supplier_scope_reader import notify_for_suppliers
 
 def review_task_outcomes(connection, lines, *, customs_approval_ids=None):
     if customs_approval_ids is not None:
-        result = defaultdict(list)
-        for task in task_dao.by_customs_approvals(connection, customs_approval_ids):
-            result[task["customs_approval_id"]].append(task["id"])
+        result = defaultdict(lambda: {"ids": [], "missing_basis": False})
+        tasks = task_dao.by_customs_approvals(connection, customs_approval_ids)
+        approvals = {task["id"]: task["customs_approval_id"] for task in tasks}
+        for key, approval_id in approvals.items():
+            result[approval_id]["ids"].append(key)
+        for line in task_line_dao.by_tasks(connection, list(approvals)):
+            if line["status"] != "superseded" and line["purchase_basis_id"] is None:
+                result[approvals[line["task_id"]]]["missing_basis"] = True
         return result
     if not lines:
         return {}

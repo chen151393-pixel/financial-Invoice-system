@@ -25,7 +25,7 @@ from ..policy.customs_match_policy import (
     compare_logistics,
     difference_kinds,
 )
-from ..policy.customs_origin_policy import apply_origin
+from ..policy.customs_origin_policy import apply_origin, ecommerce_title, receipt_origin
 from ..vo.customs_import_vo import CustomsTitles
 from ..vo.customs_receipt_vo import (
     CustomsCounts,
@@ -38,6 +38,7 @@ from ..vo.customs_receipt_vo import (
 from .approval_progress_reader import read_progress
 from .customs_approval_service import approval_views, approved_receipt_ids, logistics_approval_view
 from .customs_receipt_parser import parse
+from .ecommerce_basis_service import invalidate_changed
 from .ecommerce_review_reader import task_progress
 
 STATUS_FILTERS = {
@@ -64,7 +65,7 @@ def _require_operator(owner):
 
 def _match_values(ns_by_number, number, items, now, origin=None, logistics=None):
     """一次比对：外贸比 NS 报关单，电商比物流来源快照，来源待核实不自动选一张。"""
-    if origin and origin["sourceSystem"] == "logistics":
+    if origin and origin["businessLine"] == "ecommerce" and origin["sourceSystem"] != "ambiguous":
         source = (logistics or {}).get(origin["sourceId"])
         status, ns_id, result = compare_logistics([source] if source else [], items)
     elif origin and origin["sourceSystem"] == "ambiguous":
@@ -139,7 +140,7 @@ def _rematch_batch(
             head["declaration_no"],
             lines[head["id"]],
             now,
-            origins[head["declaration_no"]],
+            receipt_origin(head["title_name"], origins[head["declaration_no"]]),
             logistics,
         )
         if only_changed and not _changed(full[head["declaration_no"]], match):
@@ -195,9 +196,14 @@ class CustomsReceiptService:
 
     def _business_numbers(self, connection, business_line):
         """按实时来源归属返回该业务线的回执报关号集合，供列表与计数按业务线过滤。"""
-        numbers = [row["declaration_no"] for row in dao.ids(connection)]
-        origins = self.origin_reader(connection, numbers)
-        return [number for number in numbers if origins.get(number, {}).get("businessLine") == business_line]
+        heads = dao.ids(connection)
+        origins = self.origin_reader(connection, [row["declaration_no"] for row in heads])
+        result = []
+        for row in heads:
+            number = row["declaration_no"]
+            if receipt_origin(row["title_name"], origins[number])["businessLine"] == business_line:
+                result.append(number)
+        return result
 
     def import_file(self, body, owner):
         _require_operator(owner)
@@ -218,6 +224,9 @@ class CustomsReceiptService:
             # 局部导入避免 public 门面加载其他 review 服务时形成初始化环。
             from ..public import CustomsReceiptsSaved
 
+            changed = [o.declarationNo for o in outcomes if o.result == "replaced"]
+            for start in range(0, len(changed), REMATCH_BATCH):
+                invalidate_changed(connection, changed[start : start + REMATCH_BATCH], self.events)
             self.events.publish(
                 connection,
                 CustomsReceiptsSaved(
@@ -249,7 +258,9 @@ class CustomsReceiptService:
             head = heads.get(number)
             if head and title and head["title_id"] and head["title_id"] != title["id"]:
                 raise ApiError(409, f"报关单 {number} 已属于抬头「{head['title_name']}」，本文件未导入")
-            match = _match_values(ns_by_number, number, declaration["lines"], now, origins[number], logistics)
+            title_name = title["name"] if title else head["title_name"] if head else None
+            origin = receipt_origin(title_name, origins[number])
+            match = _match_values(ns_by_number, number, declaration["lines"], now, origin, logistics)
             title_changed = bool(title and head and head["title_id"] != title["id"])
             if head and head["content_sha256"] == declaration["content_sha256"] and not title_changed:
                 result, revision = "unchanged", head["revision"]
@@ -257,7 +268,7 @@ class CustomsReceiptService:
             else:
                 values = {
                     "title_id": title["id"] if title else head["title_id"] if head else None,
-                    "title_name": title["name"] if title else head["title_name"] if head else None,
+                    "title_name": title_name,
                     "content_sha256": declaration["content_sha256"],
                     "export_date": declaration["export_date"],
                     "consignee": declaration["consignee"],
@@ -280,6 +291,7 @@ class CustomsReceiptService:
                 "consignee": declaration["consignee"] if result != "unchanged" else head["consignee"],
                 "ns_declaration_id": match["ns_declaration_id"],
             }
+            labels = LOGISTICS_STATUS_LABELS if origin["businessLine"] == "ecommerce" else STATUS_LABELS
             outcomes.append(
                 ImportedDeclaration(
                     declarationNo=number,
@@ -287,7 +299,7 @@ class CustomsReceiptService:
                     result=result,
                     resultLabel=RESULT_LABELS[result],
                     status=match["match_status"],
-                    statusLabel=STATUS_LABELS[match["match_status"]],
+                    statusLabel=labels[match["match_status"]],
                     consignee=consignee(saved, match["match_result"].get("nsRecordNo", "")),
                 )
             )
@@ -312,6 +324,9 @@ class CustomsReceiptService:
                     connection = connection.execution_options(isolation_level="REPEATABLE READ")
                 if query.businessLine in ("trade", "ecommerce"):
                     filters["business_numbers"] = self._business_numbers(connection, query.businessLine)
+                filters["conflicting_titles"] = [
+                    title for title in dao.linked_titles(connection) if ecommerce_title(title)
+                ]
                 counts = dao.status_counts(connection, filters)
                 kinds = dao.difference_counts(connection, filters, KIND_FILTERS)
                 items = dao.item_count(connection, filters)
@@ -331,32 +346,39 @@ class CustomsReceiptService:
                     approved_ids=approved_ids if query.status == "approved" else None,
                 )
                 lines = dao.current_lines(connection, [head["id"] for head in heads])
-                origins = self.origin_reader(connection, [head["declaration_no"] for head in heads])
+                sources = self.origin_reader(connection, [head["declaration_no"] for head in heads])
+                origins = {
+                    head["declaration_no"]: receipt_origin(
+                        head["title_name"], sources[head["declaration_no"]]
+                    )
+                    for head in heads
+                }
                 logistics = _logistics_sources(connection, origins, self.logistics_reader)
+                other_heads = [
+                    h for h in heads if origins[h["declaration_no"]]["businessLine"] != "ecommerce"
+                ]
                 progress = read_progress(
                     connection,
-                    {head["id"]: (head["declaration_no"], None) for head in heads},
+                    {head["id"]: (head["declaration_no"], None) for head in other_heads},
                     self.task_reader,
                 )
                 views = []
-                approvals = approval_views(connection, heads, lines)
+                approvals = approval_views(connection, other_heads, lines)
                 for head in heads:
                     origin = origins[head["declaration_no"]]
-                    if origin["sourceSystem"] == "logistics":
-                        # 电商审核视图由物流快照比对给出，token 与提交口径一致。
+                    ecommerce = origin["businessLine"] == "ecommerce"
+                    if ecommerce:
+                        # 缺少物流来源时也按电商口径构建待核实视图，不读取同号外贸审核。
                         view = logistics_approval_view(
                             connection, head, lines[head["id"]], origin, self.logistics_reader
                         )[0]
-                        _, ns_id, _, status, result = approvals[head["id"]]
+                        current = dict(head)
                     else:
                         view, ns_id, _, status, result = approvals[head["id"]]
-                    current = {
-                        **head,
-                        "ns_declaration_id": ns_id,
-                        "match_status": status,
-                        "match_result": result,
-                    }
-                    if origin["sourceSystem"] in {"logistics", "ambiguous"}:
+                        current = dict(
+                            head, ns_declaration_id=ns_id, match_status=status, match_result=result
+                        )
+                    if ecommerce or origin["sourceSystem"] == "ambiguous":
                         # 电商比对本轮接入：明细取回执当前版本，来源取物流快照，与保存结论口径一致。
                         current.update(
                             _match_values(
@@ -371,18 +393,16 @@ class CustomsReceiptService:
                     item = receipt(current, lines[head["id"]], view)
                     item = item.model_copy(update=origin)
                     if origin["sourceSystem"] != "logistics":
-                        item.approval = apply_origin(item.approval, origin, ns_id)
+                        item.approval = apply_origin(item.approval, origin, current["ns_declaration_id"])
                     item.approvalProgress = (
-                        progress[head["id"]]
-                        if origin["sourceSystem"] not in {"logistics", "ambiguous"}
-                        else None
+                        None if origin["sourceSystem"] == "ambiguous" else progress.get(head["id"])
                     )
-                    if origin["sourceSystem"] == "logistics":
-                        # 状态沿用比对结论，只把 NS 口径换成电商来源口径。
+                    if ecommerce:
+                        # 业务线已知但来源未就绪时，保留电商单审进度，禁止提交。
                         item.approvalProgress = task_progress(
                             connection,
                             head,
-                            view,
+                            item.approval,
                             origin,
                             logistics.get(origin["sourceId"]),
                             self.task_reader,
@@ -391,7 +411,7 @@ class CustomsReceiptService:
                             item.approval = view.model_copy(
                                 update={
                                     "allowed": True,
-                                    "reason": "当前海关审核已通过，重新核实来源后恢复开票任务；保留原审核记录",
+                                    "reason": item.approvalProgress.reason,
                                 }
                             )
                         item.statusLabel = LOGISTICS_STATUS_LABELS.get(item.status, item.statusLabel)

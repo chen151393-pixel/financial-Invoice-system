@@ -84,6 +84,8 @@ def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
             return "分配尚待复核或发票版本已变化"
         if not basis or not basis["allowed"] or basis["id"] != effective_basis(row):
             return "开票依据已变化或尚待审核"
+        if basis.get("customs_approval_id") is not None:
+            return "电商开票依据未关联真实 NS 采购单，不能回写"
         if row["amount"] <= 0 or row["amount"] != row["amount"].quantize(Decimal("0.01")):
             return "分配金额必须为正数且精确到分，不能自动舍入"
         if (

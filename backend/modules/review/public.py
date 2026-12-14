@@ -7,8 +7,8 @@ from decimal import Decimal
 from .service.basis_reader import basis_versions as basis_versions
 from .service.basis_reader import current_bases as current_bases
 from .service.contract_reader import contract_customs_context as contract_customs_context
+from .service.contract_reader import ecommerce_contract_contexts as ecommerce_contract_contexts
 from .service.customs_export_reader import customs_export_dates as customs_export_dates
-from .service.ecommerce_review_reader import ecommerce_approvals_current as ecommerce_approvals_current
 from .service.settlement_reader import settlement_consignee_names as settlement_consignee_names
 from .service.settlement_reader import settlement_declaration_lines as settlement_declaration_lines
 from .service.settlement_reader import settlement_declarations as settlement_declarations
@@ -54,9 +54,9 @@ __all__ = [
     "PurchaseBasisInvalidated",
     "CustomsReceiptsSaved",
     "EcommerceApproved",
+    "EcommerceBasesReady",
+    "EcommerceBasisLine",
     "EcommerceReceiptLine",
-    # 电商任务依据：海关审核仍对应当前回执版本
-    "ecommerce_approvals_current",
 ]
 
 
@@ -101,3 +101,28 @@ class EcommerceApproved:
     approval_id: int
     approved_by: str
     lines: tuple[EcommerceReceiptLine, ...]
+
+
+@dataclass(frozen=True)
+class EcommerceBasesReady:
+    """同一回执下的采购行已冻结；任务按子采购单生成，匹配按回执统一重评。"""
+
+    approval_id: int
+    logistics_declaration_id: int
+    declaration_no: str
+    source_scope: str
+    approved_by: str
+    lines: tuple["EcommerceBasisLine", ...]
+
+
+@dataclass(frozen=True)
+class EcommerceBasisLine:
+    purchase_line_id: int
+    purchase_basis_id: int
+    purchase_order_id: int
+    supplier_id: int
+    company_id: int | None
+    currency: str
+    quantity: Decimal
+    unit: str
+    amount: Decimal

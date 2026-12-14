@@ -15,15 +15,39 @@ from .notification_batch_service import SAVE_ERROR, _record, validate_batch
 
 
 def _members(connection, selection, group_by):
-    if group_by == "supplier":
+    grouped = group_by == "supplier"
+    selected_ids = {int(value) for value in selection.memberIds}
+    if grouped:
+        if selected_ids:
+            raise ApiError(409, "供应商合并登记须使用完整办理组，请刷新列表")
         rows = supplier_task_dao.by_anchor(connection, int(selection.id), lock=True)
     else:
         rows = task_dao.by_ids(connection, [int(selection.id)], lock=True)
+        if (
+            selected_ids
+            and rows
+            and rows[0]["business_line"] == "ecommerce"
+            and rows[0]["logistics_declaration_id"]
+        ):
+            anchor = rows[0]
+            rows = supplier_task_dao.expand(
+                connection,
+                rows,
+                completed=anchor["status"] == "completed",
+                lock=True,
+                logistics_id=anchor["logistics_declaration_id"],
+            )
+            if anchor["id"] != min(selected_ids) or not selected_ids <= {row["id"] for row in rows}:
+                raise ApiError(409, "供应商在本报关单的登记范围已变化，请刷新列表")
+            rows = [row for row in rows if row["id"] in selected_ids]
+            grouped = True
+        elif selected_ids:
+            raise ApiError(409, "当前任务不支持报关单供应商范围，请刷新列表")
     if not rows:
         raise ApiError(404, "任务组不存在，请刷新列表")
     facts = board_facts(connection, rows)
     revisions = [(str(row["id"]), member_revision(row, facts[row["id"]])) for row in rows]
-    current = group_revision(revisions) if group_by == "supplier" else revisions[0][1]
+    current = group_revision(revisions) if grouped else revisions[0][1]
     if current != selection.scopeRevision:
         raise ApiError(409, "任务组成员、通知或可登记范围已变化，请刷新后重新确认；本组未登记")
     members = [row for row in rows if not record_block(row, facts[row["id"]])]

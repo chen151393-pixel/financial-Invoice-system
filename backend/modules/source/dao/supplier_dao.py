@@ -52,8 +52,9 @@ def names(connection, ids, business_line="trade"):
     """供应商名称与账套，按 ID 返回（含已停用，供历史任务展示）。"""
     if not ids:
         return {}
+    lines = ("trade", "ecommerce") if business_line == "all" else (business_line,)
     query = select(suppliers.c.id, suppliers.c.name, suppliers.c.ns_account, suppliers.c.is_active).where(
-        suppliers.c.id.in_(ids), suppliers.c.business_line == business_line
+        suppliers.c.id.in_(ids), suppliers.c.business_line.in_(lines)
     )
     return {
         row.id: {"name": row.name, "ns_account": row.ns_account or "", "active": bool(row.is_active)}

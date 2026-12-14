@@ -154,7 +154,9 @@ def order_number(value):
 
 
 # 备注中的我方采购单号：母采购单 YE-LX20260804-P234、子采购单 YE-MQ260827-Y684-1 等
-PURCHASE_NUMBER = re.compile(r"YE-[A-Z]+\d{6,8}-[A-Z]\d{2,4}(?:-\d+)*", re.IGNORECASE)
+PURCHASE_NUMBER = re.compile(
+    r"YE-[A-Z]+\d{6,8}-[A-Z]\d{2,4}(?:-\d+)*|(?<![A-Z0-9_-])EC-\d+-\d+(?![A-Z0-9_-])", re.IGNORECASE
+)
 
 
 def remark_purchase_numbers(remark):

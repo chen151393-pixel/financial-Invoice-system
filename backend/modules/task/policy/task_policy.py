@@ -24,6 +24,16 @@ STATUS_REASONS = {
     "superseded": "请查看该报关单最新审核生成的任务。",
 }
 
+
+def status_reason(status, business_line):
+    if business_line == "ecommerce":
+        if status == "notify_pending":
+            return "海关审核已通过，子采购合同随通知生成。"
+        if status == "documents_incomplete":
+            return "发票已全部收齐，待补齐回签合同。"
+    return STATUS_REASONS[status]
+
+
 # 收票进度由有效分配及当前差异结束决定汇总，不提供任意修改状态的接口。
 # 取消已通过的分配后按实际收票退回：仍有收票 → partially_received；没有收票 → 收票前的节点。
 PRE_INVOICE = ("documents_pending", "notify_pending", "awaiting_invoice")
@@ -87,8 +97,10 @@ def missing_identity_reasons(supplier_id, company_id, currency):
     return reasons
 
 
-def event_label(from_status, to_status):
+def event_label(from_status, to_status, *, ecommerce=False):
     if from_status is None:
+        if ecommerce:
+            return "海关审核通过，生成开票任务"
         return "财务审核通过，生成开票任务"
     if from_status in ("partially_received", *DONE) and to_status in PRE_INVOICE:
         return "收票依据变化，退回收票前节点"

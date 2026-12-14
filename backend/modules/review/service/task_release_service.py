@@ -12,6 +12,7 @@ from ..dao import (
     review_record_dao,
 )
 from ..mapper.declaration_mapper import approved_lines
+from ..policy.customs_origin_policy import ecommerce_title
 from ..public import InvoiceReady
 
 
@@ -36,7 +37,9 @@ def release_if_ready(connection, declaration_id, events):
     receipt = customs_receipt_dao.heads_by_numbers(connection, [head["declaration_no"]]).get(
         head["declaration_no"]
     )
-    saved_origin = (receipt or {}).get("match_result") or {}
+    if not receipt or ecommerce_title(receipt["title_name"]):
+        return
+    saved_origin = receipt.get("match_result") or {}
     if saved_origin.get("sourceSystem") != "ns" or saved_origin.get("sourceId") != declaration_id:
         return
     approval = (
