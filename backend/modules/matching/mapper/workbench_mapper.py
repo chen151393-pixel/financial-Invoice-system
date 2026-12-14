@@ -48,7 +48,7 @@ def task_todo(row, declarations):
         title=row["record_no"] or f"开票任务 {row['id']}",
         subtitle=" / ".join(row["orders"] + sorted(declaration.get("pls", []))),
         party=row["supplier"],
-        account=row["ns_account"],
+        account=row["ns_account"] or "",
         amount=format(amount, "f") if amount is not None else None,
         currency=row["currency"] or "",
         amountLabel="待收含税金额",

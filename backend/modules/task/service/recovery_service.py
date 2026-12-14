@@ -105,8 +105,9 @@ class RecoveryService:
         self.engine = engine
         self.logistics_scope = logistics_scope
 
-    def rows(self, connection, now, today, business_line="trade"):
-        tasks = workbench_tasks(connection, now, business_line=business_line)
+    def rows(self, connection, now, today):
+        # 应收目前只支持外贸，先限定任务范围，再读取 NS 报关关联。
+        tasks = workbench_tasks(connection, now, business_line="trade")
         approved = review_approval_times(connection, list({task["review_id"] for task in tasks}))
         export_dates = customs_export_dates(
             connection,
@@ -140,9 +141,11 @@ class RecoveryService:
     def browse(self, query, now=None):
         now = now or datetime.now(UTC)
         today = china_today(now)
+        if not recovery_availability(query.businessLine)["allowed"]:
+            return self.board([], query, today)
         try:
             with self.engine.connect() as connection:
-                every = self.rows(connection, now, today, query.businessLine)
+                every = self.rows(connection, now, today)
         except SQLAlchemyError as error:
             raise ApiError(503, READ_ERROR) from error
         return self.board(every, query, today)

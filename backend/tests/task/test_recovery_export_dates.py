@@ -16,6 +16,14 @@ from backend.tests.test_task import ns as ns
 from sqlalchemy import select, text
 
 
+def test_export_reader_ignores_missing_ns_reference(engine, approved):
+    declaration_id = approved["customs_declaration_id"]
+    with engine.connect() as connection:
+        found = customs_export_dates(connection, [None, declaration_id, declaration_id])
+        assert list(found) == [declaration_id]
+        assert customs_export_dates(connection, [None]) == {}
+
+
 @pytest.mark.parametrize("system", ["logistics", "ambiguous", "unresolved"])
 def test_export_reader_checks_current_origin_and_configured_scope(engine, approved, monkeypatch, system):
     seen = []

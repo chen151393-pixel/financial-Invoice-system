@@ -10,6 +10,7 @@ from backend.modules.identity.policy.api_page_policy import required_pages
 from backend.modules.review.public import review_approval_times
 from backend.modules.task.dto.notification_dto import NotificationBatchRecord
 from backend.modules.task.dto.recovery_dto import RecoveryQuery
+from backend.modules.task.entity import tasks
 from backend.modules.task.policy import recovery_policy as policy
 from backend.modules.task.service.recovery_service import RecoveryService, current_owners
 from backend.tests.test_source_storage import bundle, customs, purchase, save
@@ -345,6 +346,37 @@ def test_missing_approval_audit_date_does_not_replace_real_export_date(engine, a
     assert board.cards.due.tasks == 1 and board.unclassified.tasks == 0
     assert board.list.items[0].items[0].exportDate == "2026-10-29"
     assert board.list.items[0].items[0].approvedOn is None
+
+
+def test_http_recovery_scopes_trade_when_both_business_lines_have_tasks(engine, approved, env):
+    with engine.begin() as connection:
+        connection.execute(
+            tasks.insert().values(
+                business_line="ecommerce",
+                customs_approval_id=91,
+                logistics_declaration_id=21,
+                group_key="ecommerce-recovery-regression",
+                status="notify_pending",
+            )
+        )
+    app = create_app(load_settings(env), engine=engine)
+    with TestClient(app) as client:
+        auth = {"Authorization": "Bearer " + env["SERVICE_API_KEY"]}
+        query = {"month": "all", "view": "due"}
+        for business_line in ("all", "trade", "ecommerce"):
+            response = client.post(
+                "/api/task/recovery/query", json={**query, "businessLine": business_line}, headers=auth
+            )
+            assert response.status_code == 200, response.text
+            board = response.json()
+            enabled = business_line != "ecommerce"
+            assert board["availability"]["allowed"] == enabled
+            assert board["cards"]["due"]["tasks"] == int(enabled)
+            assert board["unclassified"]["tasks"] == 0
+        exported = client.post(
+            "/api/task/recovery/export", json={**query, "businessLine": "all"}, headers=auth
+        )
+        assert exported.status_code == 200 and exported.json()["count"] == 1
 
 
 def test_http_route_and_page_permission(engine, env):

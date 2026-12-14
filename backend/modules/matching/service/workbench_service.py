@@ -131,7 +131,8 @@ class WorkbenchService:
             if row["status"] != "completed" and scope.task(row, heads.get(row["customs_declaration_id"]))
         ]
         accounts = sorted(
-            {row["ns_account"] for row in declarations + tasks} | {r.account for r in rows if r.account}
+            {row["ns_account"] for row in declarations + tasks if row["ns_account"]}
+            | {r.account for r in rows if r.account}
         )
         scoped = [r for r in rows if not query.account or r.account == query.account]
         selected, filtered_counts = select_rows(scoped, query)

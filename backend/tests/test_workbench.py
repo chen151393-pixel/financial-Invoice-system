@@ -18,6 +18,7 @@ from backend.modules.matching.service.workbench_service import WorkbenchService
 from backend.tests.documents_ready import complete_documents
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups
+from backend.tests.review.test_ecommerce_task_recovery import approval_case, setup_case
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id, proposals
 from backend.tests.test_matching import engine as engine
 from backend.tests.test_matching import ns as ns
@@ -128,6 +129,26 @@ def test_filters_pagination_and_full_export(engine, ns, world, reviewed):
     assert exported["count"] == 2 and "CD870" in exported["content"] and "CD890" in exported["content"]
     assert "CD880" not in exported["content"]
     assert service.read(WorkbenchQuery(keyword="SUB-200"), export=True)["count"] == 1
+
+
+def test_workbench_ecommerce_and_trade_tasks_with_and_without_ns_account(engine, env, reviewed):
+    setup_case(engine)
+    _, approvals, request = approval_case(engine)
+    assert approvals.approve_batch(request, USER).approved
+    app = create_app(load_settings(env), engine=engine)
+    auth = {"Authorization": "Bearer " + env["SERVICE_API_KEY"]}
+    with TestClient(app) as client:
+        path = "/api/matching/workbench"
+        response = client.post(f"{path}/query", json={"kind": "task"}, headers=auth)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["accounts"] == [ACCOUNT]
+        assert sorted(item["account"] for item in result["items"]) == ["", "", ACCOUNT]
+        assert sorted(row["account"] for row in result["suppliers"]) == ["", "", ACCOUNT]
+        filtered = client.post(f"{path}/query", json={"account": ACCOUNT, "kind": "task"}, headers=auth)
+        assert filtered.status_code == 200 and filtered.json()["total"] == 1
+        exported = client.post(f"{path}/export", json={"kind": "task"}, headers=auth)
+        assert exported.status_code == 200 and exported.json()["count"] == 3
 
 
 def test_monthly_receipts_by_declaration_creation_month_cny_only():

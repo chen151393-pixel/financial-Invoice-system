@@ -50,7 +50,7 @@ def supplier_ranking(tasks, limit=6):
     for row in tasks:
         if row["status"] == "completed":
             continue
-        key = (row["currency"] or "", row["ns_account"], row["supplier_id"], row["supplier"])
+        key = (row["currency"] or "", row["ns_account"] or "", row["supplier_id"], row["supplier"])
         longest[key] = max(longest[key], row["waiting_days"] or 0)
         if row["outstanding"] is None or not row["currency"]:
             unknown.add(key)
