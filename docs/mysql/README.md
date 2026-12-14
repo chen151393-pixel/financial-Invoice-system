@@ -12,6 +12,8 @@
 
 结汇客户名称归并的 [0058 手动增量 SQL](settlement-upgrade-0058-mysql80.sql) 仅适用于当前版本为 `0057_review_customs_import_jobs` 的 MySQL 8.0 业务库；执行后启动包含 0058 的新版应用，由应用幂等补齐存量名称。脚本不会改写原始回执、银行流水或批次；低版本须先补齐前置迁移。
 
+电商开票与供应商配置可按版本选择 MySQL 8 手动脚本：[0081 电商开票依据](../../backend/migrations/manual/0081_ecommerce_purchase_basis.sql)、[0082 采购合同印章](../../backend/migrations/manual/0082_source_contract_stamps.sql)、[0083 供应商显示名称](../../backend/migrations/manual/0083_supplier_display_name.sql)。执行前备份并核对目标库及 `schema_version`。从当前版本的下一步开始，按顺序逐个执行；每一步 DDL 均须成功且版本更新恰好影响一行，才能继续。手动脚本和迁移命令任选其一。低于 `0080_task_ecommerce_origins` 的库须先补齐前置迁移。
+
 运行读取 `BUSINESS_DATABASE_URL` / `BUSINESS_MYSQL_*`。旧六表及双迁移链已退出代码，升级不会删除数据库中的旧表和数据。既存 v2 升级会保守补记版本与待复核状态，历史证据不会被当前数据冒充；操作与限制见[后端启动说明](../python-backend.md)。
 
 `0010`—`0015` 按 source、review、task、invoice、matching、sync 补齐 26 张业务表的 422 个字段中文备注，并补充缺失的表备注；不改变字段类型、默认值、索引或业务数据。实体备注同步维护，旧迁移文件保持不变。MySQL 执行备注 DDL；SQLite 仅推进迁移版本。

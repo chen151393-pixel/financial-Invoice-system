@@ -1,5 +1,15 @@
 # source 模块：来源数据
 
+## 采购合同印章
+
+系统管理员在「系统 → 人员与权限 → 采购合同印章」按合同需方全称上传或更换 PNG。配置由迁移 `0082_source_contract_stamps` 存入业务库，保存时核对版本。仅管理员可以读取配置和原图。图片须为静态 PNG，最大 2 MB，边长不超过 1600 像素。
+
+生成采购合同按需方全称精确取章。电商的预览、下载及通知附件共用生成规则，缺章时输出无章合同，预览显示提示。外贸优先使用已配置的章，仍支持原有三个抬头的同名 NS 或底板印章。更换配置只影响之后生成的文件，历次已归档文件和已提交附件保持原样。销售合同仍在结汇模块维护其印章。
+
+电商合同由 `ecommerce_contracts` 按采购行实时生成。传入 `expected_lines` 时逐单核对有效采购行 ID 集合。`ecommerce_contract_rows` 按同一规则返回合同行及原采购单、SKU 和分配明细。`ecommerce_contract_preview` 仅从内部生成的 XLSX 读取文本、数值及合并区域，不接收用户上传文件。
+
+电商单审（2026-12-14）：同一回执的子采购单全部核实后发布一次 `EcommerceInvoicingReady`。比对上下文以物流采购抬头作为购买方名称，电商来源摘要增加物流单据 ID 和含税单价。外贸来源摘要口径不变。只读门面 `logistics_basis_versions` 返回有效物流单据的环境、版本、摘要与报关号。
+
 业务归属只读门面（2026-12-09）：`customs_origins_by_number(connection, numbers, logistics_scope=...)` 返回报关号对应的唯一来源系统、业务线和本地主键，NS 固定外贸、当前环境有效物流固定电商；无来源和多候选不猜测。抬头/供应商仅用于业务查询，不承担来源身份；物流不同分组不自动合并。`logistics_job_numbers` 返回本轮资料关联的当前及历史报关号，供 review 在整轮事务内刷新归属。均只读本模块表，不改变物流同步分页或版本规则。
 
 ## 物流最终回传来源（2026-12-09）
@@ -8,7 +18,7 @@
 
 ## 报关项来源行（2026-12-11）
 
-审核恢复：电商放行前，source 在同一审核事务核对当前快照并重建不一致的结构化来源投影，解决快照有 `sources` 而来源表为空的历史断点；不请求上游、不更改快照或观察版本。逐单核实已有电商采购与当前来源，匹配时复用采购行并再次发布就绪事件，由 task 幂等补齐任务；不再因“已有任一采购单”直接跳过整个来源。缺必需字段、空明细或既有采购内容变化时拒绝并回滚。新合成身份包含物流来源与 PO、供应商的摘要，同号不同供应商隔离，旧身份只在主体及明细一致时沿用。
+审核恢复：电商放行前，source 在同一审核事务核对当前快照并重建不一致的结构化来源投影，解决快照有 `sources` 而来源表为空的历史断点；不请求上游、不更改快照或观察版本。逐单核实已有电商采购与当前来源，匹配时复用采购行并再次发布就绪事件，由 task 幂等补齐任务；不再因“已有任一采购单”直接跳过整个来源。缺必需字段、空明细或既有采购内容变化时拒绝并回滚。新单以物流报关单和电商供应商 ID 唯一定位，单号为 `EC-物流来源主键-供应商ID`。采购抬头按物流环境与完整名称独立建档。历史 PO 身份只在主体及明细一致时沿用。
 
 物流最终版新增 `rows[].sources`：报关项汇入的 PO/箱单行，保留 `poLineId` / `packingLineId` 稳定 ID、供应商、PO 号、含税单价、全额含税金额、数量与 `allocatedQuantity`。该关系为多对一 / 多对多，不按品名猜配。同步保存时整单替换当前版本到 `source_logistics_declaration_sources`（迁移 `0076`）；旧版本来源保留在 `source_logistics_versions.snapshot`。只读门面 `logistics_declaration_sources_by_ids(connection, ids)` 按物流来源主键返回当前来源行，供电商开票任务生成使用；空 `sources` 表示历史档案尚无来源明细，不等于业务撤销。
 
@@ -16,7 +26,7 @@
 
 `entity/logistics_declaration.py`、对应 DAO/Service 保存当前物流资料与本地观察历史。身份为环境摘要＋`declarationId`，不伪造 NS 身份，不将多抬头资料合并为唯一报关号。sync 在完整轮次事务中发布事件，source 订阅保存版本及标记消失/更正/恢复待人工复核；金额数量保留原文，不自动转成开票依据。`public.logistics_run_counts` 提供本轮只读统计，`/api/source/logistics/declarations` 为同步管理员提供来源分页与版本详情。配置、接口及尚未接入电商审核/开票的边界见[物流同步说明](../../../docs/logistics-customs-sync.md)。
 
-电商子采购合同（2026-12-11）：`service/ecommerce_contract_service.py` 按子采购单实时生成 XLSX，**不写共享盘、不写归档表**，供 task 在发送通知时取内存字节。单头读取 `purchase_order_dao.ecommerce_heads`（含柜号、报关号、采购抬头、供应商名），明细取当前有效子采购行；字段口径在 `policy/ecommerce_contract_policy.py`：需方为采购抬头、请购单号用真实报关号、采购单号为子采购单号、交货期从单号内嵌 `YYYYMMDD` 提取，供方地址/联系方式与供方代码无来源时留空。只读门面 `ecommerce_contracts(connection, order_ids)` / `ecommerce_contract_names(...)`。`source_purchase_orders.logistics_declaration_id`（迁移 `0077`）记录所属物流来源，外贸为空。
+电商子采购合同由 `service/ecommerce_contract_service.py` 实时生成 XLSX，供任务预览、下载及通知使用。task 从 review 的只读门面取得当前审核对应的出口合同号，随任务行范围传入 `ecommerce_contracts(connection, order_ids, contexts=..., expected_lines=...)`。source 核对采购单的物流来源、环境、真实报关号及采购行，并用出口合同号填请购单号。订单编号取物流原始 PO，优先 PO 格式的自定义订单号，多个去重后以顿号连接。所有 PO 可解析出同一日期时，表头和双方签署栏填写同一签订日期，交货期按签订日期顺延一个自然月，当月无对应日期时取月末。需方名称取物流采购抬头，地址、经办人和电话使用电商统一资料，地址单行显示。供方代表栏保留，移除括号中的签字、盖章提示。合同明细合计与按需方精确选章规则继续共用。
 
 ## 子采购合同本地 Excel（2026-12-02）
 
@@ -41,7 +51,7 @@
 
 ## 任务组合搜索门面（2026-10-28）
 
-`SourceDirectory.search_task_filters(supplier_name="", purchase_order_no="")` 分别返回名称匹配的 `supplier_ids` 和单号匹配的 `order_ids`；未填写返回 `None`，无匹配返回空列表，不使用旧关键词查询的 500 条上限。由本模块 DAO 查询，SQL 通配符按普通字符转义；task 使用这些 ID 与自身 CD 号等条件取交集，不跨模块访问来源表。
+`SourceDirectory.search_task_filters` 按 `declaration_no` 返回外贸 `trade_ids` 和有效物流来源 `logistics_ids`，按 `container_no` 返回有效物流来源 `container_ids`。按 `company_name` 分别查找采购公司 `company_ids` 和有效物流抬头 `logistics_title_ids`。按 `supplier_name` 返回 `supplier_ids`，按 `purchase_order_no` 返回 `order_ids`。未填写返回 `None`，无匹配返回空列表。由本模块 DAO 查询，SQL 通配符按普通字符转义。开票跟进使用对应业务线的来源主键筛选。
 
 架构 v2 第 4a 步新建。负责从 NS 读取报关单、子采购单及关联依据，保存到新表 `source_*`，并向其他模块提供只读门面。表结构见[数据库设计](../../../docs/architecture/database.md)第 4.1 节。
 
@@ -338,8 +348,8 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 
 `source_suppliers.business_line` 标识 `trade`（NS 来源或手工外贸主档）或 `ecommerce`（人工电商主档）。同名供应商在两条业务线保存不同本地主键，不按名称合并。迁移 `0066_source_supplier_lines` 为既有记录默认外贸归属，保留原主键及所有配置；两条业务线的手工主档均不填写 `ns_account/ns_internal_id`，不伪造 NS 身份。目标数据库须另行执行迁移，迁移文件存在不表示已升级。 已有电商主档或负责人分工历史时，新迁移会在回退入口提前拒绝，避免移除业务归属列后再触发旧迁移保护而留下不完整结构。
 
-- `POST /api/source/suppliers/{businessLine}/save`：businessLine 仅接受 `trade`（外贸）或 `ecommerce`（电商），原电商路径保持兼容。请求 `{supplierId?: number, name: string, revision: number}`，只有名称必填；新增 revision=0，修改提交当前版本；返回 supplierId、name、revision、businessLine。供应商页面权限保护，服务身份只读；操作者来自认证身份。同业务线规范化同名（含已有 NS 来源）返回 409，不同业务线可同名；仅修改对应业务线的手工主档，不能变更业务线、覆盖 NS 主档或传入 NS 身份。所有人工建档持 source 模块写锁核实同名与版本，异常结果要求刷新核实。
-- 外贸手工建档不创建 NS vendor，也不生成采购来源。后续 NS 同步仍按真实账套和内部 ID 识别，不按名称合并手工记录或迁移其通知、群和负责人；已有外贸供应商应直接维护原档。仅扩展现有可空 NS 身份字段的保存逻辑，无新增表或迁移。
+- `POST /api/source/suppliers/{businessLine}/save`：businessLine 接受 `trade`（外贸）或 `ecommerce`（电商）。请求 `{supplierId?: number, name: string, revision: number}`，只有名称必填。新增时 revision 为 0，修改时提交当前版本。返回 supplierId、name、revision、businessLine。沿用供应商页面权限，服务身份只读。人工维护持 source 模块写锁核实业务线、同名及版本，异常结果要求刷新核实。
+- 迁移 `0083_supplier_display_name` 为 NS 供应商新增可空的本地显示名称及其规范值。修改名称时，现有保存接口对 NS 行仅更新显示名称、版本和维护人，保留实际账套、NS 内部 ID 和原名。档案列表及配置详情优先显示本地名称，档案查询支持搜索两个名称。填回当前 NS 原名可恢复跟随同步显示。发票比对和开票依据继续使用来源原名。手工档案直接更新名称，同业务线重名校验覆盖原名与本地名称。
 - `SourceDirectory.suppliers(..., business_line="trade")`、`describe(..., business_line="trade")` 按归属查询，旧调用默认外贸；分页行新增 revision、business_line。`supplier_ids(business_line)` 返回该线全部主档 ID（含停用项），供群配置列表隔离历史。
 - `supplier_owner_directory(connection, business_line="trade")` 的电商分支返回独立电商主档和现有有效主体目录，不要求母子采购；抬头需由采购明确选择，不由物流报关单自动推断。仅提供选择，不新建或更改主体身份。
 

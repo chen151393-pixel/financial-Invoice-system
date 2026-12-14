@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0080_task_ecommerce_origins`；共 80 个迁移、86 张实体表。
+当前最新迁移：`0083_supplier_display_name`；共 83 个迁移、87 张实体表。
 
 ## 1. 按模块查表
 
@@ -12,6 +12,7 @@
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
 | `source_companies` | 采购公司（NS 子公司），与发票购买方比对 | `0001` | `0010` | [查看](current-data-dictionary.md#source_companies) |
+| `source_contract_stamps` | 采购合同印章配置 | `0082` | — | [查看](current-data-dictionary.md#source_contract_stamps采购合同印章配置) |
 | `source_customs_declarations` | 报关单 | `0001` | `0010`、`0027` | [查看](current-data-dictionary.md#source_customs_declarations) |
 | `source_customs_lines` | 报关明细 | `0001` | `0010`、`0034` | [查看](current-data-dictionary.md#source_customs_lines) |
 | `source_customs_purchase_links` | 报关单与子采购单的关联，支持多对多与行级 | `0001` | `0010` | [查看](current-data-dictionary.md#source_customs_purchase_links) |
@@ -24,7 +25,7 @@
 | `source_purchase_orders` | 子采购单 | `0001` | `0002`、`0004`、`0005`、`0010`、`0029`、`0075`、`0077` | [查看](current-data-dictionary.md#source_purchase_orders) |
 | `source_raw_records` | NS 原始数据；内容变化时追加一行，主表指向最新一行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_raw_records) |
 | `source_sales_orders` | 销售单单头（币种、汇率），用于申报幅度与发票价格校验；不参与报关单内容摘要 | `0029` | — | [查看](current-data-dictionary.md#source_sales_orders) |
-| `source_suppliers` | 供应商（NS vendor） | `0001` | `0010`、`0066` | [查看](current-data-dictionary.md#source_suppliers) |
+| `source_suppliers` | 供应商（NS vendor） | `0001` | `0010`、`0066`、`0083` | [查看](current-data-dictionary.md#source_suppliers) |
 
 ### review
 
@@ -37,7 +38,7 @@
 | `review_customs_receipts` | 海关回执报关单头与比对结果 | `0042` | `0056`、`0059`、`0064` | [查看](current-data-dictionary.md#review_customs_receipts) |
 | `review_declaration_snapshots` | 财务报关单查询快照，后台计算后原子更新，列表只读取本表 | `0032` | — | [查看](current-data-dictionary.md#review_declaration_snapshots) |
 | `review_lines` | 审核冻结的子采购行范围，不可修改 | `0001` | `0006`、`0011` | [查看](current-data-dictionary.md#review_lines) |
-| `review_purchase_bases` | 全局开票依据版本 | `0006` | `0011` | [查看](current-data-dictionary.md#review_purchase_bases) |
+| `review_purchase_bases` | 全局开票依据版本 | `0006` | `0011`、`0081` | [查看](current-data-dictionary.md#review_purchase_bases) |
 | `review_records` | 审核记录：一次审核通过一行，不可修改，全部行即审核历史 | `0001` | `0011`、`0044` | [查看](current-data-dictionary.md#review_records) |
 | `review_snapshot_suppliers` | 财务查询快照的供应商筛选投影 | `0032` | — | [查看](current-data-dictionary.md#review_snapshot_suppliers) |
 
@@ -226,3 +227,6 @@
 | [`0078_sync_logistics_loading_dates`](../../backend/migrations/versions/0078_sync_logistics_loading_dates.py) | — | `sync_logistics_jobs`、`sync_logistics_plans` | 物流同步作业冻结实际装柜日期范围，计划保存回扫天数。 |
 | [`0079_source_logistics_po_line_nullable`](../../backend/migrations/versions/0079_source_logistics_po_line_nullable.py) | — | `source_logistics_declaration_sources` | 物流来源行的 PO 行 ID 改为可选：上游只保证箱单行 ID + 采购订单号。 |
 | [`0080_task_ecommerce_origins`](../../backend/migrations/versions/0080_task_ecommerce_origins.py) | — | `task_lines`、`task_tasks` | 电商任务使用独立的审核、来源与环境引用，保留共用任务台账。 |
+| [`0081_ecommerce_purchase_basis`](../../backend/migrations/versions/0081_ecommerce_purchase_basis.py) | — | `review_purchase_bases` | 电商以海关审核冻结开票依据；原任务须通过原审核服务复核来源后补齐。 |
+| [`0082_source_contract_stamps`](../../backend/migrations/versions/0082_source_contract_stamps.py) | `source_contract_stamps` | — | 新增采购抬头印章配置。 |
+| [`0083_supplier_display_name`](../../backend/migrations/versions/0083_supplier_display_name.py) | — | `source_suppliers` | 为 NS 供应商保存独立的本地档案显示名称。 |

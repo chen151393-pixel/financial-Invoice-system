@@ -1,8 +1,30 @@
 # task 模块：开票跟进
 
-## 电商开票任务接入（2026-12-10 晚）
+电商合同预览、下载和通知附件共用任务的海关审核版本。合同表头的请购单号取回执出口合同号，订单编号取物流业务 PO，签订日期取 PO 内的有效日期。合并通知仍按待通知成员带出各自合同。
 
-电商海关审核通过（单审）后生成电商开票任务：`review` 发布 `EcommerceApproved` → `source` 生成电商子采购单（`business_line=ecommerce`）→ 发布 `EcommerceInvoicingReady` → `task_generation_service.on_ecommerce_invoicing_ready` 生成 `business_line=ecommerce` 任务。迁移 `0080_task_ecommerce_origins` 起，电商明确使用 `customs_approval_id`、`logistics_declaration_id`、`source_scope`；外贸的 `review_id`、`customs_declaration_id`、`ns_account` 及明细 `review_line_id` 在电商记录中为空，不再占用其他来源的 ID。旧电商引用通过新增迁移保留并转换。
+电商单任务与合并任务的默认通知正文引用本次附件的子采购合同文件名，重名时使用实际发送时追加子采购单号的文件名。已保存的通知正文保留原内容，用户可在编辑时恢复默认内容。外贸默认通知继续引用子采购订单号。
+
+## 电商开票任务
+
+新单按每张报关单内的供应商生成，跟进按业务线、物流环境、供应商、采购公司 ID 和币种合并。单任务和供应商合并详情增加 `contractRows`，逐合同返回 `id/orderId/orderNumber/name/unit/quantity/unitPrice/amount` 字符串，数量、加权含税单价、含税金额复用合同口径。依据失效的任务不展示现行合同预览，`lines` 继续逐来源行用于收票。合并通知只选择待通知成员，附件重名追加子采购单号。详见[电商开票规则](../../../docs/ecommerce-invoicing-design.md)。
+
+### 电商合同预览与下载
+
+详情的 `contractAccess.allowed/reason` 表示当前范围能否取合同。每条合同行的 `sources` 返回采购行 ID、报关项号、箱单行、原采购单号、SKU、分配数量、单位、来源含税单价及金额。历史按 PO 建单的合同仍按原行展示。
+
+以下接口均为 POST，要求开票跟进权限。单任务请求体可传 `{}`。供应商合并传 `grouped: true`、详情的 `scopeRevision` 和是否已完成 `completed`。服务端重新确定成员、校验版本、冻结依据及采购行归属，不能提交任意单号列表。
+
+| 路径 | 结果 |
+| --- | --- |
+| `/api/task/{task_id}/contracts/{order_id}/preview` | 文件名、SHA-256 摘要和工作表 `rows`，单元格含 `text/rowSpan/colSpan` |
+| `/api/task/{task_id}/contracts/{order_id}/download` | XLSX 二进制。从预览下载时传 `previewSha256`，内容变化返回 409 |
+| `/api/task/{task_id}/contracts/archive` | 当前任务范围全部合同的 ZIP，重名时追加单号。范围或依据失效时整包拒绝 |
+
+下载使用 `Content-Disposition` 返回 UTF-8 文件名。以上操作不创建通知或归档记录。整组下载包含当前组的全部合同，本次通知附件只覆盖待通知成员。验证见[合同访问测试](../../tests/task/test_ecommerce_contract_access.py)。
+
+### 开票依据
+
+电商海关单审后，source 生成子采购单，review 冻结开票依据并发布 `EcommerceBasesReady`，task 按子采购单生成任务。电商使用 `customs_approval_id`、`logistics_declaration_id`、`source_scope`，外贸专属字段保持为空。迁移 `0081_ecommerce_purchase_basis` 后，新任务逐行关联 `purchase_basis_id`；存量任务从海关回执「恢复开票任务」补齐，仅处理无收票、无待复核占用且明细与原审核一致的空依据行，追加证据记录，保留原通知。
 
 ### 审核已通过但任务缺失的恢复（2026-12-11）
 
@@ -18,7 +40,7 @@
 
 - 任务生成即 `notify_pending`，不再进入「待保存子采购合同」；电商没有归档动作，`document_dao` 不产生记录。
 - `delivery_snapshot.read_files(data, root, connection)` 按业务线分流：外贸仍读共享盘已归档合同；电商调 `source.public.ecommerce_contracts` 取内存字节，文件名 `<柜号>_<供应商简称>.xlsx`，附件数量与大小上限沿用外贸规则。
-- `basis_guard` 电商分支改为核对「海关审核记录仍对应当前回执版本 + 物流来源摘要未变」（`review.public.ecommerce_approvals_current` + `source.public.logistics_declarations_by_ids`），不查 `purchase_basis`。
+- `basis_guard` 通过 `review.public.current_bases` 核对任务行、海关审核、物流环境和版本，缺依据或已失效时不能继续通知。
 - 完结条件 `document_policy.missing_documents` 电商只要求回签合同；节点「资料准备」显示「合同随通知实时生成」，详情页隐藏合同归档与报关资料区块，回签合同上传保留。
 - `supplier_filename_name` 迁至 `backend/core/names.py`，外贸归档与电商附件共用一套简称规则。
 
@@ -86,7 +108,11 @@
 
 详情另返回 `reviewRows`（每个报关单及审核版本的任务生成时通过依据与子采购单张数）、`declarationRows`（每个报关单的报关单文件/销售合同/发票状态及原操作任务 ID）和 `preparation`（子采购合同已归档数/总数、是否已齐、待补回签数与说明）。`task_detail_mapper` 只转换既有冻结审核和归档事实，不查询或改变审批与完结状态；来源失效仍通过原 `sourceMessage/compare` 明确提示。子采购合同携带 `recordNumber/declarationNumber`，保留合并前的归属。无表结构变化。
 
-`POST /api/task/board/query` 支持 `groupBy: supplier | declaration`，兼容旧客户端时默认 `declaration`；正式前端默认 `supplier`。按来源账户、供应商 ID、采购公司 ID、币种合并，身份不全时独立展示，不按名称猜测身份。查询命中某张 CD 或子采购单后返回该供应商完整办理范围，再按组分页与统计；进行中和已完成分开，不包含已被替代的任务。金额由后端 Decimal 汇总。
+`POST /api/task/board/query` 支持 `groupBy: supplier | declaration`，兼容旧客户端时默认 `declaration`；正式前端默认 `supplier`。按来源账户、供应商 ID、采购公司 ID、币种合并，身份不全时独立办理，不按名称猜测身份。查询命中某张 CD 或子采购单后返回该供应商完整办理范围，再按组分页与统计；进行中和已完成分开，不包含已被替代的任务。金额由后端 Decimal 汇总。
+
+`declaration` 先取符合条件的任务，按业务线、来源环境、报关单来源主键和币种汇总，外贸使用 NS 报关单，电商使用物流报关单。同柜不同单分开，进行中和完成分开。两种模式均按组统计、分页，按组内最早未完成节点归类。缺少公司 ID 的旧电商任务，在物流环境、来源主键、供应商和币种均相同时共用一个办理组。列表、合并详情、通知、下载与登记共用组成员规则。
+
+多任务报关单返回 `supplierCount` 与 `members`。电商报关单卡片使用 `TaskSummary.containerNo` 和采购抬头作为标题，下方将同单且同办理组的任务合成一行，展示合同份数及待收金额。该行的批量登记提交返回的成员编号 `notifyMemberIds`（请求字段 `memberIds`）和范围版本，后端在同单同组中核对原任务并按行登记。供应商卡片仍按完整办理组登记。同组多笔待通知电商任务通过供应商合并详情保存和发送，一次取齐待通知成员的合同。
 
 - `GET /api/task/supplier-tasks/{taskId}`：以原任务为锚点读取完整进行中范围，无进行中任务时回看完成范围；`?completed=true` 明确读取已完成范围。返回 `grouped/memberTasks/scopeRevision/notificationTaskId`，资料和应开行携带原 `taskId`，报关资料另带 `recordNumber`。原任务详情接口保持可用。
 - `POST /api/task/supplier-tasks/{taskId}/notification/draft`：原草稿参数加 `scopeRevision` 与 UUID `requestId`。短事务锁定成员、复核版本，每个待通知原任务追加通知版本；`task_events` 的 `supplier_notice_scope` 事件固定成员任务与通知 ID、根执行任务、请求摘要。相同请求可核实重放，范围变化返回 409。已通知或进入收票的成员只展示，不再加入新通知。
@@ -103,7 +129,9 @@
 
 ## 组合搜索（2026-10-28）
 
-正式节点查询为 `POST /api/task/board/query`，新增 `supplierName`（供应商名称）、`recordNo`（CD 号）、`purchaseOrderNo`（子采购单号）。均为可选字符串，去除首尾空白后最多 120 字符，空值不限；按包含文字匹配，多个条件取交集，`%`、`_` 按普通字符搜索。子采购单命中任一任务行即返回完整任务。节点计数、总数和分页共用过滤条件。
+正式节点查询为 `POST /api/task/board/query`。查询栏使用 `supplierName`（供应商名称，最多 120 字符）、`companyName`（采购抬头，最多 500 字符）、`declarationNo`（真实报关单号，最多 150 字符）、`containerNo`（货柜号，最多 190 字符）。字段均为可选字符串，去除首尾空白，支持部分匹配，多个条件取交集，`%`、`_` 按普通字符搜索。采购抬头按任务关联的采购公司名称筛选，缺少采购公司 ID 的旧电商任务按有效物流报关来源的抬头筛选。真实报关单号匹配外贸或电商报关来源，货柜号匹配有效物流报关来源。节点计数、总数和分页共用过滤条件。
+
+旧链接和调用方仍可使用 `recordNo`（CD 号或真实报关单号）与 `purchaseOrderNo`（子采购单号）。请求同时携带对应新旧字段时，优先使用非空的新字段。供应商视图按既有规则展示命中供应商的完整办理组，查看仅匹配单号或货柜号的任务可用报关单视图。
 
 供应商和单号经 `SourceDirectory.search_task_filters` 只读门面获取完整匹配 ID，避免旧关键词的 500 条截断。旧 `keyword`、`supplierId` 继续兼容；`/api/tasks/board/query` 保留一版本，复用相同 DTO、身份校验与 Service，旧调用方升级后移除。下文旧路径描述保留兼容入口语义。
 
@@ -419,6 +447,7 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 
 - 接口：`POST /api/task/recovery/query` 返回概况卡、近 4 个月回收、按采购员回收率、未收回金额集中度与分组清单；
   `POST /api/task/recovery/export` 按同一条件导出全部任务（CSV，逐任务一行，单元格防公式）。
+- 「全部」和「外贸」均从外贸任务读取应收数据，沿用现有的 NS 报关与海关回执关联口径。选择「电商」时返回尚未接入提示。
 - 应收月份（2026-12-09）：按任务关联的真实海关报关单当前 `export_date` 所在月份归属，不取财务审核、任务创建、通知或 NS 申报日期。任务仍须经双审核生成；合同未归档、尚未通知也纳入。海关出口日期是日历日期，不做 UTC 跨日换算。
 - 日期由 `review.public.customs_export_dates(connection, declaration_ids, logistics_scope=...)` 批量读取，核实当前回执与唯一有效 NS 来源，物流身份或重号不混用。仅统计未被替代任务；重审核后按同一真实出口月份统计后继任务，旧任务不重复计算。回执出口日期更正后，后续查询立即使用当前日期。
 - 缺出口日期、回执未关联、关联歧义或来源失效时不归月，响应 `unclassified.tasks/reason` 明示当前人员、供应商等筛选范围下未计入统计的任务数；这些任务不进入月份、金额、图表及逾期统计。导出返回 `excludedTasks/notice`，CSV 不伪造日期或默默声称完整。

@@ -1,5 +1,9 @@
 # review 模块：财务核对
 
+## 电商开票依据（2026-12-14）
+
+迁移 `0081_ecommerce_purchase_basis` 允许以海关审核代替财务审核作为冻结来源。每个有效子采购行只保留一条当前依据；电商保存原审核人和时间、物流环境与版本摘要、供应商、数量、单位、含税单价、金额和人民币币种。回执换版或物流整轮更新后，失效依据转待复核，已有分配保留占用。历史任务存在空依据时，回执显示「待补齐开票依据」，沿用「恢复开票任务」复核，不重做财务审核。
+
 ## 电商开票恢复与审核统计（2026-12-11）
 
 电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，财务审核显示“不适用（电商单审）”。已通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
@@ -8,15 +12,17 @@
 
 ## 来源业务归属与出口合同号（2026-12-09）
 
-海关列表沿用一套抬头筛选，不提供外贸 / 电商工作区切换。应用装配向回执与审核服务注入 `source.public.customs_origins_by_number`，仅识别当前配置物流环境的有效来源：唯一 NS 来源返回 `sourceSystem=ns/businessLine=trade`；唯一物流来源返回 `logistics/ecommerce`；无来源或多份候选保持未确定，不按抬头或供应商推断。归属及来源主键保存在回执 `match_result` 中，列表同一事务重新读取当前来源，来源主键必须与系统标识一起使用。
+海关列表支持抬头和业务线筛选。上海毅烁供应链管理有限公司、上海泽尔电子商务有限公司按规范化全名固定归入电商。缺少物流资料时显示“待匹配物流”，仅有 NS 同号记录或多来源冲突时须核实，均不允许放行。已有回执直接按抬头筛选，导入和重新匹配时保存归属。只有匹配到唯一有效物流来源才能进入电商海关单审。
 
-当前只实现电商来源识别，没有接通电商正式明细比对或海关审核；物流回执明确显示待接入，不显示外贸财务审核及采购任务进度，不将物流 ID 写入 `ns_declaration_id`。同号多份当前来源拒绝审核；物流整轮提交会更新回执的来源归属，外贸放行不再沿用归属已变化的回执审核。其他物流环境不参与当前归属。旧 API 状态键 `ns_missing/ns_duplicate` 保留兼容，界面合称“来源待处理”。
+其他抬头沿用原有规则。应用装配向回执与审核服务注入 `source.public.customs_origins_by_number`，仅识别当前配置物流环境的有效来源：唯一 NS 来源返回 `sourceSystem=ns/businessLine=trade`；唯一物流来源返回 `logistics/ecommerce`；无来源或多份候选保持未确定，不按抬头或供应商推断。归属及来源主键保存在回执 `match_result` 中，列表同一事务重新读取当前来源，来源主键必须与系统标识一起使用。
+
+同号多份当前来源拒绝审核；物流整轮提交会更新回执的来源归属，外贸放行不再沿用归属已变化的回执审核。其他物流环境不参与当前归属。旧 API 状态键 `ns_missing/ns_duplicate` 保留兼容，界面合称“来源待处理”。
 
 ## 电商海关审核与开票放行（2026-12-10 晚）
 
 电商海关审核已接入（单审，不做财务审核）。`policy.customs_origin_policy.approval_origin_reason` 不再因 `logistics` 来源拒绝审核；审核视图由 `customs_approval_service.logistics_approval_view()` 比对物流快照与回执明细，审核记录复用 `review_customs_approvals`（`customs_declaration_id` 存物流来源主键、`source_sha256` 存物流快照摘要），电商不写 `ns_declaration_id`。
 
-审核通过后发布 `EcommerceApproved`（携带海关回执明细与物流来源主键），由 source 订阅生成电商子采购单，再经 `EcommerceInvoicingReady` 由 task 生成电商开票任务。外贸 `release_if_ready` 双审链路保持不变。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
+审核通过后发布 `EcommerceApproved`，由 source 生成电商子采购单，review 接收 `EcommerceInvoicingReady` 冻结整张回执的开票依据，再发布 `EcommerceBasesReady` 生成任务并重评已有发票。外贸 `release_if_ready` 双审链路保持不变。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
 
 海关回执列表 `POST /api/review/customs-receipts/query` 新增 `businessLine: all | trade | ecommerce`，按实时来源归属（`customs_origins_by_number` 的 `businessLine`）过滤回执与计数；`all` 不过滤。前端海关回执页顶部新增业务归属切换。
 

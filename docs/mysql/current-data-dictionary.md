@@ -106,7 +106,7 @@ flowchart LR
 
 | 表名                                                            | 中文用途               | 字段数 |
 | --------------------------------------------------------------- | ---------------------- | -----: |
-| [source_suppliers](#source_suppliers)                           | 供应商                 |      11 |
+| [source_suppliers](#source_suppliers)                           | 供应商                 |      13 |
 | [source_companies](#source_companies)                           | 采购公司与申报主体目录 |      8 |
 | [source_raw_records](#source_raw_records)                       | NS 原始数据            |      9 |
 | [source_parent_orders](#source_parent_orders)                   | 母采购单               |     19 |
@@ -152,6 +152,8 @@ flowchart LR
 | `ns_account` | `VARCHAR(100)` | 是 | — | 真实 NS 账套；手工电商主档为空 |
 | `ns_internal_id` | `VARCHAR(190)` | 是 | — | 真实 NS 来源身份；电商主档为空 |
 | `name`            | `VARCHAR(255)`    | 否   | —                    | 名称原文                                                    |
+| `display_name`    | `VARCHAR(255)`    | 是   | —                    | NS 供应商人工维护的本地档案显示名称 |
+| `display_name_normalized` | `VARCHAR(255)` | 是 | — | 显示名称的规范值，用于同业务线重名校验 |
 | `name_normalized` | `VARCHAR(255)`    | 否   | —                    | 规范化后的名称，用于搜索、比对，不代替原名展示              |
 | `is_active`       | `BOOL`            | 否   | 1                    | 当前是否有效；停用保留历史记录，不物理删除                  |
 | `created_at`      | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录创建时间，UTC                                       |
@@ -165,6 +167,18 @@ flowchart LR
 - 同业务线规范化同名在 source 模块写锁内核实，跨线同名不合并。
 
 <a id="source_companies"></a>
+
+### source_contract_stamps｜采购合同印章配置
+
+按采购合同的需方全称配置。结构以[实体](../../backend/modules/source/entity/contract_stamp.py)与[迁移](../../backend/migrations/versions/0082_source_contract_stamps.py)为准。
+
+| 字段 | 含义 |
+| --- | --- |
+| `title` | 需方全称，主键 |
+| `content` | PNG 图片字节 |
+| `revision` | 从 1 开始的配置版本，替换时递增 |
+| `updated_by` | 最近维护人 |
+| `created_at` / `updated_at` | 创建和最近更新时间，UTC |
 
 ### source_companies｜采购公司与申报主体目录
 
