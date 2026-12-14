@@ -24,6 +24,7 @@ export function SupplierMemberSelect({
   businessLine?: "trade" | "ecommerce";
 }) {
   const members = useSupplierMembers(!disabled, businessLine);
+  const businessLabel = businessLine === "ecommerce" ? "电商" : "外贸";
   const [chosen, setChosen] = useState<SearchSelectOption | null>(null);
   const selected = !value
     ? null
@@ -40,9 +41,16 @@ export function SupplierMemberSelect({
       error={members.error}
       onSearch={members.onSearch}
       onRetry={members.onRetry}
-      placeholder={`输入${businessLine === "ecommerce" ? "电商" : "外贸"}采购负责人姓名`}
+      placeholder={`输入${businessLabel}采购负责人姓名`}
+      emptyMessage={
+        members.hasQuery
+          ? "未找到符合条件的采购人员"
+          : `暂无负责${businessLabel}业务的在职采购人员。请在「人员与权限」核对并保存负责业务。`
+      }
       labelHidden={table}
-      overlay={table}
+      overlay
+      showToggle
+      preserveValueOnSearch
       form={form}
       controlRef={controlRef}
       onChange={(option) => {

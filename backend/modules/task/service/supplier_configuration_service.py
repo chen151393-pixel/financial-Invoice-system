@@ -51,7 +51,7 @@ class SupplierConfigurationService:
                 return ConfigurationDetail(
                     profile=SupplierProfile(
                         supplierId=str(supplier_id),
-                        supplierName=supplier["name"],
+                        supplierName=supplier.get("display_name") or supplier["name"],
                         businessLine=business_line,
                         account=supplier["ns_account"] or "",
                         nsInternalId=supplier["ns_internal_id"] or "",

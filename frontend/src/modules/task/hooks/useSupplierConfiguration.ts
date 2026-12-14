@@ -1,15 +1,12 @@
-import { matchWecomGroups } from "../api/supplier-group";
 import { useEffect, useRef, useState } from "react";
+import { HttpError } from "../../../shared/api/http";
 import {
   getSupplierConfiguration,
   previewSupplierConfiguration,
   saveSupplierConfiguration,
 } from "../api/supplier-configuration";
-import type {
-  ConfigurationChange,
-  ConfigurationDetail,
-  ConfigurationPreview,
-} from "../types/supplier-configuration";
+import { matchWecomGroups } from "../api/supplier-group";
+import type { ConfigurationChange, ConfigurationDetail } from "../types/supplier-configuration";
 
 export function useSupplierConfiguration(
   id: string,
@@ -22,9 +19,9 @@ export function useSupplierConfiguration(
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [preview, setPreview] = useState<ConfigurationPreview | null>(null);
-  const draft = useRef<ConfigurationChange | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
   const lock = useRef(false);
+  const verification = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -41,46 +38,31 @@ export function useSupplierConfiguration(
       controller.abort();
     };
   }, [id, businessLine, revision]);
-  function invalidate() {
-    setPreview(null);
-    setError("");
-    draft.current = null;
-  }
   function refresh() {
-    invalidate();
+    if (lock.current) return;
+    verification.current = false;
+    setNeedsVerification(false);
+    setError("");
     setState({ kind: "loading" });
     reload((value) => value + 1);
   }
-  async function inspect(body: ConfigurationChange) {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    invalidate();
-    try {
-      const result = await previewSupplierConfiguration(body);
-      draft.current = body;
-      setPreview(result);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "配置预览失败");
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-  async function save() {
-    if (lock.current || !draft.current || !preview) return;
+  async function save(body: ConfigurationChange) {
+    if (lock.current || verification.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
+    let saving = false;
     try {
-      const result = await saveSupplierConfiguration(draft.current, preview.previewToken);
-      invalidate();
+      const { previewToken } = await previewSupplierConfiguration(body);
+      saving = true;
+      const result = await saveSupplierConfiguration(body, previewToken);
       onSaved(result.message);
-      refresh();
     } catch (reason) {
-      setPreview(null);
-      draft.current = null;
-      setError(reason instanceof Error ? reason.message : "配置保存失败，请重新读取核实");
+      const uncertain = saving && (!(reason instanceof HttpError) || reason.status >= 500);
+      verification.current = uncertain;
+      setNeedsVerification(uncertain);
+      const message = reason instanceof Error ? reason.message : "配置保存失败";
+      setError(uncertain ? `${message}。请先重新读取并核实保存结果。` : message);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -92,10 +74,8 @@ export function useSupplierConfiguration(
     revision,
     busy,
     error,
-    preview,
-    invalidate,
+    needsVerification,
     refresh,
-    inspect,
     save,
   };
 }

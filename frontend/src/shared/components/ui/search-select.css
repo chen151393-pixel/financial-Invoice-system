@@ -14,6 +14,29 @@
   align-items: center;
   gap: var(--space-small);
 }
+.ui-search-select__input {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.ui-search-select__input[data-toggle] input {
+  padding-inline-end: 40px;
+}
+.ui-search-select__input .ui-search-select__toggle {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  width: 32px;
+  min-height: 0;
+  padding: 0;
+  color: var(--color-muted);
+}
+.ui-search-select__toggle svg {
+  transform: rotate(90deg);
+}
+.ui-search-select__toggle[aria-expanded="true"] svg {
+  transform: rotate(-90deg);
+}
 .ui-search-select__control input {
   width: 100%;
   min-width: 0;

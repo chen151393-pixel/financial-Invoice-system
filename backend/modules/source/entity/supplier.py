@@ -33,6 +33,8 @@ suppliers = Table(
         nullable=True,
     ),
     Column("name", String(255), comment="NS 供应商名称原文，用于对照发票销售方", nullable=False),
+    Column("display_name", String(255), comment="NS 供应商的本地档案显示名称"),
+    Column("display_name_normalized", String(255), comment="本地显示名称规范值，用于同业务线重名校验"),
     Column(
         "name_normalized",
         String(255),

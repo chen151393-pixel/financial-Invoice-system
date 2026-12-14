@@ -6,6 +6,8 @@ from backend.core.names import normalize_name
 
 from ..entity import suppliers
 
+profile_name = func.coalesce(suppliers.c.display_name, suppliers.c.name)
+
 
 def reference_id(connection, account, ns_internal_id):
     """只按同账套 NS 身份解析引用，保留现有名称与停用状态。"""
@@ -87,11 +89,17 @@ def page(
     if account:
         conditions.append(suppliers.c.ns_account == account)
     if name_terms:
-        conditions.append(or_(*(suppliers.c.name.contains(term, autoescape=True) for term in name_terms)))
+        conditions.append(
+            or_(
+                *(suppliers.c.name.contains(term, autoescape=True) for term in name_terms),
+                *(suppliers.c.display_name.contains(term, autoescape=True) for term in name_terms),
+            )
+        )
     if keyword:
         conditions.append(
             or_(
                 suppliers.c.name.contains(keyword, autoescape=True),
+                suppliers.c.display_name.contains(keyword, autoescape=True),
                 suppliers.c.ns_internal_id.contains(keyword, autoescape=True),
                 suppliers.c.id.in_(matching_ids),
             )
@@ -105,28 +113,27 @@ def page(
         select(
             suppliers.c.id,
             suppliers.c.ns_account,
-            suppliers.c.name,
+            profile_name.label("name"),
             suppliers.c.ns_internal_id,
             suppliers.c.revision,
             suppliers.c.business_line,
         )
         .where(*conditions)
-        .order_by(suppliers.c.name, suppliers.c.id)
+        .order_by(profile_name, suppliers.c.id)
         .offset(offset)
         .limit(limit)
     )
     return total, [dict(row) for row in connection.execute(query).mappings()]
 
 
-def manual_get(connection, supplier_id, business_line="ecommerce"):
+def editable(connection, supplier_id, business_line):
     row = (
         connection.execute(
             select(suppliers)
             .where(
                 suppliers.c.id == supplier_id,
                 suppliers.c.business_line == business_line,
-                suppliers.c.ns_account.is_(None),
-                suppliers.c.ns_internal_id.is_(None),
+                suppliers.c.is_active.is_(True),
             )
             .with_for_update()
         )
@@ -142,17 +149,14 @@ def line_ids(connection, business_line):
     )
 
 
-def manual_named(connection, normalized, business_line="ecommerce"):
-    row = (
-        connection.execute(
-            select(suppliers).where(
-                suppliers.c.business_line == business_line, suppliers.c.name_normalized == normalized
-            )
-        )
-        .mappings()
-        .first()
+def name_exists(connection, normalized, business_line, *, except_id=None):
+    query = select(suppliers.c.id).where(
+        suppliers.c.business_line == business_line,
+        or_(suppliers.c.name_normalized == normalized, suppliers.c.display_name_normalized == normalized),
     )
-    return dict(row) if row else None
+    if except_id is not None:
+        query = query.where(suppliers.c.id != except_id)
+    return connection.scalar(query.limit(1)) is not None
 
 
 def resolve_ecommerce(connection, name, now):
@@ -160,9 +164,13 @@ def resolve_ecommerce(connection, name, now):
     if not name:
         return None
     normalized = normalize_name(name)[:255]
-    existing = manual_named(connection, normalized)
-    if existing:
-        return existing["id"]
+    existing_id = connection.scalar(
+        select(suppliers.c.id)
+        .where(suppliers.c.business_line == "ecommerce", suppliers.c.name_normalized == normalized)
+        .limit(1)
+    )
+    if existing_id is not None:
+        return existing_id
     return connection.execute(
         insert(suppliers).values(
             business_line="ecommerce",
@@ -179,28 +187,21 @@ def resolve_ecommerce(connection, name, now):
     ).inserted_primary_key[0]
 
 
-def save_manual(connection, supplier_id, name, normalized, actor, now, business_line="ecommerce"):
+def insert_manual(connection, name, normalized, actor, now, business_line):
     values = {"name": name, "name_normalized": normalized, "updated_by": actor, "updated_at": now}
-    if supplier_id is None:
-        supplier_id = connection.execute(
-            insert(suppliers).values(
-                business_line=business_line,
-                ns_account=None,
-                ns_internal_id=None,
-                revision=1,
-                created_at=now,
-                **values,
-            )
-        ).inserted_primary_key[0]
-    else:
-        connection.execute(
-            update(suppliers)
-            .where(
-                suppliers.c.id == supplier_id,
-                suppliers.c.business_line == business_line,
-                suppliers.c.ns_account.is_(None),
-                suppliers.c.ns_internal_id.is_(None),
-            )
-            .values(revision=suppliers.c.revision + 1, **values)
+    return connection.execute(
+        insert(suppliers).values(business_line=business_line, revision=1, created_at=now, **values)
+    ).inserted_primary_key[0]
+
+
+def rename(connection, supplier, name, normalized, actor, now):
+    values = {"updated_by": actor, "updated_at": now, "revision": supplier["revision"] + 1}
+    if supplier["ns_account"] and supplier["ns_internal_id"]:
+        # 档案名称独立于 NS 原名，避免改写已使用原名的开票依据和发票比对。
+        values.update(
+            display_name=name if name != supplier["name"] else None,
+            display_name_normalized=normalized if name != supplier["name"] else None,
         )
-    return manual_get(connection, supplier_id, business_line)
+    else:
+        values.update(name=name, name_normalized=normalized)
+    connection.execute(update(suppliers).where(suppliers.c.id == supplier["id"]).values(**values))

@@ -39,6 +39,7 @@ export function useSupplierMembers(enabled: boolean, businessLine: string) {
     };
   }, [query, revision, enabled, key, businessLine]);
   return {
+    hasQuery: query.trim().length > 0,
     options: state.key === key ? state.options : [],
     loading: enabled && state.key !== key,
     error: state.key === key ? state.error : "",

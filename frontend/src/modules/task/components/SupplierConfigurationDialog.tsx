@@ -18,7 +18,7 @@ export function SupplierConfigurationDialog({
   onBusy: (busy: boolean) => void;
   onClose: () => void;
 }) {
-  const { searchWecom, state, revision, busy, error, preview, invalidate, refresh, inspect, save } =
+  const { searchWecom, state, revision, busy, error, needsVerification, refresh, save } =
     useSupplierConfiguration(supplierId, businessLine, onSaved);
   useEffect(() => {
     onBusy(busy);
@@ -51,10 +51,8 @@ export function SupplierConfigurationDialog({
           detail={state.data}
           busy={busy}
           error={error}
-          preview={preview}
-          onInvalidate={invalidate}
-          onPreview={(body) => void inspect(body)}
-          onSave={() => void save()}
+          needsVerification={needsVerification}
+          onSave={(body) => void save(body)}
           onClose={onClose}
         />
       )}

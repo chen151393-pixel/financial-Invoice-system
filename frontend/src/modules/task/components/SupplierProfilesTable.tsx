@@ -147,7 +147,7 @@ export function SupplierProfilesTable({
           <Button size="sm" disabled={disabled} onClick={() => onEdit(profile)}>
             {selectedId === profile.supplierId ? "当前维护" : "维护配置"}
           </Button>
-          {profile.businessLine === "ecommerce" && onEditMaster && (
+          {onEditMaster && (
             <Button size="sm" disabled={disabled} onClick={() => onEditMaster(profile)}>
               修改名称
             </Button>

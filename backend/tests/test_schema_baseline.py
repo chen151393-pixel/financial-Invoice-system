@@ -21,6 +21,7 @@ TABLES = {
     "sync_logistics_pages",
     "sync_logistics_plans",
     "source_logistics_declarations",
+    "source_logistics_declaration_sources",
     "source_logistics_versions",
     "settlement_consignees",
     "settlement_hk_slips",
@@ -35,6 +36,7 @@ TABLES = {
     "writeback_target_locks",
     "source_suppliers",
     "source_companies",
+    "source_contract_stamps",
     "source_raw_records",
     "source_parent_orders",
     "source_parent_order_lines",
@@ -340,10 +342,12 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             # 0039 的只读目录可由企微重建、0040 的空计划表、0041 的未配置角色页面与 0042 的空海关回执表无数据，允许回退；
             # 0057 的空导入队列、0060 的空账套目录也允许回退；供应商绑定和业务版本证据必须保留。
             evidence_tables = TABLES - {
+                "source_contract_stamps",
                 "sync_logistics_jobs",
                 "sync_logistics_pages",
                 "sync_logistics_plans",
                 "source_logistics_declarations",
+                "source_logistics_declaration_sources",
                 "source_logistics_versions",
                 "settlement_consignees",
                 "settlement_hk_slips",

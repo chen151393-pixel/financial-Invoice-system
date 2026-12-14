@@ -114,3 +114,5 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 `Dialog actions` 可在标题右侧、统一关闭按钮前组合次要操作；未传时保留原有结构。供应商配置用来放置“重新读取”，提交期间由调用方禁用。
 
 `SearchSelect` 可选 `overlay` 使用原生 popover 顶层候选，位置随输入框、窗口与滚动更新，适用于模态内宽表；`labelHidden` 仅用于已有可见列头的表格，保留行对象的无障碍标签。`form` 关联原表单，`controlRef` 交由调用方在编辑区打开后管理焦点。其他调用方默认标签与候选布局不变。
+
+`showToggle` 在搜索输入框内显示下拉箭头，打开时读取无关键词候选。`preserveValueOnSearch` 让搜索文字独立于已选项。只有明确选择或清除才更新已选值。采购负责人选择使用这两个选项。

@@ -371,9 +371,14 @@ def test_inactive_member_not_offered_and_unknown_supplier_rejected(setup, engine
 def test_migration_refuses_dropping_attribution_history(setup, engine):
     service, rows = setup
     persist(service, change([rows[0]]))
+    with engine.connect() as connection:
+        before = supplier_owner_dao.records(connection, rows[0].supplierId)
+        assert len(before) == 1
     with pytest.raises(RuntimeError, match="禁止自动降级"):
         command.downgrade(
             _config(SCHEMA_INI, engine.url.render_as_string(hide_password=False)),
             "0042_review_customs_receipts",
         )
-    assert service.browse(OwnerQuery(status="assigned")).total == 1
+    # 前序迁移可能已回退供应商档案列，直接核对受保护的分工原始记录。
+    with engine.connect() as connection:
+        assert supplier_owner_dao.records(connection, rows[0].supplierId) == before

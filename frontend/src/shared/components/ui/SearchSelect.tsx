@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "../Button";
+import { Icon } from "./Icon";
 import "./search-select.css";
 
 export type SearchSelectOption = { value: string; label: string };
@@ -23,9 +24,12 @@ export function SearchSelect({
   error = "",
   disabled = false,
   placeholder = "输入名称搜索并选择",
+  emptyMessage = "没有符合条件的选项",
   onRetry,
   labelHidden = false,
   overlay = false,
+  showToggle = false,
+  preserveValueOnSearch = false,
   form,
   controlRef,
 }: {
@@ -38,9 +42,12 @@ export function SearchSelect({
   error?: string;
   disabled?: boolean;
   placeholder?: string;
+  emptyMessage?: string;
   onRetry?: () => void;
   labelHidden?: boolean;
   overlay?: boolean;
+  showToggle?: boolean;
+  preserveValueOnSearch?: boolean;
   form?: string;
   controlRef?: RefObject<HTMLInputElement | null>;
 }) {
@@ -85,6 +92,12 @@ export function SearchSelect({
   useEffect(() => {
     if (open) activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
+  function openOptions() {
+    setOpen(true);
+    setSearch("");
+    setActive(-1);
+    onSearch("");
+  }
   function choose(option: SearchSelectOption) {
     onChange(option);
     inputRef.current?.focus();
@@ -97,7 +110,10 @@ export function SearchSelect({
       setOpen(false);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setOpen(true);
+      if (!open) {
+        openOptions();
+        return;
+      }
       setActive((current) =>
         Math.max(0, Math.min(options.length - 1, current + (event.key === "ArrowDown" ? 1 : -1))),
       );
@@ -117,38 +133,62 @@ export function SearchSelect({
         {label}
       </label>
       <div className="ui-search-select__control">
-        <input
-          id={id}
-          form={form}
-          ref={(element) => {
-            inputRef.current = element;
-            if (controlRef) controlRef.current = element;
-          }}
-          role="combobox"
-          autoComplete="off"
-          disabled={disabled}
-          aria-expanded={open}
-          aria-controls={`${id}-options`}
-          aria-autocomplete="list"
-          aria-describedby={open ? `${id}-status` : undefined}
-          aria-activedescendant={open && options[active] ? `${id}-${active}` : undefined}
-          placeholder={value?.label || placeholder}
-          value={open ? search : value?.label || ""}
-          onFocus={() => {
-            setOpen(true);
-            setSearch("");
-            setActive(-1);
-            onSearch("");
-          }}
-          onChange={(event) => {
-            setOpen(true);
-            setSearch(event.target.value);
-            setActive(-1);
-            onChange(null);
-            onSearch(event.target.value);
-          }}
-          onKeyDown={keyDown}
-        />
+        <div className="ui-search-select__input" data-toggle={showToggle || undefined}>
+          <input
+            id={id}
+            form={form}
+            ref={(element) => {
+              inputRef.current = element;
+              if (controlRef) controlRef.current = element;
+            }}
+            role="combobox"
+            autoComplete="off"
+            disabled={disabled}
+            aria-expanded={open}
+            aria-controls={`${id}-options`}
+            aria-autocomplete="list"
+            aria-describedby={open ? `${id}-status` : undefined}
+            aria-activedescendant={open && options[active] ? `${id}-${active}` : undefined}
+            placeholder={value?.label || placeholder}
+            value={open ? search : value?.label || ""}
+            onFocus={() => {
+              if (!open) openOptions();
+            }}
+            onClick={() => {
+              if (showToggle && !open) openOptions();
+            }}
+            onChange={(event) => {
+              setOpen(true);
+              setSearch(event.target.value);
+              setActive(-1);
+              if (!preserveValueOnSearch) onChange(null);
+              onSearch(event.target.value);
+            }}
+            onKeyDown={keyDown}
+          />
+          {showToggle && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ui-search-select__toggle"
+              disabled={disabled}
+              aria-label={`${open ? "收起" : "展开"}${label}选项`}
+              aria-expanded={open}
+              aria-controls={open ? `${id}-options` : undefined}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                if (open) {
+                  setOpen(false);
+                } else {
+                  openOptions();
+                  inputRef.current?.focus();
+                }
+              }}
+            >
+              <Icon name="chevronRight" />
+            </Button>
+          )}
+        </div>
         {value && (
           <Button
             size="sm"
@@ -174,9 +214,15 @@ export function SearchSelect({
           style={overlay ? position : undefined}
         >
           <div id={`${id}-status`} className="ui-search-select__status" role="status">
-            {loading ? "正在读取选项…" : error || (!options.length ? "没有符合条件的选项" : "请选择一项")}
+            {loading ? "正在读取选项…" : error || (!options.length ? emptyMessage : "请选择一项")}
             {error && onRetry && (
-              <Button size="sm" onClick={onRetry}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  inputRef.current?.focus();
+                  onRetry();
+                }}
+              >
                 重新加载
               </Button>
             )}

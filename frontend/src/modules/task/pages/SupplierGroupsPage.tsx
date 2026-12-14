@@ -25,7 +25,7 @@ import "./supplier-groups.css";
 
 export interface SupplierMasterEditorProps {
   businessLine: "trade" | "ecommerce";
-  initial?: { supplierId: number; name: string; revision: number };
+  initial?: { supplierId: number; name: string; revision: number; nsBacked: boolean };
   onClose: () => void;
   onSaved: () => void;
 }
@@ -100,11 +100,12 @@ export function SupplierGroupsPage({
                   supplierId: Number(master.supplierId),
                   name: master.supplierName,
                   revision: master.masterRevision,
+                  nsBacked: Boolean(master.nsInternalId),
                 },
           onClose: () => setMaster(null),
           onSaved: () => {
             setMaster(null);
-            setFeedback("供应商及本次填写的配置已保存；未发送消息。");
+            setFeedback(master === "new" ? "供应商及本次填写的配置已保存。" : "供应商名称已保存。");
             reload();
           },
         })}
@@ -197,6 +198,7 @@ export function SupplierGroupsPage({
           onBusy={onBusy}
           onClose={() => setActive(null)}
           onSaved={(message) => {
+            setActive(null);
             setFeedback(message);
             // 弹窗关闭后恢复列表自动读取，保留触发按钮供模态关闭时恢复焦点。
           }}

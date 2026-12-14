@@ -1,4 +1,4 @@
-"""按业务线手工建档；不按同名合并或改写 NS 来源身份。"""
+"""按业务线维护供应商档案名称，保留独立的 NS 来源身份。"""
 
 from datetime import UTC, datetime
 
@@ -29,25 +29,36 @@ class SupplierService:
         try:
             # 两条业务线的手工建档共用 source 模块锁，串行核实同名与编辑版本。
             with transaction(self.engine, "source") as connection:
-                duplicate = supplier_dao.manual_named(connection, normalized, business_line)
-                if duplicate and duplicate["id"] != body.supplierId:
-                    raise ApiError(409, f"{line}供应商已存在，请查询后维护；不同业务线可使用同一名称")
                 current = (
-                    supplier_dao.manual_get(connection, body.supplierId, business_line)
+                    supplier_dao.editable(connection, body.supplierId, business_line)
                     if body.supplierId
                     else None
                 )
                 if body.supplierId and current is None:
-                    raise ApiError(404, f"{line}手工供应商不存在，不能在这里修改其他业务线或 NS 同步的供应商")
+                    raise ApiError(404, f"{line}供应商不存在、已停用，或属于其他业务线")
                 if body.revision != (current["revision"] if current else 0):
                     raise ApiError(409, "供应商主档已变化，请刷新后重新维护")
-                row = supplier_dao.save_manual(
-                    connection, body.supplierId, body.name, normalized, actor, now, business_line
-                )
+                if current and body.name == (current["display_name"] or current["name"]):
+                    return SupplierSaved(
+                        supplierId=current["id"],
+                        name=body.name,
+                        revision=current["revision"],
+                        businessLine=business_line,
+                    )
+                if supplier_dao.name_exists(connection, normalized, business_line, except_id=body.supplierId):
+                    raise ApiError(409, f"{line}供应商已存在，请查询后维护；不同业务线可使用同一名称")
+                if current:
+                    supplier_dao.rename(connection, current, body.name, normalized, actor, now)
+                    supplier_id, revision = current["id"], current["revision"] + 1
+                else:
+                    supplier_id = supplier_dao.insert_manual(
+                        connection, body.name, normalized, actor, now, business_line
+                    )
+                    revision = 1
                 return SupplierSaved(
-                    supplierId=row["id"],
-                    name=row["name"],
-                    revision=row["revision"],
+                    supplierId=supplier_id,
+                    name=body.name,
+                    revision=revision,
                     businessLine=business_line,
                 )
         except SQLAlchemyError:

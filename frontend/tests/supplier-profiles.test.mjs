@@ -8,7 +8,7 @@ import { createServer } from "vite";
 let server, api, Table, Picker, DirectoryStatus, navigation, paths, Search, pollDirectory;
 let OwnerEditor, SupplierScope, ownerApi, SupplierPage;
 let NotificationRecipients, useSupplierProfiles;
-let ProfileStats, ConfigurationForm, configurationApi;
+let ProfileStats, ConfigurationForm, configurationApi, useSupplierConfiguration;
 let CreationDialog, creation, sourceApi;
 before(async () => {
   server = await createServer({
@@ -25,6 +25,9 @@ before(async () => {
     "/src/modules/task/components/SupplierConfigurationForm.tsx",
   ));
   configurationApi = await server.ssrLoadModule("/src/modules/task/api/supplier-configuration.ts");
+  ({ useSupplierConfiguration } = await server.ssrLoadModule(
+    "/src/modules/task/hooks/useSupplierConfiguration.ts",
+  ));
   ({ SupplierCreationDialog: CreationDialog } = await server.ssrLoadModule(
     "/src/modules/task/components/SupplierCreationDialog.tsx",
   ));
@@ -940,6 +943,16 @@ test("电商主档不显示伪造 NS 身份，按抬头分工链接携带电商�
             binding: null,
             notify: { enabled: false, revision: 1 },
           },
+          {
+            supplierId: "10",
+            supplierName: "NS 外贸供应商",
+            businessLine: "trade",
+            account: "test-account",
+            nsInternalId: "10799",
+            masterRevision: 1,
+            binding: null,
+            notify: { enabled: true, revision: 0 },
+          },
         ],
         disabled: false,
         saving: null,
@@ -950,7 +963,8 @@ test("电商主档不显示伪造 NS 身份，按抬头分工链接携带电商�
     ),
   );
   assert.match(html, /电商 · 独立建档/);
-  assert.match(html, /修改名称/);
+  assert.match(html, /NS 10799/);
+  assert.equal((html.match(/修改名称/g) || []).length, 2);
   assert.match(html, /维护配置/);
   assert.doesNotMatch(html, /href=.*suppliers\/owners/);
   assert.doesNotMatch(html, /NS 供应商 ID|不生成开票任务/);
@@ -983,7 +997,7 @@ test("六张卡片按供应商计数并提交后端筛选条件", () => {
   assert.match(html, /4 家/);
 });
 
-test("通知、企微群与抬头负责人共用表单，统一保存须先预览", () => {
+test("通知、企微群与负责人共用表单，底部直接确认保存", () => {
   const html = renderToStaticMarkup(
     createElement(ConfigurationForm, {
       detail: {
@@ -1000,17 +1014,16 @@ test("通知、企微群与抬头负责人共用表单，统一保存须先预�
       },
       busy: false,
       error: "",
-      preview: null,
-      onInvalidate() {},
-      onPreview() {},
+      needsVerification: false,
       onSave() {},
       onClose() {},
       searchWecom: async () => ({ items: [] }),
     }),
   );
-  for (const label of ["通知供应商开票", "绑定企微群", "采购负责人", "预览配置"])
+  for (const label of ["通知供应商开票", "绑定企微群", "采购负责人"])
     assert.ok(html.includes(label));
-  assert.doesNotMatch(html, /确认统一保存|供应商档案视图/);
+  assert.match(html, /type="submit"[^>]*>确认<\/button>/);
+  assert.doesNotMatch(html, /预览配置|配置变更预览|确认统一保存|供应商档案视图/);
   assert.match(html, /人员调整备注（选填）/);
   assert.match(html, /留空也可保存/);
   assert.doesNotMatch(html, /启用该开票群/);
@@ -1021,6 +1034,7 @@ test("通知、企微群与抬头负责人共用表单，统一保存须先预�
   const memberInput = html.match(/<input[^>]*role="combobox"[^>]*>/)?.[0];
   assert.ok(memberInput, "直接提供负责人搜索框");
   assert.doesNotMatch(memberInput, /\bdisabled\b/);
+  assert.match(html, /aria-label="展开负责人选项" aria-expanded="false"/);
   assert.match(html, /采购部门及下级部门在职成员/);
   assert.match(html, /电商/);
   assert.doesNotMatch(html, /<label[^>]*><span>采购负责人<\/span>/);
@@ -1040,12 +1054,15 @@ test("采购负责人通过后端按姓名搜索，失败不退回全体成员",
   assert.equal(calls[1], "/api/task/supplier-owners/members?query=%E4%B9%99&businessLine=ecommerce");
 });
 
-test("统一配置传递业务线、版本和预览令牌，失败不自动重发", async (t) => {
+test("一次确认完成校验和保存，成功才回调，结果未知时阻止重发", async (t) => {
   const calls = [];
+  let fail = false;
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url, body: options?.body ? JSON.parse(options.body) : null });
     return url.endsWith("/save")
-      ? Response.json({ error: "配置已变化" }, { status: 409 })
+      ? fail
+        ? Response.json({ error: "保存结果待核实" }, { status: 503 })
+        : Response.json({ supplierId: 9, message: "配置已保存" })
       : Response.json({ previewToken: "a".repeat(64) });
   });
   const body = {
@@ -1058,11 +1075,23 @@ test("统一配置传递业务线、版本和预览令牌，失败不自动重�
     groupRevision: 0,
     ownerChanges: [],
   };
-  await configurationApi.getSupplierConfiguration("9", "ecommerce");
-  await configurationApi.previewSupplierConfiguration(body);
-  await assert.rejects(configurationApi.saveSupplierConfiguration(body, "a".repeat(64)), /配置已变化/);
-  assert.equal(calls[0].url, "/api/task/supplier-configurations/9?businessLine=ecommerce");
-  assert.deepEqual(calls[1].body, body);
-  assert.equal(calls[2].body.previewToken, "a".repeat(64));
-  assert.equal(calls.length, 3);
+  let controller;
+  const saved = [];
+  function Harness() {
+    controller = useSupplierConfiguration("9", "ecommerce", (message) => saved.push(message));
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  await Promise.all([controller.save(body), controller.save(body)]);
+  assert.deepEqual(calls, [
+    { url: "/api/task/supplier-configurations/preview", body },
+    { url: "/api/task/supplier-configurations/save", body: { ...body, previewToken: "a".repeat(64) } },
+  ]);
+  assert.deepEqual(saved, ["配置已保存"]);
+
+  fail = true;
+  await controller.save(body);
+  await controller.save(body);
+  assert.equal(calls.length, 4);
+  assert.deepEqual(saved, ["配置已保存"]);
 });

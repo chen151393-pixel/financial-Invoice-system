@@ -4,18 +4,21 @@ import { useSupplierMaster } from "../hooks/useSupplierMaster";
 
 export function SupplierMasterEditor({
   initial,
+  businessLine,
   onClose,
   onSaved,
 }: {
-  initial: { supplierId: number; name: string; revision: number };
+  initial: { supplierId: number; name: string; revision: number; nsBacked: boolean };
+  businessLine: "trade" | "ecommerce";
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(initial.name);
-  const { busy, error, save } = useSupplierMaster(onSaved);
+  const { busy, error, save } = useSupplierMaster(businessLine, onSaved);
+  const businessLabel = businessLine === "trade" ? "外贸" : "电商";
   const helpId = useId();
   return (
-    <Dialog title="维护电商供应商" busy={busy} onClose={onClose}>
+    <Dialog title={`修改${businessLabel}供应商名称`} busy={busy} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -32,8 +35,9 @@ export function SupplierMasterEditor({
               placeholder="填写供应商完整名称"
             />
           </Field>
-          <p id={helpId}>业务归属：电商。无需 NS 供应商 ID；与外贸同名的供应商分别保存。</p>
-          <Alert>采购负责人、开票群与通知偏好可在“维护配置”中调整，适用于该电商供应商。</Alert>
+          <p id={helpId}>
+            {initial.nsBacked ? "此名称用于本地供应商档案。发票比对继续使用 NS 原名。" : `业务归属为${businessLabel}。`}
+          </p>
           {error && (
             <Alert tone="danger" title="供应商尚未保存">
               {error}

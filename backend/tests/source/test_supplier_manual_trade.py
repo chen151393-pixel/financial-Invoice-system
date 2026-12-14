@@ -3,9 +3,10 @@
 import pytest
 from backend.app import create_app
 from backend.core.errors import ApiError
+from backend.modules.source.dao import supplier_dao
 from backend.modules.source.dto.supplier_dto import SupplierSave
 from backend.modules.source.entity import suppliers
-from backend.modules.source.public import SourceDirectory
+from backend.modules.source.public import SourceDirectory, purchase_lines, supplier_line_ids
 from backend.modules.source.service.supplier_service import SupplierService
 from backend.modules.task.dto.supplier_configuration_dto import ConfigurationChange, ConfigurationSave
 from backend.modules.task.dto.supplier_group_dto import SupplierProfileQuery
@@ -66,17 +67,51 @@ def test_manual_edit_preserves_ns_source_and_business_line_and_revision(setup, e
     assert updated.revision == 2 and updated.businessLine == "trade"
     with pytest.raises(ApiError, match="主档已变化"):
         service.save(SupplierSave(supplierId=trade.supplierId, name="旧版本改名", revision=1), ACTOR, "trade")
-    with pytest.raises(ApiError, match="不能在这里修改其他业务线"):
+    with pytest.raises(ApiError, match="属于其他业务线"):
         service.save(SupplierSave(supplierId=trade.supplierId, name="跨线改名", revision=2), ACTOR)
-    with pytest.raises(ApiError, match="NS 同步"):
-        service.save(
-            SupplierSave(supplierId=rows[0].supplierId, name="覆盖 NS 主档", revision=1), ACTOR, "trade"
-        )
+
+
+def test_ns_name_edit_preserves_source_identity_and_purchase_evidence(setup, engine):
+    _, rows = setup
+    service = SupplierService(engine)
+    supplier_id = int(rows[0].supplierId)
     with engine.connect() as connection:
-        original = (
-            connection.execute(select(suppliers).where(suppliers.c.id == rows[0].supplierId)).mappings().one()
+        original = connection.execute(select(suppliers).where(suppliers.c.id == supplier_id)).mappings().one()
+        line_ids = supplier_line_ids(connection, supplier_id)
+        before = purchase_lines(connection, line_ids)
+        assert before
+    renamed = service.save(
+        SupplierSave(supplierId=supplier_id, name="本地显示名称", revision=original["revision"]),
+        ACTOR,
+        "trade",
+    )
+    profiles = SupplierProfileService(engine, SourceDirectory(engine))
+    for line in ("all", "trade"):
+        found = profiles.browse(SupplierProfileQuery(businessLine=line, supplierName="本地显示名称"), ACTOR)
+        assert found.total == 1 and found.items[0].supplierName == "本地显示名称"
+        assert found.items[0].nsInternalId == original["ns_internal_id"]
+    with engine.begin() as connection:
+        assert purchase_lines(connection, line_ids) == before
+        supplier_dao.upsert(
+            connection,
+            original["ns_account"],
+            {"ns_internal_id": original["ns_internal_id"], "name": "NS 后续同步名称"},
+            original["updated_at"],
         )
-        assert original["name"] == rows[0].supplierName and original["ns_internal_id"]
+    found = profiles.browse(SupplierProfileQuery(businessLine="trade", supplierName="NS 后续同步名称"), ACTOR)
+    assert found.items[0].supplierName == renamed.name
+    with pytest.raises(ApiError, match="外贸供应商已存在"):
+        service.save(SupplierSave(name=renamed.name), ACTOR, "trade")
+    restored = service.save(
+        SupplierSave(supplierId=supplier_id, name="NS 后续同步名称", revision=renamed.revision),
+        ACTOR,
+        "trade",
+    )
+    with engine.connect() as connection:
+        assert (
+            connection.scalar(select(suppliers.c.display_name).where(suppliers.c.id == supplier_id)) is None
+        )
+    assert restored.revision == renamed.revision + 1
 
 
 @pytest.mark.parametrize("mode", ["notify", "group", "owner", "all"])

@@ -49,7 +49,7 @@ def test_manual_master_duplicate_names_edit_conflicts_and_ns_identity(setup, eng
     assert updated.revision == 2
     with pytest.raises(ApiError, match="已变化"):
         service.save(SupplierSave(supplierId=saved.supplierId, revision=1, name="旧窗口覆盖"), ACTOR)
-    with pytest.raises(ApiError, match="不能在这里修改其他业务线或 NS 同步"):
+    with pytest.raises(ApiError, match="属于其他业务线"):
         service.save(SupplierSave(supplierId=rows[0].supplierId, revision=1, name="外贸被修改"), ACTOR)
     with pytest.raises(ApiError, match="服务身份只读"):
         service.save(SupplierSave(name="只读身份新增"), "service:test")

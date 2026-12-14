@@ -9,11 +9,7 @@ import {
   Field,
   SectionTitle,
 } from "../../../shared/components/ui";
-import type {
-  ConfigurationChange,
-  ConfigurationDetail,
-  ConfigurationPreview,
-} from "../types/supplier-configuration";
+import type { ConfigurationChange, ConfigurationDetail } from "../types/supplier-configuration";
 import type { SupplierGroupMatchQuery, WecomGroupPage, GroupFields } from "../types/supplier-group";
 import type { OwnerItem } from "../types/supplier-owner";
 import { SupplierMemberSelect } from "./SupplierMemberSelect";
@@ -25,9 +21,7 @@ export function SupplierConfigurationForm({
   detail,
   busy,
   error,
-  preview,
-  onInvalidate,
-  onPreview,
+  needsVerification,
   onSave,
   onClose,
 }: {
@@ -35,10 +29,8 @@ export function SupplierConfigurationForm({
   detail: ConfigurationDetail;
   busy: boolean;
   error: string;
-  preview: ConfigurationPreview | null;
-  onInvalidate: () => void;
-  onPreview: (body: ConfigurationChange) => void;
-  onSave: () => void;
+  needsVerification: boolean;
+  onSave: (body: ConfigurationChange) => void;
   onClose: () => void;
 }) {
   const { profile, options } = detail;
@@ -57,11 +49,7 @@ export function SupplierConfigurationForm({
   const disabled = busy || !detail.manage.allowed;
   const memberChanged = memberId !== "" && memberId !== (owner?.current?.memberId || "");
   return (
-    <div
-      className="supplier-configuration"
-      onChange={onInvalidate}
-      aria-label={`维护${profile.supplierName}的采购配置`}
-    >
+    <div className="supplier-configuration" aria-label={`维护${profile.supplierName}的采购配置`}>
       <CardHeader
         title={
           <>
@@ -76,7 +64,8 @@ export function SupplierConfigurationForm({
           className="supplier-configuration__form"
           onSubmit={(event) => {
             event.preventDefault();
-            onPreview({
+            if (disabled || needsVerification) return;
+            onSave({
               businessLine: profile.businessLine || "trade",
               supplierId: Number(profile.supplierId),
               notifyEnabled,
@@ -104,14 +93,8 @@ export function SupplierConfigurationForm({
           disabled={disabled}
           notifyRef={notifyInput}
           searchWecom={searchWecom}
-          onNotify={(enabled) => {
-            setNotify(enabled);
-            onInvalidate();
-          }}
-          onGroup={(chosen) => {
-            setGroup(chosen);
-            onInvalidate();
-          }}
+          onNotify={setNotify}
+          onGroup={setGroup}
         />
         <fieldset disabled={disabled} className="supplier-configuration__fields">
           <section className="supplier-configuration__owners">
@@ -132,10 +115,7 @@ export function SupplierConfigurationForm({
               value={memberId}
               valueName={owner?.current?.memberId === memberId ? owner.current.memberName : undefined}
               disabled={disabled}
-              onChange={(value) => {
-                setMemberId(value);
-                onInvalidate();
-              }}
+              onChange={setMemberId}
             />
             <div className="supplier-configuration__owner-fields">
               <Field label="本次人员调整生效日期">
@@ -160,28 +140,14 @@ export function SupplierConfigurationForm({
             </p>
             <p className="supplier-owner-help">
               仅可选择负责{profile.businessLine === "ecommerce" ? "电商" : "外贸"}
-              业务的采购部门及下级部门在职成员，支持输入姓名搜索。人员业务分工在“人员与权限”维护。
+              业务的采购部门及下级部门在职成员。点击下拉箭头查看候选，也可输入姓名搜索。人员分工在“人员与权限”维护。
             </p>
           </section>
         </fieldset>
         {!detail.manage.allowed && <Alert>{detail.manage.reason}</Alert>}
         {error && (
-          <Alert tone="danger" title="配置未保存">
+          <Alert tone="danger" title={needsVerification ? "保存结果待核实" : "配置未保存"}>
             {error}
-          </Alert>
-        )}
-        {preview && (
-          <Alert title="配置变更预览">
-            <p>
-              {preview.notifyEnabled ? "通知开票：开启" : "通知开票：关闭"}；企微群：{preview.groupName}（
-              {preview.groupEnabled ? "启用" : "未启用"}）。
-            </p>
-            {preview.ownerChanges.map((item) => (
-              <p key={item.memberName}>
-                负责人：{item.memberName}，{item.effectiveDate} 起生效。
-              </p>
-            ))}
-            <p>{preview.reason}</p>
           </Alert>
         )}
       </CardContent>
@@ -191,14 +157,9 @@ export function SupplierConfigurationForm({
           <Button disabled={busy} onClick={onClose}>
             取消
           </Button>
-          <Button form={formId} type="submit" variant={preview ? "secondary" : "primary"} disabled={disabled}>
-            {busy ? "处理中…" : preview ? "重新预览" : "预览配置"}
+          <Button form={formId} type="submit" variant="primary" disabled={disabled || needsVerification}>
+            {busy ? "保存中…" : "确认"}
           </Button>
-          {preview && (
-            <Button variant="primary" disabled={disabled} onClick={onSave}>
-              确认统一保存
-            </Button>
-          )}
         </div>
       </CardFooter>
       {history && <SupplierOwnerHistory item={history} onClose={() => setHistory(null)} />}

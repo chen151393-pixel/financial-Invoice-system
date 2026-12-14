@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { saveEcommerceSupplier, type SupplierMasterDraft } from "../api/supplier-api";
+import { saveSupplierMaster, type SupplierMasterDraft } from "../api/supplier-api";
 
-export function useSupplierMaster(onSaved: () => void) {
+export function useSupplierMaster(businessLine: "trade" | "ecommerce", onSaved: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
@@ -11,7 +11,7 @@ export function useSupplierMaster(onSaved: () => void) {
     setBusy(true);
     setError("");
     try {
-      await saveEcommerceSupplier(draft);
+      await saveSupplierMaster(draft, businessLine);
       onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "供应商保存失败，请刷新核实");
