@@ -3,6 +3,7 @@
 from functools import partial
 from types import SimpleNamespace
 
+import pytest
 from backend.app import create_events
 from backend.integrations.logistics.contract import FINAL_PROTOCOL
 from backend.modules.review.dto.customs_receipt_dto import (
@@ -163,9 +164,38 @@ def test_management_rebuild_keeps_current_logistics_origin(world):
     _review_calculations(world[3], settings).rebuild()
     with engine.connect() as connection:
         saved = connection.execute(
-            select(customs_receipts.c.match_result).where(customs_receipts.c.declaration_no == "LOG001")
-        ).scalar_one()
+            select(customs_receipts.c.match_result, customs_receipts.c.match_status).where(
+                customs_receipts.c.declaration_no == "LOG001"
+            )
+        ).one()
+        assert saved.match_status == "matched"
+        saved = saved.match_result
         assert saved["sourceSystem"] == "logistics" and saved["businessLine"] == "ecommerce"
+
+
+@pytest.mark.parametrize(("quantity", "status"), [(10, "matched"), (9, "different")])
+def test_logistics_completion_updates_ecommerce_summary_and_filters(schema_engine, quantity, status):
+    receipts = service(schema_engine)
+    import_rows(receipts, [row("LOG001", "01", "相纸", "张", quantity)])
+    before = receipts.browse(CustomsReceiptQuery())
+    assert before.items[0].status == "ns_missing" and before.counts.nsMissing == 1
+
+    logistics(schema_engine)
+    events = create_events()
+    with schema_engine.begin() as connection:
+        events.publish(connection, LogisticsSnapshotCompleted(scope="current", job_id=1, container_no=""))
+
+    query = CustomsReceiptQuery(businessLine="ecommerce")
+    after = receipts.browse(query)
+    assert after.items[0].status == status
+    assert after.counts.nsMissing == 0
+    assert (after.counts.matched, after.counts.different) == (int(quantity == 10), int(quantity == 9))
+    selected = receipts.browse(query.model_copy(update={"status": status}))
+    assert selected.total == 1 and selected.items[0].declarationNo == "LOG001"
+    assert receipts.browse(query.model_copy(update={"status": "ns_missing"})).total == 0
+    if status == "different":
+        assert after.counts.quantityMismatch == 1
+        assert receipts.browse(query.model_copy(update={"difference": "quantity_mismatch"})).total == 1
 
 
 def test_completed_logistics_snapshot_refreshes_sql_filters_and_disappearance_restores_ns(world):

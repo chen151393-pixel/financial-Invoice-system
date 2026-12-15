@@ -65,17 +65,18 @@ def upgrade_unified(database_url):
 
 
 def _review_calculations(service, settings):
-    """运维命令沿用网页的物流环境，不能把电商来源重建为未关联或外贸。"""
+    """运维重建与网页使用同一物流环境的来源归属和明细。"""
     from .integrations.logistics.client import LogisticsClient
     from .modules.review.service.calculation_service import CalculationService
-    from .modules.source.public import customs_origins_by_number
+    from .modules.source.public import customs_origins_by_number, logistics_declarations_by_ids
     from .modules.sync.service.logistics_job_service import logistics_scope
 
-    reader = partial(
-        customs_origins_by_number,
-        logistics_scope=logistics_scope(LogisticsClient(settings).base_url),
+    scope = logistics_scope(LogisticsClient(settings).base_url)
+    return CalculationService(
+        service,
+        customs_origin_reader=partial(customs_origins_by_number, logistics_scope=scope),
+        customs_logistics_reader=partial(logistics_declarations_by_ids, logistics_scope=scope),
     )
-    return CalculationService(service, customs_origin_reader=reader)
 
 
 def main():
