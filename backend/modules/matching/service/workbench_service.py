@@ -26,7 +26,14 @@ from ..policy.anomaly_policy import check_categories
 from ..policy.comparison_policy import HIGH, MEDIUM
 from ..policy.workbench_flow import declaration_positions, funnel, node_distribution
 from ..policy.workbench_kpis import kpis
-from ..policy.workbench_reports import BUSINESS_ZONE, month_keys, monthly_receipts, percent, supplier_ranking
+from ..policy.workbench_reports import (
+    BUSINESS_ZONE,
+    month_keys,
+    monthly_receipts,
+    percent,
+    supplier_ranking,
+    task_months,
+)
 from ..policy.workbench_scope import Scope, supplier_options
 from ..vo.workbench_vo import Workbench, WorkbenchCounts
 
@@ -94,7 +101,7 @@ class WorkbenchService:
     def __init__(self, engine):
         self.engine = engine
 
-    def read(self, query, *, export=False):
+    def read(self, query, *, export=False, business_line=None):
         if self.engine is None:
             raise ApiError(503, "业务数据库未配置")
         try:
@@ -102,13 +109,13 @@ class WorkbenchService:
                 if connection.dialect.name == "mysql":
                     connection = connection.execution_options(isolation_level="REPEATABLE READ")
                 with connection.begin():
-                    return self._read(connection, query, datetime.now(UTC), export)
+                    return self._read(connection, query, datetime.now(UTC), export, business_line)
         except SQLAlchemyError:
             raise ApiError(503, "工作台读取失败，请检查数据库及迁移状态后重试") from None
 
-    def _read(self, connection, query, now, export):
-        declarations = workbench_declarations(connection)
-        tasks = workbench_tasks(connection, now)
+    def _read(self, connection, query, now, export, business_line=None):
+        declarations = [] if business_line == "ecommerce" else workbench_declarations(connection)
+        tasks = workbench_tasks(connection, now, business_line=business_line)
         heads = {row["id"]: row for row in declarations}
         scope = Scope(
             query, china_day_range(query.createdFrom, query.createdTo) if query.createdFrom else None
@@ -121,10 +128,11 @@ class WorkbenchService:
             scope,
             lambda row: not admission_issues(row["declaration_no"], row["order_count"]),
         )
-        allocations = workbench_allocation_dao.read(connection)
+        allocations = [] if business_line else workbench_allocation_dao.read(connection)
         scoped_reviews = [row for row in reviews if scope.declaration(row)]
         rows = [review_todo(row, now) for row in scoped_reviews]
-        rows += matching_rows(connection, allocations, now, scope.supplier_id)
+        if not business_line:
+            rows += matching_rows(connection, allocations, now, scope.supplier_id)
         rows += [
             task_todo(row, heads)
             for row in tasks
@@ -143,19 +151,41 @@ class WorkbenchService:
         # 票面收票覆盖全部已入库正常人民币发票；与 NS 任务账套、审核进度无关。
         start = date.fromisoformat(f"{month_keys(today)[0]}-01")
         end = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
-        receipts = read_receipt_dates(connection, start, end - timedelta(days=1))
-        purchases = [
-            row
-            for row in workbench_purchases(connection)
-            if not query.account or row["ns_account"] == query.account
-        ]
-        monthly = monthly_receipts(purchases, receipts, today)
+        receipts = [] if business_line else read_receipt_dates(connection, start, end - timedelta(days=1))
+        purchases = (
+            []
+            if business_line
+            else [
+                row
+                for row in workbench_purchases(connection)
+                if not query.account or row["ns_account"] == query.account
+            ]
+        )
+        monthly = (
+            task_months(scoped_tasks, today)
+            if business_line
+            else monthly_receipts(purchases, receipts, today)
+        )
+        metrics = kpis(
+            monthly=monthly,
+            tasks=scoped_tasks,
+            reviews=scoped_reviews,
+            today=today,
+            business_line=business_line,
+        )
+        if business_line:
+            # 原票、建议队列没有唯一归属。不可把全池金额或填零的趋势当成本端数据。
+            keys = {"outstanding", "notify"}
+            if business_line == "trade":
+                keys.add("review")
+            metrics = [item for item in metrics if item["key"] in keys]
         rank, unknown = supplier_ranking(scoped_tasks)
         total = len(selected)
         pages = max(1, (total + query.pageSize - 1) // query.pageSize)
         page = min(query.page, pages)
         start = (page - 1) * query.pageSize
         return Workbench(
+            businessLine=business_line,
             generatedAt=now.isoformat(),
             accounts=accounts,
             counts=counts(scoped),
@@ -167,11 +197,11 @@ class WorkbenchService:
             page=page,
             pages=pages,
             pageSize=query.pageSize,
-            kpis=kpis(monthly=monthly, tasks=scoped_tasks, reviews=scoped_reviews, today=today),
+            kpis=metrics,
             suppliers=rank,
             unknownSupplierAmounts=unknown,
-            funnel=funnel(positions),
-            nodes=node_distribution(scoped_tasks),
+            funnel=None if business_line == "ecommerce" else funnel(positions),
+            nodes=node_distribution(scoped_tasks, business_line),
             monthly=monthly,
             unknownExpectedDates=len(
                 {
@@ -180,7 +210,9 @@ class WorkbenchService:
                     if row["currency"] == "CNY" and not row["declaration_created_at"]
                 }
             ),
-            queue={
+            queue=None
+            if business_line
+            else {
                 **allocation_dao.proposal_counts(connection, HIGH, MEDIUM),
                 "anomalies": anomaly_counts(allocations),
             },

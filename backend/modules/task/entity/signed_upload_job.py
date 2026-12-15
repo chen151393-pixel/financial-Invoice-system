@@ -9,6 +9,7 @@ signed_upload_jobs = Table(
     schema_metadata,
     Column("id", identifier(36), primary_key=True, comment="服务端生成的上传文件 ID"),
     Column("batch_id", identifier(36), nullable=False, comment="客户端请求 ID，限定在操作者内幂等"),
+    Column("business_line", String(16), comment="上传所属业务端，历史未标记批次仅管理兼容入口可读"),
     Column("actor", identifier(190), nullable=False, comment="认证操作者"),
     Column("position", Integer, nullable=False, comment="批内文件顺序"),
     Column("manifest_sha256", String(64), nullable=False, comment="原始批次清单摘要"),

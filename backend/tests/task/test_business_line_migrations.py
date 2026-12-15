@@ -43,6 +43,9 @@ def test_migration_preserves_existing_task_and_unknown_writeback(tmp_path):
                 connection.execute(text("SELECT * FROM writeback_tasks WHERE id=21")).mappings().one()
             )
             assert after_task.pop("business_line") == after_write.pop("business_line") == "trade"
+            # 0080 新增电商来源，已有外贸任务不能误填任何电商来源。
+            for column in ("customs_approval_id", "logistics_declaration_id", "source_scope"):
+                assert after_task.pop(column) is None
             assert after_task == before_task and after_write == before_write
             assert "ix_task_line_status_created" in {
                 item["name"] for item in inspect(connection).get_indexes("task_tasks")

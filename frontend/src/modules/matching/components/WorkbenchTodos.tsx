@@ -53,11 +53,17 @@ export function WorkbenchTodos({
           label="待办分类"
           value={query.kind}
           onChange={(kind) => change({ kind })}
-          items={(Object.keys(todoLabels) as TodoKind[]).map((kind) => ({
-            key: kind,
-            label: todoLabels[kind],
-            count: data.filteredCounts[kind],
-          }))}
+          items={(Object.keys(todoLabels) as TodoKind[])
+            .filter(
+              (kind) =>
+                !data.businessLine ||
+                (kind !== "matching" && !(data.businessLine === "ecommerce" && kind === "review")),
+            )
+            .map((kind) => ({
+              key: kind,
+              label: todoLabels[kind],
+              count: data.filteredCounts[kind],
+            }))}
         />
       </div>
       <form

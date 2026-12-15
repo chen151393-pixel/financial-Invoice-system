@@ -44,8 +44,10 @@ type NotifyBatch = {
  * 回签合同支持批量上传；点击批量登记后，才能勾选本页线下已通知的任务。
  */
 export function TaskBoardPage({
+  canReview = false,
   renderInvoiceUpload,
 }: {
+  canReview?: boolean;
   renderInvoiceUpload?: (options: { disabled: boolean; onUploaded: () => void }) => ReactNode;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -454,7 +456,7 @@ export function TaskBoardPage({
                 action={
                   filtered || query.node ? (
                     <Button onClick={showAll}>查看全部进行中</Button>
-                  ) : query.businessLine === "ecommerce" ? (
+                  ) : !canReview ? undefined : query.businessLine === "ecommerce" ? (
                     <Link className="ui-button ui-button--secondary" to={paths.reviewCustoms}>
                       前往海关比对
                     </Link>

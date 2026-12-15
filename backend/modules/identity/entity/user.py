@@ -1,6 +1,6 @@
-"""飞书人员、所属部门与个人角色；人员以飞书为准，系统不维护本地账号档案。"""
+"""飞书成员与独立密码账号，共用授权和审计。"""
 
-from sqlalchemy import JSON, Boolean, Column, Integer, String, Table, UniqueConstraint, text
+from sqlalchemy import JSON, Boolean, Column, Index, Integer, String, Table, UniqueConstraint, text
 
 from backend.core.schema import ID, TIMESTAMP, schema_metadata, table_options, timestamps
 
@@ -14,6 +14,12 @@ users = Table(
         nullable=False,
         comment="飞书企业内用户 ID（user_id）；操作者记为 user:fs:<user_id>",
     ),
+    Column("local_username", String(48), comment="本地登录名，飞书成员为空"),
+    Column("password_digest", String(255), comment="本地账号密码慢哈希，含算法、参数与随机盐"),
+    Column(
+        "credential_revision", Integer, nullable=False, server_default=text("0"), comment="本地会话凭证版本"
+    ),
+    Column("temporary_until", TIMESTAMP, comment="临时密码到期时间，UTC，设置个人密码后清空"),
     Column("open_id", String(64), comment="飞书应用内用户 ID（open_id）"),
     Column("union_id", String(64), comment="飞书开发者维度用户 ID（union_id）"),
     Column("name", String(200), nullable=False, comment="姓名，以飞书为准"),
@@ -26,6 +32,14 @@ users = Table(
         comment="是否可登录：在职、未冻结且在同步范围内；否时其会话立即失效",
     ),
     Column("inactive_reason", String(200), comment="不可登录的原因，例如已离职、已移出同步范围"),
+    Column(
+        "access_lines",
+        JSON,
+        nullable=False,
+        server_default=text("('[]')"),
+        comment="业务访问授权，与岗位分工独立",
+    ),
+    Column("access_revision", Integer, nullable=False, server_default=text("0"), comment="业务访问授权版本"),
     Column(
         "business_lines",
         JSON,
@@ -72,6 +86,7 @@ users = Table(
     Column("last_login_at", TIMESTAMP, comment="最近一次飞书登录时间，UTC"),
     *timestamps(),
     UniqueConstraint("user_id", name="uq_identity_user_id"),
+    Index("uq_identity_local_username", "local_username", unique=True),
     comment="飞书人员副本：同步范围内的成员，登录时按此校验在职与角色",
     **table_options,
 )

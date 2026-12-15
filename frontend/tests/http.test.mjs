@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { http, httpFile, HttpError, onForbidden, onUnauthorized } from "../src/shared/api/http.ts";
+import {
+  http,
+  httpFile,
+  HttpError,
+  onForbidden,
+  onUnauthorized,
+  setWorkspaceLine,
+} from "../src/shared/api/http.ts";
 
 test("合同下载保留二进制和中文文件名，过期响应复用后端错误", async (t) => {
   const filename = "1836_供应商.xlsx";
@@ -174,4 +181,37 @@ test("403 可刷新页面权限但不自动重放业务请求，监听可取消"
   } finally {
     unsubscribe();
   }
+});
+
+test("按请求固定当前业务端，切换后不复用另一端响应缓存", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    calls.push([init.headers["X-Business-Line"], init.cache]);
+    return Response.json({});
+  });
+  try {
+    setWorkspaceLine("trade");
+    await http("/task/board/query", "POST", {});
+    setWorkspaceLine("ecommerce");
+    await http("/tasks/1");
+    assert.deepEqual(calls, [
+      ["trade", "no-store"],
+      ["ecommerce", "no-store"],
+    ]);
+  } finally {
+    setWorkspaceLine(undefined);
+  }
+});
+
+test("标签页绑定登录时的会话，主动退出后清除", async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    seen.push(init.headers["X-Session-Context"]);
+    return Response.json({}, { headers: { "X-Session-Context": "test-tab" } });
+  });
+  await http("/session");
+  await http("/identity/users");
+  await http("/session", "DELETE");
+  await http("/session/options");
+  assert.deepEqual(seen, [undefined, "test-tab", "test-tab", undefined]);
 });

@@ -9,12 +9,16 @@ class RoleItem(StrictModel):
 
 
 class SessionUser(StrictModel):
-    # feishu 飞书账号；admin 应急管理员；service 服务身份
+    # local 独立密码账号；feishu 飞书账号；admin 应急管理员；service 服务身份
     kind: str
     name: str
     roles: list[RoleItem]
     canManageAccess: bool
     pages: list[str]
+    accessLines: list[str]
+    pagesByLine: dict[str, list[str]]
+    canUseInvoicePool: bool
+    canImportCustoms: bool
 
 
 class SessionInfo(StrictModel):
@@ -25,6 +29,7 @@ class SessionInfo(StrictModel):
 class LoginOptions(StrictModel):
     feishu: bool
     password: bool
+    local: bool | None = None
 
 
 class FeishuStartResult(StrictModel):

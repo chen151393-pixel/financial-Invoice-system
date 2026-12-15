@@ -50,6 +50,8 @@ def load_index(connection):
 
 
 def roles_for(index, user, department_ids, personal_roles):
+    if user.get("local_username"):
+        return effective_roles([], personal_roles, True)
     return effective_roles(index.inherited_roles(department_ids), personal_roles, user["custom_roles"])
 
 
@@ -90,7 +92,7 @@ class AccessReader:
 
 
 def in_scope(connection, index, user, department_ids):
-    if user["user_id"] in directory_preview_dao.user_ids(connection):
+    if user.get("local_username") or user["user_id"] in directory_preview_dao.user_ids(connection):
         return True
     roots = department_dao.scope_ids(connection)
     covered = subtree(

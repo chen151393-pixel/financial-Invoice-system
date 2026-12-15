@@ -9,8 +9,10 @@ import type { Workbench } from "../types/workbench";
  */
 export function WorkbenchReceipts({
   monthly,
+  scoped = false,
   unknownExpectedDates = 0,
 }: {
+  scoped?: boolean;
   monthly: Workbench["monthly"];
   unknownExpectedDates?: number;
 }) {
@@ -23,7 +25,11 @@ export function WorkbenchReceipts({
       <div className="wb-panel__head wb-panel__head--split">
         <div>
           <h2 id="wb-receipts-title">应开与已收票金额趋势</h2>
-          <p className="wb-panel__sub">应开按报关单创建月 · 收票按开票月 · 人民币</p>
+          <p className="wb-panel__sub">
+            {scoped
+              ? "按任务创建月 · 同批任务累计已分配金额 · 人民币"
+              : "应开按报关单创建月 · 收票按开票月 · 人民币"}
+          </p>
         </div>
         {selected && hasAmounts && (
           <label className="wb-receipts-month">
@@ -57,7 +63,11 @@ export function WorkbenchReceipts({
         )}
         {hasAmounts ? (
           <TrendChart
-            label="按报关单创建月的应开金额、按开票月的收票金额与收票应开比"
+            label={
+              scoped
+                ? "按任务创建月统计应开、已分配收票及占比"
+                : "按报关单创建月的应开金额、按开票月的收票金额与收票应开比"
+            }
             height={260}
             grouped
             lineAxis="percent"
@@ -88,10 +98,14 @@ export function WorkbenchReceipts({
         ) : (
           <EmptyState
             title="近 6 个月暂无可统计的应开或收票金额"
-            description="报关关联子采购单及正常人民币进项发票入库后，将按各自月份展示。"
+            description={
+              scoped
+                ? "当前业务端有人民币开票任务后按创建月份展示。"
+                : "报关关联子采购单及正常人民币进项发票入库后，将按各自月份展示。"
+            }
           />
         )}
-        {hasAmounts && (
+        {hasAmounts && !scoped && (
           <p className="wb-report-note">
             收票金额按发票开票日期统计全部已入库正常人民币进项票（含未匹配），不含红字、已被红冲及作废票。
             应开取全部报关关联子采购单的含税合计，含待审核，按报关单 NS
@@ -101,7 +115,10 @@ export function WorkbenchReceipts({
         )}
         {unknown > 0 && (
           <p className="wb-report-note">
-            另有 {unknown} 张子采购单合计金额缺失，未计入应开金额，不影响收票统计。
+            另有 {unknown}{" "}
+            {scoped
+              ? "项任务缺少应开金额，未计入两项趋势。"
+              : "张子采购单合计金额缺失，未计入应开金额，不影响收票统计。"}
           </p>
         )}
         {unknownExpectedDates > 0 && (

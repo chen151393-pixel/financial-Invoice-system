@@ -27,6 +27,7 @@ from .integrations.wecom_messaging import WeComMessaging
 from .manage import verify_database
 from .modules.identity.controller.access_controller import create_router as identity_access_router
 from .modules.identity.controller.feishu_controller import create_router as feishu_login_router
+from .modules.identity.controller.local_account_controller import create_router as local_account_router
 from .modules.identity.controller.role_page_controller import create_router as role_page_router
 from .modules.identity.controller.session_controller import create_router as identity_router
 from .modules.identity.controller.user_business_controller import create_router as user_business_router
@@ -344,6 +345,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
     )
     register_error_handlers(app)
     app.include_router(identity_router(identity, settings, feishu))
+    app.include_router(local_account_router(identity.local_accounts))
     app.include_router(user_business_router(UserBusinessService(engine, identity)))
     app.include_router(
         feishu_login_router(FeishuLoginService(engine, feishu, identity, identity.access, settings), settings)
@@ -448,9 +450,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
 
     customs_origin_reader = partial(customs_origins_by_number, logistics_scope=logistics_jobs.scope)
     # 电商报关明细：按已识别来源主键读取物流快照，供回执比对使用。
-    customs_logistics_reader = partial(
-        logistics_declarations_by_ids, logistics_scope=logistics_jobs.scope
-    )
+    customs_logistics_reader = partial(logistics_declarations_by_ids, logistics_scope=logistics_jobs.scope)
     app.state.review_calculations = CalculationService(
         review,
         customs_origin_reader=customs_origin_reader,
@@ -607,6 +607,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     task_queries = TaskService(
         engine, directory, contracts, archive, settings, invoice_files_reader=invoice_file_scope
     )
+    app.state.task_access = task_queries.require_line
     supplier_tasks = SupplierTaskService(task_queries)
     app.include_router(supplier_task_router(supplier_tasks, SupplierNotificationService(supplier_tasks)))
     app.include_router(supplier_owner_router(SupplierOwnerService(engine)))
@@ -644,7 +645,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.include_router(signed_contract_router(signed_contracts))
     upload_store = SignedUploadStore(settings.signed_upload_root)
     app.state.signed_uploads = SignedUploadService(engine, upload_store)
-    app.state.signed_upload_worker = SignedUploadWorker(engine, upload_store, signed_contracts)
+    app.state.signed_upload_worker = SignedUploadWorker(
+        engine, upload_store, signed_contracts, authorize=app.state.identity.require_upload_access
+    )
     app.include_router(signed_upload_router(app.state.signed_uploads))
     # 发票导入 → matching 生成比对建议；比对通过 / 取消 → task 重算收票进度（均在发布方事务中）。
     app.include_router(

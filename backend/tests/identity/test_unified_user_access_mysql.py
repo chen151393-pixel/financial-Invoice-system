@@ -33,6 +33,8 @@ def test_concurrent_unified_edits_do_not_mix_business_and_roles(engine, env, set
                 "user:admin",
                 detail.preview.version,
                 UserBusinessSave(businessLines=[line], revision=detail.business.revision),
+                access_lines=["trade" if line == "ecommerce" else "ecommerce"],
+                access_revision=detail.accessRevision,
             )
             return 200, choice
         except ApiError as error:
@@ -46,3 +48,5 @@ def test_concurrent_unified_edits_do_not_mix_business_and_roles(engine, env, set
         user = user_dao.get(connection, 1)
         assert user["business_lines"] == [line] and user["business_revision"] == 2
         assert user_dao.roles_by_user(connection)[1] == {role}
+        assert user["access_revision"] == 1
+        assert user["access_lines"] == ["trade" if line == "ecommerce" else "ecommerce"]

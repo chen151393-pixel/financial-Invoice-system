@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 
 class SignedUploadWorker:
-    def __init__(self, engine, store, contracts):
+    def __init__(self, engine, store, contracts, *, authorize=None):
+        self.authorize = authorize
         self.engine, self.store, self.contracts = engine, store, contracts
         self.stopping, self.thread = Event(), None
 
@@ -64,6 +65,10 @@ class SignedUploadWorker:
                     return
                 dao.change(connection, file_id, status="running", updated_at=now())
             try:
+                if self.authorize:
+                    self.authorize(row["actor"], row["business_line"])
+                elif row["business_line"] is not None:
+                    raise ApiError(403, "缺少回签业务权限校验")
                 path = self.store.path(file_id)
                 if (
                     not 0 < path.stat().st_size == row["size_bytes"] <= MAX_FILE_BYTES
@@ -72,7 +77,11 @@ class SignedUploadWorker:
                     raise ApiError(409, "暂存文件不完整或内容变化，请重新上传")
                 # 沿用无覆盖归档；中途重启后同内容返回已保存，不重复覆盖或推进任务。
                 result = self.contracts.process_content(
-                    row["filename"], path.read_bytes(), row["order_no"], row["actor"]
+                    row["filename"],
+                    path.read_bytes(),
+                    row["order_no"],
+                    row["actor"],
+                    **({"line": row["business_line"]} if row["business_line"] else {}),
                 )
                 values = dict(
                     status=result.status,

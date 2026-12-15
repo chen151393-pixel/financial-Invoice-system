@@ -179,15 +179,26 @@ class CustomsApprovalService:
         self.origin_reader = origin_reader or customs_origins_by_number
         self.logistics_reader = logistics_reader
 
-    def approve_batch(self, body, owner):
+    def approve_batch(self, body, owner, *, business_line=None):
         if owner.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能进行海关审核")
         if self.engine is None:
             raise ApiError(503, "业务数据库未配置")
+        if business_line:
+            # 先核实整批，避免混入越权项时已经通过前几张。
+            with self.engine.connect() as connection:
+                heads = customs_receipt_dao.ids(connection, [item.id for item in body.items])
+                origins = self.origin_reader(connection, [row["declaration_no"] for row in heads])
+                if len(heads) != len(body.items) or any(
+                    receipt_origin(row["title_name"], origins[row["declaration_no"]])["businessLine"]
+                    != business_line
+                    for row in heads
+                ):
+                    raise ApiError(403, "所选回执不存在或不属于当前业务端")
         approved, skipped = [], []
         for item in body.items:
             try:
-                number = self._commit(item, body, owner)
+                number = self._commit(item, body, owner, business_line)
                 approved.append(CustomsApproveOutcome(id=item.id, declarationNo=number))
             except ApiError as error:
                 if error.status not in (404, 409, 422):
@@ -195,7 +206,7 @@ class CustomsApprovalService:
                 skipped.append(CustomsApproveOutcome(id=item.id, reason=error.message))
         return CustomsApproveResult(approved=approved, skipped=skipped)
 
-    def _commit(self, item, body, owner):
+    def _commit(self, item, body, owner, business_line=None):
         try:
             # 来源同步、财务审核和海关审核共用账本锁；与导入/换版串行。
             with write_lock.transaction(self.engine) as connection:
@@ -205,6 +216,8 @@ class CustomsApprovalService:
                 rows = customs_receipt_dao.current_lines(connection, [head["id"]])[head["id"]]
                 number = head["declaration_no"]
                 origin = receipt_origin(head["title_name"], self.origin_reader(connection, [number])[number])
+                if business_line and origin["businessLine"] != business_line:
+                    raise ApiError(403, "回执业务归属已变化，请重新查询")
                 if origin["sourceSystem"] == "logistics":
                     return self._commit_logistics(connection, item, body, owner, head, rows, origin)
                 view, declaration_id, source_sha, status, result = approval_view(connection, head, rows)

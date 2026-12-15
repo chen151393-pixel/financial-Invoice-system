@@ -49,7 +49,8 @@ export function LoginPage() {
     <PasswordLoginForm
       busy={busy}
       error={error}
-      onSubmit={(username, password) => void signIn(username, password)}
+      local={options?.local}
+      onSubmit={(...args) => void signIn(...args)}
     />
   );
 
@@ -69,7 +70,11 @@ export function LoginPage() {
         >
           <header className="identity-login__heading">
             <h1 id="identity-title">登录工作台</h1>
-            <p>使用公司飞书账号登录，权限按你所在部门开通。</p>
+            <p>
+              {options?.local
+                ? "可使用管理员开通的账号密码登录，业务范围由管理员授权。"
+                : "使用公司飞书账号登录，业务访问范围由管理员授权。"}
+            </p>
           </header>
           {message && (
             <p
@@ -105,15 +110,17 @@ export function LoginPage() {
               </Button>
               {options.password && (
                 <details className="identity-login__fallback">
-                  <summary>管理员应急登录</summary>
-                  <p>仅在飞书登录不可用时使用。</p>
+                  <summary>{options.local ? "使用账号密码登录" : "管理员应急登录"}</summary>
+                  {!options.local && <p>仅在飞书登录不可用时使用。</p>}
                   {passwordForm}
                 </details>
               )}
             </>
           ) : options?.password ? (
             <>
-              <p className="identity-login__notice">飞书登录尚未配置，可使用管理员账号登录。</p>
+              {!options.local && (
+                <p className="identity-login__notice">飞书登录尚未配置，可使用管理员账号登录。</p>
+              )}
               {passwordForm}
             </>
           ) : (

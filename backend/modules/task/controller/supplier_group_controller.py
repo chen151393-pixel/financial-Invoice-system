@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner, check_line
 
 from ..dto.supplier_group_dto import (
     GroupQuery,
@@ -26,19 +26,23 @@ def create_router(service, profiles):
     router = APIRouter(prefix="/api/tasks/supplier-groups", tags=["供应商群配置"])
 
     @router.post("/profiles/query", response_model=SupplierProfileList)
-    def profile_list(body: SupplierProfileQuery, owner: Owner):
+    def profile_list(body: SupplierProfileQuery, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return profiles.browse(body, owner)
 
     @router.post("/profiles/notify", response_model=SupplierNotify)
-    def profile_notify(body: SupplierNotifySave, owner: Owner):
+    def profile_notify(body: SupplierNotifySave, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return profiles.set_notify(body, owner)
 
     @router.post("/query", response_model=GroupList)
-    def browse(body: GroupQuery, owner: Owner):
+    def browse(body: GroupQuery, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return service.browse(body, owner)
 
     @router.post("/suppliers/query", response_model=SupplierList)
-    def suppliers(body: GroupQuery, owner: Owner):
+    def suppliers(body: GroupQuery, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return service.supplier_options(body)
 
     @router.post("/wecom/query", response_model=WecomGroupList)
@@ -46,11 +50,13 @@ def create_router(service, profiles):
         return service.search_wecom(body, owner)
 
     @router.post("/wecom/match", response_model=WecomGroupList)
-    def match_groups(body: SupplierGroupMatch, owner: Owner):
+    def match_groups(body: SupplierGroupMatch, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return service.match_wecom(body, owner)
 
     @router.post("/save", response_model=GroupBinding)
-    def save(body: GroupSave, owner: Owner):
+    def save(body: GroupSave, owner: Owner, line: BusinessLine):
+        check_line(line, body.businessLine)
         return service.save(body, owner)
 
     combined = APIRouter()

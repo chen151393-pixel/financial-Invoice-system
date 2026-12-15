@@ -13,7 +13,7 @@ export default function WorkbenchWorkspacePage() {
       activeId="workbench"
       onNavigate={navigate}
       title="总体工作台"
-      description="报关审核、开票任务、收票与发票比对一屏总览"
+      description="当前业务端的开票进度、供应商待收金额与待办事项"
     >
       <WorkbenchPage state={state} />
     </AppFrame>

@@ -1,4 +1,15 @@
 /** 同域请求与错误解析，业务模块不自行创建第二套请求客户端。 */
+let sessionContext: string | null = null;
+let selected: "trade" | "ecommerce" | undefined;
+
+export function setWorkspaceLine(line: typeof selected) {
+  selected = line;
+}
+
+export function workspaceLine() {
+  return selected;
+}
+
 const unauthorizedListeners = new Set<() => void>();
 const forbiddenListeners = new Set<() => void>();
 
@@ -56,6 +67,7 @@ async function request(
   signal: AbortSignal | undefined,
   file: boolean,
 ): Promise<unknown> {
+  const expected = sessionContext;
   let response: Response;
   let text: string;
   try {
@@ -63,9 +75,19 @@ async function request(
       method,
       signal,
       credentials: "same-origin",
-      headers: value !== undefined ? { "Content-Type": "application/json" } : {},
+      cache: "no-store",
+      headers: {
+        ...(value !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(expected ? { "X-Session-Context": expected } : {}),
+        ...(selected ? { "X-Business-Line": selected } : {}),
+      },
       ...(value !== undefined ? { body: JSON.stringify(value) } : {}),
     });
+    if (response.ok && path === "/session") {
+      if (method === "GET" && expected === sessionContext)
+        sessionContext = response.headers.get("X-Session-Context");
+      if (method === "DELETE" || method === "POST") sessionContext = null;
+    }
     if (response.ok && file) return response;
     text = await response.text();
   } catch (error) {

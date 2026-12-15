@@ -45,11 +45,11 @@ def pending(connection):
     ]
 
 
-def recent_batches(connection, actor):
+def recent_batches(connection, actor, line=None):
     return list(
         connection.execute(
             select(jobs.c.batch_id)
-            .where(jobs.c.actor == actor)
+            .where(jobs.c.actor == actor, jobs.c.business_line == line if line else True)
             .group_by(jobs.c.batch_id)
             .order_by(func.max(jobs.c.created_at).desc())
             .limit(20)

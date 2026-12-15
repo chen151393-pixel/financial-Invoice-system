@@ -191,3 +191,42 @@ def test_http_chunk_over_128kb_is_accepted_and_other_routes_stay_limited(context
         row = c.execute(select(signed_upload_jobs)).mappings().one()
     assert row["received_bytes"] == 300000
     client.close()
+
+
+def test_same_actor_cannot_read_or_append_other_workspace(queue):
+    service, _, _ = queue
+    body = CreateSignedUpload(requestId=uuid4(), files=[dict(filename="scoped.pdf", size=10)])
+    batch = service.create(body, USER, line="trade")
+    assert service.recent(USER, line="trade")["items"][0].id == batch.id
+    assert service.recent(USER, line="ecommerce") == {"items": []}
+    with pytest.raises(ApiError):
+        service.get(batch.id, USER, line="ecommerce")
+    with pytest.raises(ApiError):
+        service.chunk(
+            batch.id, batch.items[0].id, SignedUploadChunk(offset=0, content="YQ=="), USER, line="ecommerce"
+        )
+    assert service.get(batch.id, USER, line="trade").items[0].receivedBytes == 0
+
+
+def test_scoped_queue_checks_line_and_rechecks_revoked_access(queue):
+    service, worker, processor = queue
+    body = CreateSignedUpload(requestId=uuid4(), files=[dict(filename="test.pdf", size=3)])
+    job = service.create(body, USER, line="trade")
+    part = SignedUploadChunk(offset=0, content="YWJj")
+    with pytest.raises(ApiError, match="不存在"):
+        service.create(body, USER, line="ecommerce")
+    with pytest.raises(ApiError, match="不存在"):
+        service.chunk(job.id, job.items[0].id, part, USER, line="ecommerce")
+    service.chunk(job.id, job.items[0].id, part, USER, line="trade")
+    assert not service.recent(USER, line="ecommerce")["items"]
+    checks = []
+
+    def revoked(actor, line):
+        checks.append((actor, line))
+        raise ApiError(403, "回签权限已收回")
+
+    worker.authorize = revoked
+    worker.run_once()
+    item = service.get(job.id, USER, line="trade").items[0]
+    assert checks == [(USER, "trade")] and not processor.calls
+    assert item.status == "failed" and item.reason == "回签权限已收回"

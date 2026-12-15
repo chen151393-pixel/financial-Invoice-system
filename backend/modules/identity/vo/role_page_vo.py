@@ -44,4 +44,7 @@ class UserAccessDetail(StrictModel):
     customRoles: bool
     enabled: bool
     preview: UserAccessPreview
+    accessLines: list[str]
+    accessRevision: int
+    canEditAccessLines: bool
     business: UserBusinessDetail

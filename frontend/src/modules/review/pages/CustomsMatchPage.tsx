@@ -59,14 +59,14 @@ const COLUMN_WIDTHS = [14, 10, 11, 11, 13, 11, 7, 7, 8];
 const BATCH_WIDTHS = [3, 14, 10, 10, 11, 12, 10, 7, 7, 8];
 
 /** 海关审核沿用财务核对的查询、列表工具栏、批量选择和行操作布局。 */
-export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
+export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewLinks; canImport?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState<CustomsReceiptQuery>(() => customsQueryFromParams(searchParams));
   const [state, setState] = useState<ListState>({ kind: "loading" });
   const [counts, setCounts] = useState<CustomsCounts | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [expanded, setExpanded] = useState<number[]>([]);
-  const [importing, setImporting] = useState(searchParams.get("importReceipt") === "1");
+  const [importing, setImporting] = useState(canImport && searchParams.get("importReceipt") === "1");
   const [batch, setBatch] = useState(false);
   const [selection, setSelection] = useState<number[]>([]);
   const [approval, setApproval] = useState<CustomsReceipt[] | null>(null);
@@ -98,11 +98,11 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
   const chosen = selectable.filter((item) => selection.includes(item.id));
   const setStatus = (status: CustomsFilter) => setQuery((current) => ({ ...current, status, page: 1 }));
   const reload = () => setRefresh((value) => value + 1);
-  const imports = useCustomsImports(reload);
+  const imports = useCustomsImports(reload, canImport);
   return (
     <div className="fr-page cm-page">
       <LiveRefreshNotice error={live.error} />
-      {!importing && <CustomsImportJobs jobs={imports.jobs} error={imports.error} />}
+      {canImport && !importing && <CustomsImportJobs jobs={imports.jobs} error={imports.error} />}
       {counts && <CustomsStats counts={counts} value={query.status} onSelect={setStatus} />}
       <PageHeaderControls>
         <BusinessLineFilter
@@ -142,9 +142,11 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
                 }))}
                 onChange={setStatus}
               />
-              <Button variant="primary" disabled={busy} onClick={() => setImporting(true)}>
-                导入海关回执
-              </Button>
+              {canImport && (
+                <Button variant="primary" disabled={busy} onClick={() => setImporting(true)}>
+                  导入海关回执
+                </Button>
+              )}
             </div>
           }
         />
@@ -242,7 +244,7 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
               )
             }
             onRetry={reload}
-            onImport={() => setImporting(true)}
+            onImport={canImport ? () => setImporting(true) : undefined}
             batch={batch}
             selection={selection}
             onSelect={(id, checked) =>
@@ -271,7 +273,7 @@ export function CustomsMatchPage({ links }: { links?: ReviewLinks }) {
           )}
         </div>
       </Card>
-      {importing && (
+      {canImport && importing && (
         <CustomsImportDialog
           declarationNo={query.exactDeclarationNo}
           jobs={imports.jobs}
@@ -314,7 +316,7 @@ function ReceiptList({
   expanded: number[];
   onToggle: (id: number) => void;
   onRetry: () => void;
-  onImport: () => void;
+  onImport?: () => void;
   batch: boolean;
   selection: number[];
   onSelect: (id: number, checked: boolean) => void;
@@ -337,9 +339,11 @@ function ReceiptList({
         title="还没有导入海关回执"
         description="导入单一窗口导出的报关单明细后，系统按出口报关单号自动比对 NS 报关单。"
         action={
-          <Button variant="primary" onClick={onImport}>
-            导入海关回执
-          </Button>
+          onImport && (
+            <Button variant="primary" onClick={onImport}>
+              导入海关回执
+            </Button>
+          )
         }
       />
     ) : (

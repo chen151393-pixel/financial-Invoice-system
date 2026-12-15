@@ -13,9 +13,11 @@ from threading import Lock
 from backend.core.errors import ApiError
 
 from ..policy.api_page_policy import required_pages
-from ..policy.login_policy import feishu_user_id
+from ..policy.login_policy import member_id
 from ..policy.page_policy import PAGE_CODES
 from ..policy.role_policy import EMERGENCY_ROLES, ROLES, can_manage_access
+from ..policy.workspace_policy import request_line, workspace
+from .local_account_service import LocalAccountService
 
 SESSION_SECONDS = 8 * 3600
 
@@ -30,6 +32,7 @@ class IdentityService:
     def __init__(self, settings, access=None):
         self.settings = settings
         self.access = access
+        self.local_accounts = LocalAccountService(getattr(access, "engine", None), self)
         self.sessions = {}
         self.attempts = {}
         self.lock = Lock()
@@ -38,14 +41,14 @@ class IdentityService:
         if origin != self.settings.origin:
             raise ApiError(403, "请求来源不匹配")
 
-    def _issue_session(self, session_token, now, actor):
+    def _issue_session(self, session_token, now, actor, revision=None):
         """调用方持有self.lock。"""
         self.sessions = {key: value for key, value in self.sessions.items() if value[1] > now}
         self.sessions.pop(session_token, None)
         if len(self.sessions) >= 1000:
             self.sessions.pop(next(iter(self.sessions)))
         token = secrets.token_hex(32)
-        self.sessions[token] = (actor, now + SESSION_SECONDS)
+        self.sessions[token] = (actor, now + SESSION_SECONDS, revision)
         return token
 
     def issue(self, actor, session_token=None):
@@ -58,30 +61,51 @@ class IdentityService:
         self.check_origin(origin)
         raise ApiError(403, "请使用账号和密码登录")
 
-    def login(self, username, password, *, origin, ip, session_token=None):
+    def login(
+        self, username, password, *, origin, ip, session_token=None, new_password=None, confirmation=None
+    ):
         self.check_origin(origin)
-        if not self.settings.admin_password_login:
-            raise ApiError(403, "管理员账号密码登录已关闭，请使用飞书登录")
-        if not self.settings.admin_password:
-            raise ApiError(503, "请在服务器配置非空的 ADMIN_PASSWORD")
         now = time.monotonic()
         with self.lock:
-            self.sessions = {key: value for key, value in self.sessions.items() if value[1] > now}
             self.attempts = {key: value for key, value in self.attempts.items() if value[1] > now}
             count, until = self.attempts.get(ip, (0, now + 900))
-            if count >= 10:
+            if count >= 10 or (len(self.attempts) >= 1000 and ip not in self.attempts):
                 raise ApiError(429, "登录尝试过多，请稍后再试")
-            if not (
-                same(username, self.settings.admin_user) and same(password, self.settings.admin_password)
-            ):
-                if len(self.attempts) >= 1000 and ip not in self.attempts:
-                    raise ApiError(429, "登录尝试过多，请稍后再试")
-                self.attempts[ip] = (count + 1, until)
+            self.attempts[ip] = (count + 1, until)
+        # 慢哈希和数据库访问不占用所有会话的互斥锁。
+        if same(username, self.settings.admin_user):
+            if not self.settings.admin_password_login:
+                raise ApiError(403, "管理员账号密码登录已关闭，请使用飞书登录")
+            if not self.settings.admin_password:
+                raise ApiError(503, "请在服务器配置非空的 ADMIN_PASSWORD")
+            if not same(password, self.settings.admin_password):
                 raise ApiError(401, "用户名或密码错误")
+            if new_password is not None:
+                raise ApiError(400, "应急管理员密码由服务器配置维护")
+            actor, revision = f"user:{self.settings.admin_user}", None
+        else:
+            if username.casefold() == self.settings.admin_user.casefold():
+                raise ApiError(401, "用户名或密码错误")
+            actor, revision = self.local_accounts.authenticate(username, password, new_password, confirmation)
+        with self.lock:
             self.attempts.pop(ip, None)
-            return self._issue_session(session_token, now, f"user:{self.settings.admin_user}")
+            return self._issue_session(session_token, time.monotonic(), actor, revision)
 
-    def owner(self, *, authorization="", session_token=None, method="GET", origin=None, principal=None):
+    @staticmethod
+    def session_context(token):
+        """供标签页识别会话变化。摘要不作为认证凭据。"""
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def owner(
+        self,
+        *,
+        authorization="",
+        session_token=None,
+        method="GET",
+        origin=None,
+        principal=None,
+        expected_context=None,
+    ):
         if (
             len(self.settings.service_key) >= 32
             and authorization.startswith("Bearer ")
@@ -94,13 +118,26 @@ class IdentityService:
             session = self.sessions.get(session_token)
         if not session or session[1] <= time.monotonic():
             raise ApiError(401, "请先登录")
+        if expected_context and not same(expected_context, self.session_context(session_token)):
+            raise ApiError(401, "其他标签页已更换账号，请重新登录后再操作")
         if method not in ("GET", "HEAD"):
             self.check_origin(origin)
-        user_id = feishu_user_id(session[0])
+        user_id = member_id(session[0])
         user, roles = None, []
         if user_id is not None:
             user, roles = self.access.current(user_id) if self.access is not None else (None, [])
-            if not (user and user["active"] and user["enabled"] and roles):
+            local = session[0].startswith("user:local:")
+            if not (
+                user
+                and user["active"]
+                and user["enabled"]
+                and roles
+                and bool(user.get("local_username")) == local
+                and (
+                    not local
+                    or (user["credential_revision"] == session[2] and user["temporary_until"] is None)
+                )
+            ):
                 with self.lock:
                     self.sessions.pop(session_token, None)
                 raise ApiError(401, "账号已停用或权限已收回，请重新登录")
@@ -115,15 +152,31 @@ class IdentityService:
         """当前生效角色代码；服务身份没有角色。"""
         if actor == f"user:{self.settings.admin_user}":
             return list(EMERGENCY_ROLES)
-        user_id = feishu_user_id(actor)
+        user_id = member_id(actor)
         if user_id is None or self.access is None:
             return []
         user, roles = self.access.current(user_id)
         return roles if user and user["active"] and user["enabled"] else []
 
+    def require_upload_access(self, actor, line):
+        """消费前重新核对排队人的身份、跟进页面和原业务端，不推断历史批次归属。"""
+        user_id = member_id(actor)
+        if user_id is None:
+            if actor == f"user:{self.settings.admin_user}" and line in (None, "trade", "ecommerce"):
+                return
+            raise ApiError(403, "回签上传账号无效")
+        user, roles = self.access.current(user_id)
+        if not user or not user["active"] or not user["enabled"] or user.get("temporary_until") is not None:
+            raise ApiError(403, "回签上传账号已停用")
+        if line is None and "admin" in roles:
+            return
+        pages = self._describe(actor, user, roles)["pagesByLine"].get(line, [])
+        if "invoice-followup" not in pages:
+            raise ApiError(403, "当前账号无该业务端回签权限，请确认授权后重试")
+
     def describe(self, actor):
         """GET /api/session 的当前身份说明；只含展示所需字段。"""
-        user_id = feishu_user_id(actor)
+        user_id = member_id(actor)
         if user_id is not None and self.access is not None:
             user, roles = self.access.current(user_id)
         elif actor == f"user:{self.settings.admin_user}":
@@ -133,9 +186,12 @@ class IdentityService:
         return self._describe(actor, user, roles)
 
     def _describe(self, actor, user, roles):
-        user_id = feishu_user_id(actor)
+        user_id = member_id(actor)
         if user_id is not None and self.access is not None:
-            name, kind = (user["name"] if user else user_id), "feishu"
+            name, kind = (
+                (user["name"] if user else user_id),
+                "local" if actor.startswith("user:local:") else "feishu",
+            )
         elif actor == f"user:{self.settings.admin_user}":
             name, kind = "管理员（应急账号）", "admin"
         else:
@@ -145,9 +201,10 @@ class IdentityService:
             "kind": kind,
             "name": name,
             "roles": [{"code": code, "label": ROLES[code]} for code in roles],
-            "canManageAccess": "access" in pages,
-            "pages": pages,
+            **workspace(roles, user.get("access_lines", []) if user else [], pages),
         }
+
+    request_line = staticmethod(request_line)
 
     def pages_of(self, roles):
         if "admin" in roles:

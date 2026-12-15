@@ -391,13 +391,14 @@ def test_http_contract_rejects_invalid_scope_and_service_identity(world):
     import asyncio
 
     import httpx
-    from backend.core.dependencies import current_owner
+    from backend.core.dependencies import current_line, current_owner
     from backend.core.middleware import register_error_handlers
     from backend.modules.review.controller.customs_receipt_controller import create_router
     from fastapi import FastAPI
 
     app = FastAPI()
     actor = {"value": USER}
+    app.dependency_overrides[current_line] = lambda: "trade"
     app.dependency_overrides[current_owner] = lambda: actor["value"]
     register_error_handlers(app)
     app.include_router(create_router(world[2], CustomsApprovalService(world[0], world[1])))
@@ -416,7 +417,9 @@ def test_http_contract_rejects_invalid_scope_and_service_identity(world):
             actor["value"] = USER
             response = await client.post(path, json=request)
             assert response.status_code == 200 and len(response.json()["approved"]) == 1
-            listed = await client.post("/api/review/customs-receipts/query", json={"status": "approved"})
+            listed = await client.post(
+                "/api/review/customs-receipts/query", json={"status": "approved", "businessLine": "trade"}
+            )
             assert listed.status_code == 200
             payload = listed.json()
             assert payload["counts"]["approved"] == payload["total"] == 1

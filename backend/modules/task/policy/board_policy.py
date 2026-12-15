@@ -24,6 +24,12 @@ NODE_HINTS = {
     "completion": "发票已收齐，资料未齐",
     "done": "发票与资料已全部到齐",
 }
+ECOMMERCE_HINTS = {
+    **NODE_HINTS,
+    "documents": "历史任务资料待核实",
+    "notification": "合同随开票通知生成",
+    "completion": "发票已收齐，待补回签",
+}
 NEXT_ACTIONS = {
     "documents": "系统自动从 NS 下载子采购合同；下载失败时进入跟进详情重试。",
     "notification": "通知供应商开票：在跟进详情中企微群发，或线下发送后登记。",

@@ -125,6 +125,8 @@ class FeishuLoginService:
         try:
             with transaction(self.engine, "identity") as connection:
                 user, roles = self.access.principal(connection, user_id)
+                if user and user.get("local_username"):
+                    raise LoginFailed("请使用独立账号密码登录", feishu_actor(user_id))
                 reason = login_denial(user, roles)
                 if reason:
                     raise LoginFailed(reason, feishu_actor(user_id))

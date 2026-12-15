@@ -4,12 +4,13 @@ import { queryCustomsImports } from "./customs-api";
 import type { CustomsImportJob } from "./customs-types";
 
 /** 持续读取服务器作业；上传被接受与真正完成是两个不同状态。 */
-export function useCustomsImports(onCompleted: () => void) {
+export function useCustomsImports(onCompleted: () => void, enabled = true) {
   const [jobs, setJobs] = useState<CustomsImportJob[]>([]);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const known = useRef(new Map<string, CustomsImportJob["status"]>());
   const live = useLiveQuery({
+    paused: !enabled,
     queryKey: String(refresh),
     interval: jobs.some((job) => job.status === "pending" || job.status === "running") ? 2000 : 15000,
     read: (signal) => queryCustomsImports(signal),

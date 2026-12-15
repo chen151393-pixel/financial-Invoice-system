@@ -36,8 +36,14 @@ export function MemberDeletionDialog({
           {user.departments.length > 0 && `（${user.departments.join("、")}）`}？
         </div>
         <Alert tone="warning">
-          删除后将注销此成员的会话，清除个人角色和负责业务。需要恢复时，请在飞书同步页面确认重新导入，再授权并启用。
-          飞书通讯录和历史业务记录会保留。
+          {user.localUsername ? (
+            "将注销所有会话并清除密码、角色和授权，保留历史记录。删除后无法恢复或复用用户名，临时停用请到设置权限中关闭启用开关。"
+          ) : (
+            <>
+              删除后将注销此成员的会话，清除个人角色和负责业务。需要恢复时，请在飞书同步页面确认重新导入，再授权并启用。
+              飞书通讯录和历史业务记录会保留。
+            </>
+          )}
         </Alert>
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="identity-role-dialog__actions">

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Query
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner, check_line
 
 from ..dto.customs_receipt_dto import (
     CustomsApproveRequest,
@@ -23,8 +23,8 @@ def create_router(service, approval, imports=None):
     router = APIRouter(prefix="/api/review/customs-receipts", tags=["海关比对"])
 
     @router.get("/titles", response_model=CustomsTitles)
-    def titles(owner: Owner, search: str = Query("", max_length=120)):
-        return service.titles(search)
+    def titles(line: BusinessLine, search: str = Query("", max_length=120)):
+        return service.titles(search, business_line=line)
 
     @router.get("/import-history", response_model=CustomsImportHistory)
     def import_history(
@@ -35,8 +35,8 @@ def create_router(service, approval, imports=None):
         return service.import_history(page, pageSize)
 
     @router.post("/approve-batch", response_model=CustomsApproveResult)
-    def approve_batch(body: CustomsApproveRequest, owner: Owner):
-        return approval.approve_batch(body, owner)
+    def approve_batch(body: CustomsApproveRequest, owner: Owner, line: BusinessLine):
+        return approval.approve_batch(body, owner, business_line=line)
 
     @router.post("/import", response_model=CustomsImportJob, status_code=202)
     def import_file(body: CustomsImportRequest, owner: Owner):
@@ -47,7 +47,8 @@ def create_router(service, approval, imports=None):
         return imports.browse(owner)
 
     @router.post("/query", response_model=CustomsReceiptList)
-    def query(body: CustomsReceiptQuery, owner: Owner):
+    def query(body: CustomsReceiptQuery, line: BusinessLine):
+        check_line(line, body.businessLine)
         return service.browse(body)
 
     @router.post("/rematch", response_model=RematchResult)

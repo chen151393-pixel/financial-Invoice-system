@@ -72,10 +72,12 @@ type Feedback = { error: boolean; text: string } | null;
 export function TaskDetailPage({
   id,
   grouped = false,
+  canMatch = false,
   renderInvoiceUpload,
 }: {
   id: string;
   grouped?: boolean;
+  canMatch?: boolean;
   renderInvoiceUpload?: (options: { disabled: boolean; onUploaded: () => void; label: string }) => ReactNode;
 }) {
   const [searchParams] = useSearchParams();
@@ -298,9 +300,11 @@ export function TaskDetailPage({
                 <div className="it-materials">
                   <NodeText title="发票比对">
                     <p>{data.compare.reason}</p>
-                    <Link className="ui-button ui-button--secondary" to={paths.matching}>
-                      前往发票比对
-                    </Link>
+                    {canMatch && (
+                      <Link className="ui-button ui-button--secondary" to={paths.matching}>
+                        前往发票比对
+                      </Link>
+                    )}
                   </NodeText>
                   <InvoiceFiles
                     data={data.invoiceFiles}

@@ -169,7 +169,7 @@ class CustomsReceiptService:
         # 电商来源明细读取（物流快照）；未注入时按电商比对尚未接入处理。
         self.logistics_reader = logistics_reader
 
-    def titles(self, search=""):
+    def titles(self, search="", *, business_line=None):
         self._require_engine()
         if self.title_reader is None:
             raise ApiError(503, "柠檬云抬头选项未配置，请联系管理员")
@@ -177,6 +177,8 @@ class CustomsReceiptService:
             titles = self.title_reader()
         except SQLAlchemyError:
             raise ApiError(503, "抬头选项读取失败，请稍后重试") from None
+        if business_line:
+            titles = [row for row in titles if ecommerce_title(row["name"]) == (business_line == "ecommerce")]
         term = search.strip().casefold()
         return CustomsTitles(
             items=[row for row in titles if term in row["name"].casefold() or term in row["id"]]

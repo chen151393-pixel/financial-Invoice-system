@@ -29,6 +29,9 @@ class UserDeletionResult(StrictModel):
 
 
 class UserItem(StrictModel):
+    localUsername: str | None = None
+    resetRevision: int | None = None
+    temporaryUntil: str | None = None
     id: int
     name: str
     departments: list[str]
@@ -44,6 +47,7 @@ class UserItem(StrictModel):
     lastLoginAt: str | None
     dutyType: str | None = None
     dutyLabel: str = "未匹配"
+    accessLines: list[str] = Field(default_factory=list)
     businessLines: list[str] = Field(default_factory=list)
     purchaseBusinessLines: list[str] = Field(default_factory=list)
     financeBusinessLines: list[str] = Field(default_factory=list)
@@ -69,6 +73,7 @@ class DirectoryGroup(StrictModel):
 
 
 class AccessOverview(StrictModel):
+    canCreateAccount: bool
     feishuConfigured: bool
     roles: list[RoleItem]
     departments: list[DepartmentItem]

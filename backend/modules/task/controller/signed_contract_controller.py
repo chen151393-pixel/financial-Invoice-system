@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner
 
 from ..dto.signed_contract_dto import SignedContractUpload
 from ..vo.signed_contract_vo import SignedUploadResult
@@ -12,7 +12,7 @@ def create_router(service):
     router = APIRouter(prefix="/api/tasks/signed-contracts", tags=["回签合同"])
 
     @router.post("/upload", response_model=SignedUploadResult)
-    def upload(body: SignedContractUpload, owner: Owner):
-        return service.upload(body, owner)
+    def upload(body: SignedContractUpload, owner: Owner, line: BusinessLine):
+        return service.upload(body, owner, line=line)
 
     return router

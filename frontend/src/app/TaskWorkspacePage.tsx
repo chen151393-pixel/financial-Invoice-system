@@ -1,6 +1,7 @@
 import { Link, useMatch, useParams, useSearchParams } from "react-router";
 import { lazy, Suspense } from "react";
 import { Skeleton } from "../shared/components/ui";
+import { useSession } from "../modules/identity/session-context";
 import { AppFrame } from "./WorkspaceFrame";
 import { navigation } from "./navigation";
 import { paths } from "./paths";
@@ -31,6 +32,7 @@ const SupplierCreationDialog = lazy(() =>
 );
 
 export default function TaskWorkspacePage() {
+  const { user } = useSession();
   const [params] = useSearchParams();
   const supplierScope =
     params.get("businessLine") === "ecommerce"
@@ -52,16 +54,22 @@ export default function TaskWorkspacePage() {
       onNavigate={navigateView}
       title={groupsPage ? "供应商档案" : taskId ? "开票任务详情" : "开票跟进"}
       breadcrumb={
-        taskId ? <Link to={{ pathname: paths.tasks, search: boardParams.toString() }}>开票跟进</Link> : undefined
+        taskId ? (
+          <Link to={{ pathname: paths.tasks, search: boardParams.toString() }}>开票跟进</Link>
+        ) : undefined
       }
       description={
         ownerPage
           ? "按业务归属、供应商与采购抬头维护负责人，保留人员变更历史"
           : groupsPage
-            ? "分别维护外贸与电商供应商、采购负责人、企微开票群和通知设置"
+            ? "维护当前业务端的供应商、采购负责人、企微开票群和通知设置"
             : taskId
-              ? "按任务当前节点处理合同归档、通知供应商、收票与补资料"
-              : "按任务当前节点跟进合同归档、通知供应商、收票与补资料，等待最久的任务排在最前"
+              ? user?.activeLine === "ecommerce"
+                ? "预览子采购合同、通知供应商、跟进收票和合同回签"
+                : "按任务当前节点处理合同归档、通知供应商、收票与补资料"
+              : user?.activeLine === "ecommerce"
+                ? "合同随开票通知生成，按当前节点跟进通知、收票与回签"
+                : "按任务当前节点跟进合同归档、通知供应商、收票与补资料，等待最久的任务排在最前"
       }
     >
       <Suspense fallback={<Skeleton rows={5} label="正在加载页面…" />}>
@@ -88,10 +96,18 @@ export default function TaskWorkspacePage() {
             key={`${supplierTask}:${taskId}`}
             id={taskId}
             grouped={supplierTask}
-            renderInvoiceUpload={(options) => <InvoiceFileUploadAction {...options} />}
+            canMatch={user?.pages.includes("match")}
+            renderInvoiceUpload={
+              user?.canUseInvoicePool ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
+            }
           />
         ) : (
-          <TaskBoardPage renderInvoiceUpload={(options) => <InvoiceFileUploadAction {...options} />} />
+          <TaskBoardPage
+            canReview={user?.pages.includes(user.activeLine === "ecommerce" ? "customs-match" : "finance")}
+            renderInvoiceUpload={
+              user?.canUseInvoicePool ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
+            }
+          />
         )}
       </Suspense>
     </AppFrame>

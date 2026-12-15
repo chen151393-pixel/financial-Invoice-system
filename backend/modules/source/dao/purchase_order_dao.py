@@ -164,7 +164,10 @@ def with_declarations(connection, *, exact=None, within=None):
         .scalar_subquery()
     )
     query = select(
-        purchase_orders.c.id, purchase_orders.c.order_no, declaration.label("customs_declaration_id")
+        purchase_orders.c.id,
+        purchase_orders.c.order_no,
+        purchase_orders.c.business_line,
+        declaration.label("customs_declaration_id"),
     ).where(purchase_orders.c.is_active.is_(True), purchase_orders.c.order_no.is_not(None))
     if exact is not None:
         query = query.where(purchase_orders.c.order_no == exact)

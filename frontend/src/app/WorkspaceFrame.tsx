@@ -2,7 +2,9 @@ import { useNavigate } from "react-router";
 import { AppFrame as Frame } from "../shared/components/AppFrame";
 import { SessionMenu } from "../modules/identity/SessionMenu";
 import { useSession } from "../modules/identity/session-context";
-import { subViewPath } from "./paths";
+import { Badge, Segmented } from "../shared/components/ui";
+import { switchWorkspace } from "../shared/api/workspace";
+import { homePath, subViewPath } from "./paths";
 import { prefetchWorkspace } from "./workspace-preload";
 
 /**
@@ -25,6 +27,22 @@ export function AppFrame<Id extends string>(props: Parameters<typeof Frame<Id>>[
         const path = subViewPath(id);
         if (path) void navigate(path);
       }}
+      workspaceControl={
+        user?.activeLine &&
+        (user.accessLines.length > 1 ? (
+          <Segmented
+            label="当前业务端"
+            value={user.activeLine}
+            options={user.accessLines.map((line) => ({
+              value: line,
+              label: line === "ecommerce" ? "电商端" : "外贸端",
+            }))}
+            onChange={(line) => switchWorkspace(line, homePath(user.pagesByLine[line]))}
+          />
+        ) : (
+          <Badge tone="info">{user.activeLine === "trade" ? "外贸端" : "电商端"}</Badge>
+        ))
+      }
       sessionActions={<SessionMenu />}
     />
   );

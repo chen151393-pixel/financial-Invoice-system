@@ -3,7 +3,13 @@ import { getUserAccess, previewUserAccess, saveUserAccess } from "../api";
 import type { UserAccessDetail, UserAccessPreview } from "../types";
 import type { BusinessLine } from "../business-types";
 
-type Draft = { roles: string[]; customRoles: boolean; enabled: boolean; businessLines: BusinessLine[] };
+type Draft = {
+  roles: string[];
+  customRoles: boolean;
+  enabled: boolean;
+  accessLines: BusinessLine[];
+  businessLines: BusinessLine[];
+};
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : "成员权限操作失败");
 
 /** 草稿只保留输入；继承角色、页面并集、启用条件和编辑版本全部来自后端。 */
@@ -35,6 +41,7 @@ export function useMemberAccess(id: number, onSaved: () => Promise<void>) {
           customRoles: value.customRoles,
           enabled: value.enabled,
           businessLines: value.business.businessLines,
+          accessLines: value.accessLines,
         });
       }
     } catch (failure) {
@@ -55,6 +62,7 @@ export function useMemberAccess(id: number, onSaved: () => Promise<void>) {
           customRoles: value.customRoles,
           enabled: value.enabled,
           businessLines: value.business.businessLines,
+          accessLines: value.accessLines,
         });
       })
       .catch((failure: unknown) => {
@@ -76,7 +84,7 @@ export function useMemberAccess(id: number, onSaved: () => Promise<void>) {
     setPreviewing(true);
     setError("");
     setSaved(false);
-    void previewUserAccess(id, next.roles, next.customRoles)
+    void previewUserAccess(id, next.roles, next.customRoles, next.accessLines)
       .then((result) => {
         if (current !== request.current) return;
         if (result.version !== detail?.preview.version)
@@ -97,10 +105,19 @@ export function useMemberAccess(id: number, onSaved: () => Promise<void>) {
     setError("");
     setSaved(false);
     try {
-      await saveUserAccess(id, draft.roles, draft.customRoles, draft.enabled, detail.preview.version, {
-        businessLines: draft.businessLines,
-        revision: detail.business.revision,
-      });
+      await saveUserAccess(
+        id,
+        draft.roles,
+        draft.customRoles,
+        draft.enabled,
+        detail.preview.version,
+        {
+          businessLines: draft.businessLines,
+          revision: detail.business.revision,
+        },
+        draft.accessLines,
+        detail.accessRevision,
+      );
       // 已保存与后续列表刷新失败分开反馈，不诱导重复提交授权。
       await reload();
       setSaved(true);

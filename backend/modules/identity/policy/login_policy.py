@@ -16,6 +16,17 @@ def feishu_user_id(actor):
     return actor[len(FEISHU_PREFIX) :] if actor.startswith(FEISHU_PREFIX) else None
 
 
+def member_id(actor):
+    """本地成员主标识 local:<随机值>，与飞书登录和应急账号明确分开。"""
+    if actor.startswith("user:local:"):
+        return actor.removeprefix("user:")
+    return feishu_user_id(actor)
+
+
+def member_actor(user):
+    return f"user:{user['user_id']}" if user.get("local_username") else feishu_actor(user["user_id"])
+
+
 def safe_return_path(value):
     """只接受站内相对路径；外部地址、协议相对地址和登录页一律回到工作台。"""
     if (
