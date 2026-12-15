@@ -43,6 +43,20 @@ after(async () => {
   await server?.close();
 });
 
+test("删除过期成员只提交服务端签发的请求号，冲突不重发，未确认不报成功", async (t) => {
+  const calls = [];
+  const requestId = "a".repeat(64);
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, method: options.method, body: JSON.parse(options.body) });
+    if (calls.length === 1) return Response.json({ error: "成员已变化" }, { status: 409 });
+    return Response.json({ deleted: calls.length === 3 });
+  });
+  await assert.rejects(identityApi.deleteUser(7, requestId), /成员已变化/);
+  assert.deepEqual(calls, [{ url: "/api/identity/users/7/delete", method: "POST", body: { requestId } }]);
+  await assert.rejects(identityApi.deleteUser(7, requestId), /未收到删除确认/);
+  await identityApi.deleteUser(7, requestId);
+});
+
 test("负责业务随角色状态一并提交，冲突不自动重发", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {

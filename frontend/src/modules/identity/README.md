@@ -38,6 +38,9 @@
 | `GET /api/identity/users`                            | 服务端搜索、部门筛选与分页       |
 | `PUT /api/identity/departments/{id}/roles`           | 部门默认角色                     |
 | `PUT /api/identity/users/{id}/access`                | 个人角色与启用状态               |
+| `POST /api/identity/users/{id}/delete`               | 确认删除已不在同步范围内的成员   |
+
+人员授权列表仅在服务端返回 `deletion.allowed` 时显示“删除”。弹窗展示姓名、部门和影响，确认后提交该行的 `requestId`，等待 `deleted: true` 后刷新列表和部门并关闭该成员的编辑区。删除失败可刷新列表核实，不自动重发。删除会清空个人角色和负责业务，保留历史记录，不删除飞书账号。重新导入后需要重新授权并启用。
 
 会话由全局 `SessionProvider` 检查，导航与窗口重新聚焦时更新页面授权。业务页面直接请求接口，由后端逐次认证，401/403 通过公共请求客户端通知身份层；已移除无调用方的 `openLocalSession` 别名，避免多余的会话等待。
 

@@ -18,6 +18,16 @@ class DepartmentItem(StrictModel):
     roles: list[str]
 
 
+class UserDeletionAction(StrictModel):
+    allowed: bool
+    reason: str | None
+    requestId: str | None
+
+
+class UserDeletionResult(StrictModel):
+    deleted: bool
+
+
 class UserItem(StrictModel):
     id: int
     name: str
@@ -26,6 +36,7 @@ class UserItem(StrictModel):
     enabled: bool
     directoryActive: bool
     inactiveReason: str | None
+    deletion: UserDeletionAction
     customRoles: bool
     personalRoles: list[str]
     roles: list[str]

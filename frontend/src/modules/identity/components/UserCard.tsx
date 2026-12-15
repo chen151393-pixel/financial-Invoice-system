@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { paths } from "../../../app/paths";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -19,6 +20,7 @@ import { useAccessUsers } from "../hooks/useAccessUsers";
 import type { AccessDepartment, AccessUser, RoleItem } from "../types";
 import { RoleDialog } from "./RoleDialog";
 import { MemberAccessEditor } from "./MemberAccessEditor";
+import { MemberDeletionDialog } from "./MemberDeletionDialog";
 
 /** 已导入成员的角色和启用管理；列表筛选、登录资格均由后端返回。 */
 export function UserCard({
@@ -46,6 +48,9 @@ export function UserCard({
   const [editing, setEditing] = useState<AccessUser | null>(null);
   const [editingDepartment, setEditingDepartment] = useState<AccessDepartment | null>(null);
   const [editorBusy, setEditorBusy] = useState(false);
+  const [removing, setRemoving] = useState<AccessUser | null>(null);
+  const [removed, setRemoved] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const labels = new Map(roles.map((role) => [role.code, role.label]));
   const current = departments.find((d) => String(d.id) === list.department);
   return (
@@ -69,7 +74,13 @@ export function UserCard({
           }
         >
           <Field label="姓名" grow>
-            <input key={list.query} name="query" defaultValue={list.query} placeholder="搜索已导入成员" />
+            <input
+              ref={search}
+              key={list.query}
+              name="query"
+              defaultValue={list.query}
+              placeholder="搜索已导入成员"
+            />
           </Field>
           {!selectedDepartment && !embedded && (
             <Field label="部门">
@@ -84,6 +95,7 @@ export function UserCard({
             </Field>
           )}
         </FilterBar>
+        {removed && <Alert tone="success">已从本地成员列表删除“{removed}”。</Alert>}
         <CardContent flush>
           {list.loading ? (
             <Skeleton rows={5} label="正在读取成员权限" />
@@ -136,6 +148,7 @@ export function UserCard({
                 {
                   key: "status",
                   header: "平台状态",
+                  width: "142px",
                   render: (row) => (
                     <Badge tone={row.active ? "success" : "neutral"}>
                       {row.active ? "已启用 · 可登录" : (row.inactiveReason ?? "不可登录")}
@@ -145,16 +158,33 @@ export function UserCard({
                 {
                   key: "action",
                   header: "操作",
+                  width: "164px",
                   render: (row) => (
-                    <Button
-                      size="sm"
-                      id={`identity-member-${row.id}`}
-                      disabled={editorBusy}
-                      aria-label={`设置 ${row.name} 的角色与启用状态`}
-                      onClick={() => setEditing(row)}
-                    >
-                      设置权限
-                    </Button>
+                    <div className="identity-directory-actions">
+                      <Button
+                        size="sm"
+                        id={`identity-member-${row.id}`}
+                        disabled={editorBusy}
+                        aria-label={`设置 ${row.name} 的角色与启用状态`}
+                        onClick={() => setEditing(row)}
+                      >
+                        设置权限
+                      </Button>
+                      {row.deletion?.allowed && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={editorBusy}
+                          aria-label={`删除成员 ${row.name}`}
+                          onClick={() => {
+                            setRemoved("");
+                            setRemoving(row);
+                          }}
+                        >
+                          删除
+                        </Button>
+                      )}
+                    </div>
                   ),
                 },
               ]}
@@ -190,6 +220,25 @@ export function UserCard({
           onClose={() => {
             setEditing(null);
             document.getElementById(`identity-member-${editing.id}`)?.focus();
+          }}
+        />
+      )}
+      {removing && (
+        <MemberDeletionDialog
+          user={removing}
+          onClose={(refresh) => {
+            setRemoving(null);
+            if (refresh) {
+              void list.reload();
+              requestAnimationFrame(() => search.current?.focus());
+            }
+          }}
+          onConfirm={async (requestId) => {
+            await list.remove(removing.id, requestId);
+            if (editing?.id === removing.id) setEditing(null);
+            setRemoved(removing.name);
+            setRemoving(null);
+            requestAnimationFrame(() => search.current?.focus());
           }}
         />
       )}

@@ -6,9 +6,9 @@ from fastapi import APIRouter, Query
 
 from backend.core.dependencies import Owner
 
-from ..dto.access_dto import RolesSave, ScopeSave, UserRolesSave
+from ..dto.access_dto import RolesSave, ScopeSave, UserDelete, UserRolesSave
 from ..dto.directory_dto import DirectoryMemberQuery, DirectorySelection, UserAccessSave
-from ..vo.access_vo import AccessOverview, SyncRun, UserList
+from ..vo.access_vo import AccessOverview, SyncRun, UserDeletionResult, UserList
 from ..vo.directory_vo import DirectoryMembers, DirectoryPlan, DirectoryPreview, DirectoryResult
 
 
@@ -28,6 +28,11 @@ def create_router(access, sync, identity, previews):
         directory_group: Literal["all", "purchase", "finance", "intelligence"] | None = None,
     ):
         return access.list_users(owner, query, department_id, page, directory_group)
+
+    @router.post("/users/{user_id}/delete", response_model=UserDeletionResult)
+    def delete_user(user_id: int, body: UserDelete, owner: Owner):
+        access.delete_user(user_id, body.requestId, owner)
+        return UserDeletionResult(deleted=True)
 
     @router.post("/sync", response_model=SyncRun | None)
     def run_sync(owner: Owner):

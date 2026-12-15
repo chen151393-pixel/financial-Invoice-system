@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { queryAccessUsers, saveDepartmentRoles } from "../api";
+import { deleteUser, queryAccessUsers, saveDepartmentRoles } from "../api";
 import type { UserList } from "../types";
 
 export function useAccessUsers(
@@ -27,13 +27,28 @@ export function useAccessUsers(
     setError("");
     try {
       const result = await queryAccessUsers(query, department, page, directoryGroup);
-      if (current === request.current) setData(result);
+      if (current !== request.current) return;
+      if (page > result.pageCount) {
+        // 删除末页最后一人后，按服务端返回的页数回到有效页。
+        request.current++;
+        setData(null);
+        setParams(
+          (previous) => {
+            const next = new URLSearchParams(previous);
+            next.set("page", String(result.pageCount));
+            return next;
+          },
+          { replace: true },
+        );
+        return;
+      }
+      setData(result);
     } catch (e) {
       if (current === request.current) setError(e instanceof Error ? e.message : "人员读取失败");
     } finally {
       if (current === request.current) setLoading(false);
     }
-  }, [query, department, page, directoryGroup]);
+  }, [query, department, page, directoryGroup, setParams]);
   useEffect(() => {
     const current = ++request.current;
     let cancelled = false;
@@ -79,6 +94,10 @@ export function useAccessUsers(
     page,
     filter,
     reload,
+    remove: async (id: number, requestId: string) => {
+      await deleteUser(id, requestId);
+      await Promise.all([reload(), onSaved()]);
+    },
     saveDepartment: async (id: number, roles: string[]) => {
       await saveDepartmentRoles(id, roles);
       await reload();

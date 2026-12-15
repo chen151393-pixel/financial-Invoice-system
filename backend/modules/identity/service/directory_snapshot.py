@@ -5,6 +5,7 @@ import json
 
 from ..dao import department_dao, directory_preview_dao, user_dao
 from ..policy.department_policy import subtree
+from ..policy.user_deletion_policy import OUT_OF_SCOPE
 
 
 def version(connection):
@@ -68,5 +69,5 @@ def persist(connection, payload, selection, now):
         seen.add(pk)
         counts["users_added"] += int(added)
         counts["users_updated"] += int(changed and not added)
-    counts["users_deactivated"] = user_dao.deactivate_except(connection, seen, "已不在同步范围内", now)
+    counts["users_deactivated"] = user_dao.deactivate_except(connection, seen, OUT_OF_SCOPE, now)
     return counts

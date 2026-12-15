@@ -11,6 +11,7 @@ from ..dao import department_dao, directory_preview_dao, role_page_dao, user_dao
 from ..policy.department_policy import ancestors, subtree
 from ..policy.page_policy import PAGE_CODES, effective_pages
 from ..policy.role_policy import effective_roles
+from ..policy.user_deletion_policy import OUT_OF_SCOPE
 
 
 class DepartmentIndex:
@@ -76,7 +77,7 @@ class AccessReader:
         personal = user_dao.roles_by_user(connection, [user["id"]]).get(user["id"], set())
         index = load_index(connection)
         if not in_scope(connection, index, user, departments):
-            user = {**user, "active": False, "inactive_reason": "已不在同步范围内"}
+            user = {**user, "active": False, "inactive_reason": OUT_OF_SCOPE}
         return user, roles_for(index, user, departments, personal)
 
     def current(self, user_id):

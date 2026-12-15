@@ -3,18 +3,25 @@
 from sqlalchemy import delete, insert, select, update
 
 from ..entity import user_departments, user_roles, users
+from ..policy.user_deletion_policy import DELETED
+
+# 本地删除保留人员主键和历史姓名。只有同步按飞书 ID 回查时需要识别原副本。
+_imported = users.c.inactive_reason.is_distinct_from(DELETED)
 
 
 def get(connection, pk, *, lock=False):
-    query = select(users).where(users.c.id == pk)
+    query = select(users).where(users.c.id == pk, _imported)
     if lock:
         query = query.with_for_update()
     row = connection.execute(query).mappings().first()
     return dict(row) if row else None
 
 
-def by_user_id(connection, user_id):
-    row = connection.execute(select(users).where(users.c.user_id == user_id)).mappings().first()
+def by_user_id(connection, user_id, *, include_deleted=False):
+    query = select(users).where(users.c.user_id == user_id)
+    if not include_deleted:
+        query = query.where(_imported)
+    row = connection.execute(query).mappings().first()
     return dict(row) if row else None
 
 
@@ -27,7 +34,7 @@ def names_by_user_ids(connection, user_ids):
 
 
 def all_users(connection):
-    query = select(users).order_by(users.c.active.desc(), users.c.name, users.c.id)
+    query = select(users).where(_imported).order_by(users.c.active.desc(), users.c.name, users.c.id)
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
@@ -53,7 +60,7 @@ def roles_by_user(connection, user_pks=None):
 
 def save(connection, values, now):
     """按飞书 user_id 新增或更新人员；返回 (本地主键, 是否新增, 是否有变化)。"""
-    row = by_user_id(connection, values["user_id"])
+    row = by_user_id(connection, values["user_id"], include_deleted=True)
     fields = {
         key: values[key] for key in ("open_id", "union_id", "name", "avatar_url", "active", "inactive_reason")
     }
@@ -68,7 +75,22 @@ def save(connection, values, now):
     connection.execute(
         update(users).where(users.c.id == row["id"]).values(synced_at=now, updated_at=now, **fields)
     )
-    return row["id"], False, changed
+    return row["id"], row["inactive_reason"] == DELETED, changed
+
+
+def mark_deleted(connection, user_pk, now):
+    connection.execute(
+        update(users)
+        .where(users.c.id == user_pk)
+        .values(
+            active=False,
+            enabled=False,
+            inactive_reason=DELETED,
+            business_lines=[],
+            business_revision=users.c.business_revision + 1,
+            updated_at=now,
+        )
+    )
 
 
 def replace_departments(connection, user_pk, department_ids, now):

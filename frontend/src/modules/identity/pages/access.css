@@ -44,6 +44,10 @@
   justify-content: flex-end;
   gap: var(--space-small);
 }
+.identity-member-deletion {
+  margin-top: var(--space-control);
+  overflow-wrap: anywhere;
+}
 
 .identity-directory-layout {
   display: grid;

@@ -9,6 +9,10 @@ class ScopeSave(StrictModel):
     departmentIds: list[int] = Field(max_length=500)
 
 
+class UserDelete(StrictModel):
+    requestId: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class RolesSave(StrictModel):
     roles: list[str] = Field(max_length=10)
 

@@ -34,6 +34,10 @@ export const previewUserAccess = (id: number, roles: string[], customRoles: bool
   http<UserAccessPreview>(`/identity/users/${id}/access-preview`, "POST", { roles, customRoles });
 export const saveDepartmentRoles = (departmentId: number, roles: string[]) =>
   http<{ saved: boolean }>(`/identity/departments/${departmentId}/roles`, "PUT", { roles });
+export const deleteUser = async (id: number, requestId: string) => {
+  const result = await http<{ deleted: boolean }>(`/identity/users/${id}/delete`, "POST", { requestId });
+  if (result.deleted !== true) throw new Error("未收到删除确认，请刷新成员列表核实");
+};
 
 export const previewDirectory = () => http<DirectoryPreview>("/identity/directory/previews", "POST", {});
 export const queryDirectoryMembers = (

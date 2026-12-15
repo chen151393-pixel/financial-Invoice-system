@@ -85,6 +85,9 @@ export interface AccessUser {
   enabled: boolean;
   directoryActive: boolean;
   inactiveReason: string | null;
+  deletion?:
+    | { allowed: true; reason: null; requestId: string }
+    | { allowed: false; reason: string; requestId: null };
   customRoles: boolean;
   personalRoles: string[];
   roles: string[];
