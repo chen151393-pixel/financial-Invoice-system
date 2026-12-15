@@ -46,9 +46,13 @@ export interface EcommercePurchaseLine extends EcommerceLine {
   packingLineId: string;
 }
 
+export interface EcommercePurchaseGroup extends EcommercePurchaseLine {
+  members: EcommercePurchaseLine[];
+}
+
 export interface EcommerceDeclarationLine extends EcommerceLine {
   lineNo: string;
-  purchases: EcommercePurchaseLine[];
+  purchases: EcommercePurchaseGroup[];
 }
 
 export interface EcommerceReviewDetail {

@@ -112,7 +112,7 @@ export function EcommerceReviewPage() {
       key: "purchase",
       header: "子采购明细",
       render: (row) =>
-        row.orderCount ? `${row.orderCount} 张子采购单 · ${row.purchaseLineCount} 条采购行` : "—",
+        row.orderCount ? `${row.orderCount} 张子采购单 · ${row.purchaseLineCount} 条原始采购行` : "—",
     },
     {
       key: "status",

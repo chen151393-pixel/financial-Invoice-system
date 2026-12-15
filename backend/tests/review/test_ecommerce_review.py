@@ -1,12 +1,15 @@
 """核对海关审核真实生成的电商子采购，覆盖来源映射、留档与查询范围。"""
 
+from decimal import Decimal
+
 import pytest
 from backend.core.errors import ApiError
 from backend.modules.review.dto.ecommerce_review_dto import EcommerceReviewQuery
+from backend.modules.review.policy.purchase_display_policy import group_ecommerce_purchases
 from backend.modules.review.service.ecommerce_review_service import EcommerceReviewService
 from backend.modules.source.entity import logistics_declarations, purchase_order_lines
-from backend.tests.review.test_ecommerce_task_recovery import setup_case
-from backend.tests.review.test_logistics_customs_match import SCOPE, insert_source
+from backend.tests.review.test_ecommerce_task_recovery import approval_case, setup_case
+from backend.tests.review.test_logistics_customs_match import SCOPE, insert_source, row
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from sqlalchemy import select, update
 
@@ -83,3 +86,72 @@ def test_unknown_packing_line_and_changed_version_are_not_paired(schema_engine):
     detail = reader.detail(1)
     assert len(detail.unlinked) == 2 and not detail.lines[0].purchases
     assert "当前报关版本缺少有效海关审核" in detail.notice
+
+
+def test_merge_generated_lines_preserves_source_amounts_and_packing_ids(schema_engine):
+    item = row(1, "哑铃", "套", "300", "2832.90")
+    item["sources"] = [
+        {
+            "packingLineId": f"pack-{index}",
+            "purchaseOrderNo": f"PO20261211{index}",
+            "supplier": "电商供应商",
+            "skuCode": f"SKU-{index}",
+            "unit": "套",
+            "quantity": quantity,
+            "allocatedQuantity": quantity,
+            "taxIncludedUnitPrice": price,
+            "taxIncludedAmount": amount,
+        }
+        for index, (quantity, price, amount) in enumerate(
+            [("100", "10", "1000"), ("200", "12.00025", "2400.05")], 1
+        )
+    ]
+    with schema_engine.begin() as connection:
+        insert_source(connection, 1, rows=[item])
+    _, approvals, request = approval_case(schema_engine)
+    assert approvals.approve_batch(request, "admin").approved
+    reader = EcommerceReviewService(schema_engine, SCOPE)
+    (group,) = reader.detail(1).lines[0].purchases
+    assert (group.quantity, group.amount, group.unitPrice) == ("300", "3400.05", "11.334")
+    assert group.itemCode == "多种" and not group.packingLineId
+    assert [(line.packingLineId, line.itemCode, line.amount) for line in group.members] == [
+        ("pack-1", "SKU-1", "1000"),
+        ("pack-2", "SKU-2", "2400.05"),
+    ]
+    assert reader.listing(EcommerceReviewQuery()).items[0].purchaseLineCount == 2
+    with schema_engine.begin() as connection:
+        connection.execute(update(logistics_declarations).values(content_sha256="c" * 64))
+    detail = reader.detail(1)
+    assert len(detail.unlinked) == 2 and not detail.lines[0].purchases
+
+
+def test_group_separates_supplier_name_unit_and_currency_and_keeps_legacy_orders():
+    first = dict(
+        id=1,
+        supplier_id=1,
+        supplier_name="同名供应商",
+        declaration_name="纸箱",
+        unit="个",
+        currency="CNY",
+        order_no="PO1",
+        item_code="SKU",
+        specification="",
+        quantity=Decimal("1.5"),
+        amount=Decimal("10.01"),
+    )
+    rows = [
+        first,
+        dict(first, id=2, order_no="PO2"),
+        dict(first, id=3, supplier_id=2),
+        dict(first, id=4, declaration_name="纸袋"),
+        dict(first, id=5, unit="件"),
+        dict(first, id=6, currency="USD"),
+        dict(first, id=7, unit=""),
+        dict(first, id=8, unit=""),
+    ]
+    (merged, members), *single = group_ecommerce_purchases(rows)
+    assert merged["order_no"] == "PO1、PO2" and members == rows[:2]
+    assert merged["quantity"] == 3 and merged["amount"] == Decimal("20.02")
+    assert single == [(line, []) for line in rows[2:]]
+    ((incomplete, _),) = group_ecommerce_purchases([first, dict(first, id=2, amount=None)])
+    assert incomplete["amount"] is None and incomplete["unit_price"] is None

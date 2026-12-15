@@ -113,6 +113,7 @@ def detail(connection, scope, protocol, declaration_id):
         select(
             lines,
             orders.c.order_no,
+            orders.c.supplier_id,
             orders.c.currency,
             func.coalesce(suppliers.c.display_name, suppliers.c.name).label("supplier_name"),
         )

@@ -10,10 +10,12 @@ from backend.core.search_terms import search_terms
 from backend.modules.source.public import ecommerce_review_detail, ecommerce_review_listing
 
 from ..dao import customs_approval_dao, customs_receipt_dao
+from ..policy.purchase_display_policy import group_ecommerce_purchases
 from ..vo.ecommerce_review_vo import (
     EcommerceReviewDeclarationLine,
     EcommerceReviewDetail,
     EcommerceReviewPage,
+    EcommerceReviewPurchaseGroup,
     EcommerceReviewPurchaseLine,
     EcommerceReviewSummary,
 )
@@ -32,17 +34,17 @@ def _decimal_text(value):
     return digits.rstrip("0").rstrip(".") if "." in digits else digits
 
 
-def _purchase(row):
-    return EcommerceReviewPurchaseLine(
+def _purchase_fields(row):
+    return dict(
         id=str(row["id"]),
         orderNo=row["order_no"],
         supplier=row["supplier_name"] or "",
         packingLineId=row["source_line_key"] or "",
         itemCode=row["item_code"] or "",
-        name=row["item_name"] or "",
+        name=(row["declaration_name"] or row["item_name"] or "").strip(),
         model=row["specification"] or "",
         quantity=_decimal_text(row["quantity"]),
-        unit=row["unit"] or "",
+        unit=(row["unit"] or "").strip(),
         unitPrice=_decimal_text(row["unit_price"]),
         amount=_decimal_text(row["amount"]),
         currency=row["currency"] or "",
@@ -60,14 +62,13 @@ def _compare(snapshot, purchases, *, current_approval):
     linked = defaultdict(list)
     unlinked = []
     for row in purchases:
-        line = _purchase(row)
-        matches = by_packing.get(line.packingLineId, ())
+        matches = by_packing.get(row["source_line_key"], ())
         if current_approval and len(matches) == 1:
             index = next(iter(matches))
             if str(rows[index].get("sequence") or "") == str(row["line_no"] or ""):
-                linked[index].append(line)
+                linked[index].append(row)
                 continue
-        unlinked.append(line)
+        unlinked.append(EcommerceReviewPurchaseLine(**_purchase_fields(row)))
     notice = None
     if unlinked:
         notice = (
@@ -88,7 +89,13 @@ def _compare(snapshot, purchases, *, current_approval):
                 unitPrice=_decimal_text(row.get("unitPrice")),
                 amount=_decimal_text(row.get("totalAmount")),
                 currency=row.get("currency") or "",
-                purchases=linked[index],
+                purchases=[
+                    EcommerceReviewPurchaseGroup(
+                        **_purchase_fields(group),
+                        members=[EcommerceReviewPurchaseLine(**_purchase_fields(row)) for row in members],
+                    )
+                    for group, members in group_ecommerce_purchases(linked[index])
+                ],
             )
             for index, row in enumerate(rows)
         ],

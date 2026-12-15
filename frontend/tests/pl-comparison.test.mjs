@@ -77,14 +77,30 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
   };
   const detail = {
     lines: [
-      { ...base, lineNo: "06", quantity: "25", amount: "29.32", currency: "USD", purchases: [purchase] },
+      {
+        ...base,
+        lineNo: "06",
+        quantity: "25",
+        amount: "29.32",
+        currency: "USD",
+        purchases: [
+          {
+            ...purchase,
+            packingLineId: "",
+            quantity: "20",
+            amount: "100",
+            members: [purchase, { ...purchase, id: "9", packingLineId: "pack-9" }],
+          },
+        ],
+      },
       { ...base, id: "2", lineNo: "07", quantity: "2", amount: null, currency: "USD", purchases: [] },
     ],
     unlinked: [{ ...purchase, id: "8", orderNo: "EC-1-8" }],
     notice: "请核实箱单行与报关项号",
   };
   const html = renderToStaticMarkup(createElement(EcommerceReviewRows, { detail }));
-  assert.match(html, /USD 29\.32.*CNY 50/);
+  assert.match(html, /USD 29\.32.*合并 2 行.*CNY 100.*待核实关联.*CNY 50/);
+  assert.doesNotMatch(html, /pack-9/);
   assert.match(html, /报关项 06.*EC-1-2.*报关项 07.*待核实关联.*EC-1-8/);
   assert.match(html, /请核实箱单行与报关项号/);
 });

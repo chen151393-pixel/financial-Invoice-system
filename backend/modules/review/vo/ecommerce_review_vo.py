@@ -47,9 +47,13 @@ class EcommerceReviewPurchaseLine(EcommerceReviewLine):
     packingLineId: str
 
 
+class EcommerceReviewPurchaseGroup(EcommerceReviewPurchaseLine):
+    members: list[EcommerceReviewPurchaseLine]
+
+
 class EcommerceReviewDeclarationLine(EcommerceReviewLine):
     lineNo: str
-    purchases: list[EcommerceReviewPurchaseLine]
+    purchases: list[EcommerceReviewPurchaseGroup]
 
 
 class EcommerceReviewDetail(StrictModel):
