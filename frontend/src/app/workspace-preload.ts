@@ -10,6 +10,7 @@ const settlementOverview = () =>
 export const workspaceLoaders: Record<View | SubView, () => Promise<unknown>> = {
   workbench: () => import("./WorkbenchWorkspacePage"),
   finance: () => import("./ReviewWorkspacePage"),
+  "ecommerce-finance": () => import("./EcommerceReviewWorkspacePage"),
   "customs-match": () => import("./CustomsMatchWorkspacePage"),
   invoices: () => import("./InvoiceWorkspacePage"),
   match: () => import("./MatchingWorkspacePage"),

@@ -39,9 +39,10 @@ def grant(admin, headers, role, pages, revision=0):
 
 def test_customs_page_name_order_and_retired_page_grants():
     finance = [item for item in page_items() if item["group"] == "财务"]
-    assert [(item["code"], item["label"]) for item in finance[:2]] == [
+    assert [(item["code"], item["label"]) for item in finance[:3]] == [
         ("customs-match", "海关报关单比对"),
         ("finance", "外贸财务核对"),
+        ("ecommerce-finance", "电商财务核对"),
     ]
     assert "pl" not in PAGE_CODES
     assert effective_pages(["finance"], {"finance": {"pages": ["pl", "finance"]}}) == ["finance"]
@@ -137,7 +138,7 @@ def test_request_reuses_current_identity_but_next_request_checks_revocation(syst
 def test_role_configuration_versions_audit_and_persistence(system, context):
     _, admin, _, headers = system
     overview = admin.get("/api/identity/role-pages").json()
-    assert len(overview["pages"]) == 12
+    assert [page["code"] for page in overview["pages"]] == list(PAGE_CODES)
     assert all(page["assignable"] for page in overview["pages"])
     assert overview["roles"][0]["editable"] is False
     saved = grant(admin, headers, "finance", ["finance", "finance"])
@@ -400,6 +401,25 @@ def test_source_relation_rebuild_requires_sync_page(system, context):
         == 403
     )
     assert not context.ns.writes
+
+
+def test_ecommerce_review_permission_does_not_grant_trade_review(system, context):
+    app, admin, feishu, headers = system
+    user, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
+    query = "/api/review/ecommerce/query"
+    detail = "/api/review/ecommerce/declarations/1"
+    assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.get(detail).status_code == 403
+    assert grant(admin, headers, "finance", ["ecommerce-finance"]).status_code == 200
+    assert user.get("/api/session").json()["user"]["pages"] == ["ecommerce-finance"]
+    assert user.post(query, json={}, headers=headers).json()["items"] == []
+    assert user.get(detail).status_code == 404
+    invalid = user.post(query, json={"startDate": "2026-12-14", "endDate": "2026-12-01"}, headers=headers)
+    assert invalid.status_code == 400 and "开始日期不能晚于结束日期" in invalid.json()["error"]
+    assert user.post("/api/review/declarations/query", json={}, headers=headers).status_code == 403
+    assert grant(admin, headers, "finance", ["finance"], 1).status_code == 200
+    assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.get(detail).status_code == 403
 
 
 def test_customs_receipts_require_customs_match_page_not_finance(system, context):

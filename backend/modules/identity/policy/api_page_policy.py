@@ -31,6 +31,7 @@ PREFIXES = (
     ("/api/tasks", ("invoice-followup",)),
     ("/api/task", ("invoice-followup",)),
     ("/api/review/customs-receipts", ("customs-match",)),
+    ("/api/review/ecommerce", ("ecommerce-finance",)),
     ("/api/review", ("finance",)),
     ("/api/settlement", ("settlement",)),
     ("/api/invoices", ("invoices",)),

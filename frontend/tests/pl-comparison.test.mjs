@@ -12,6 +12,7 @@ let server,
   DeclarationRow,
   BatchApproveDialog,
   CustomsRows,
+  EcommerceReviewRows,
   ReviewDialog,
   PurchaseDialog,
   FinanceSearchForm,
@@ -33,6 +34,9 @@ before(async () => {
     "/src/modules/review/components/FinanceComparison.tsx",
   ));
   ({ CustomsRows } = await server.ssrLoadModule("/src/modules/review/components/CustomsRows.tsx"));
+  ({ EcommerceReviewRows } = await server.ssrLoadModule(
+    "/src/modules/review/components/EcommerceReviewRows.tsx",
+  ));
   ({ DeclarationRow } = await server.ssrLoadModule("/src/modules/review/components/DeclarationRow.tsx"));
   ({ BatchApproveDialog } = await server.ssrLoadModule(
     "/src/modules/review/components/BatchApproveDialog.tsx",
@@ -56,6 +60,35 @@ const render = (state = createPlComparisonState(), props = {}) =>
     createElement(PlComparison, { state, onRetry() {}, onFilter() {}, onReview() {}, ...props }),
   );
 const group = () => createPlComparisonState().result.groups[0];
+test("电商财务核对菜单单列，采购行紧随所属报关项并保留原币", () => {
+  const finance = navigation.find((item) => item.label === "财务").items;
+  const tradeIndex = finance.findIndex((item) => item.id === "finance");
+  assert.equal(finance[tradeIndex + 1].id, "ecommerce-finance");
+  assert.equal(viewPath("ecommerce-finance"), "/review/ecommerce");
+  const base = { id: "1", itemCode: "", name: "纸箱", model: "", unit: "个", unitPrice: null };
+  const purchase = {
+    ...base,
+    orderNo: "EC-1-2",
+    supplier: "甲供应商",
+    packingLineId: "pack-6",
+    quantity: "10",
+    amount: "50",
+    currency: "CNY",
+  };
+  const detail = {
+    lines: [
+      { ...base, lineNo: "06", quantity: "25", amount: "29.32", currency: "USD", purchases: [purchase] },
+      { ...base, id: "2", lineNo: "07", quantity: "2", amount: null, currency: "USD", purchases: [] },
+    ],
+    unlinked: [{ ...purchase, id: "8", orderNo: "EC-1-8" }],
+    notice: "请核实箱单行与报关项号",
+  };
+  const html = renderToStaticMarkup(createElement(EcommerceReviewRows, { detail }));
+  assert.match(html, /USD 29\.32.*CNY 50/);
+  assert.match(html, /报关项 06.*EC-1-2.*报关项 07.*待核实关联.*EC-1-8/);
+  assert.match(html, /请核实箱单行与报关项号/);
+});
+
 test("单位不一致卡展示后端计数，选中并提交独立筛选", async (t) => {
   const counts = {
     pending: 49,

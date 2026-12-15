@@ -35,6 +35,7 @@ from .service.ecommerce_contract_service import filenames as ecommerce_contract_
 from .service.logistics_declaration_reader import (
     declarations_by_ids as logistics_declarations_by_ids,
 )
+from .service.logistics_declaration_reader import ecommerce_review_detail, ecommerce_review_listing
 from .service.logistics_declaration_reader import invoicing_issues_by_ids as logistics_invoicing_issues_by_ids
 from .service.logistics_declaration_reader import sources_by_ids as logistics_declaration_sources_by_ids
 from .service.logistics_legacy_reader import logistics_legacy_state
@@ -56,6 +57,8 @@ __all__ = [
     "ecommerce_contract_preview",
     "ecommerce_contract_rows",
     "ecommerce_contract_names",
+    "ecommerce_review_listing",
+    "ecommerce_review_detail",
     "logistics_job_numbers",
     "logistics_run_counts",
     "supplier_owner_directory",

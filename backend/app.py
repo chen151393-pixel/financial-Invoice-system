@@ -65,6 +65,7 @@ from .modules.matching.service.proposal_service import ProposalService, on_invoi
 from .modules.matching.service.task_proposal_service import on_review_approved as on_task_review_approved
 from .modules.matching.service.workbench_service import WorkbenchService
 from .modules.review.controller.customs_receipt_controller import create_router as customs_receipt_router
+from .modules.review.controller.ecommerce_review_controller import create_router as ecommerce_review_router
 from .modules.review.controller.review_controller import create_router as review_router
 from .modules.review.policy.customs_import_policy import JSON_BODY_LIMITS as CUSTOMS_IMPORT_BODY_LIMITS
 from .modules.review.public import (
@@ -82,6 +83,7 @@ from .modules.review.service.customs_import_worker import CustomsImportWorker
 from .modules.review.service.customs_origin_refresh_service import on_logistics_origins_changed
 from .modules.review.service.customs_receipt_service import CustomsReceiptService
 from .modules.review.service.ecommerce_basis_service import on_ecommerce_orders_ready
+from .modules.review.service.ecommerce_review_service import EcommerceReviewService
 from .modules.review.service.purchase_basis_service import on_source_changed
 from .modules.review.service.review_service import ReviewService
 from .modules.review.service.task_release_service import on_finance_approved
@@ -458,6 +460,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     )
     app.state.review_calculation_worker = CalculationWorker(app.state.review_calculations)
     app.include_router(review_router(review))
+    app.include_router(ecommerce_review_router(EcommerceReviewService(engine, logistics_jobs.scope)))
     customs_receipts = CustomsReceiptService(
         engine,
         task_reader=review_task_outcomes,

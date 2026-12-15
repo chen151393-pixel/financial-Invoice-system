@@ -29,12 +29,16 @@ export function FinanceSearchForm({
   busy,
   onSearch,
   initial = EMPTY,
+  source = "ns",
 }: {
   busy: boolean;
   onSearch: (criteria: SearchCriteria) => void;
   initial?: SearchCriteria;
+  source?: "ns" | "logistics";
 }) {
   const [criteria, setCriteria] = useState(initial);
+  const logistics = source === "logistics";
+  const dateLabel = logistics ? "实际装柜日期" : "报关单创建日期";
   return (
     <FilterBar
       embedded
@@ -57,16 +61,18 @@ export function FinanceSearchForm({
       }
     >
       {FIELDS.map(([field, label, placeholder]) => (
-        <Field key={field} label={label} grow>
+        <Field key={field} label={logistics && field === "documentNo" ? "柜号 / 报关单号" : label} grow>
           <SearchInput
             name={field}
             value={criteria[field]}
-            placeholder={placeholder}
+            placeholder={
+              logistics && field === "documentNo" ? "输入柜号或真实报关单号，多条用逗号分隔" : placeholder
+            }
             onValueChange={(value) => setCriteria((current) => ({ ...current, [field]: value }))}
           />
         </Field>
       ))}
-      <Field label="报关单创建日期 从">
+      <Field label={`${dateLabel} 从`}>
         <input
           type="date"
           name="createdFrom"
@@ -78,7 +84,7 @@ export function FinanceSearchForm({
         <input
           type="date"
           name="createdTo"
-          aria-label="报关单创建日期 至"
+          aria-label={`${dateLabel} 至`}
           value={criteria.createdTo}
           onChange={(event) => setCriteria((current) => ({ ...current, createdTo: event.target.value }))}
         />

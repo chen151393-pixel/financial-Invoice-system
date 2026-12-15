@@ -6,6 +6,7 @@ PAGES = (
     ("workbench", "总体工作台", "工作空间", "查看业务概况与待办"),
     ("customs-match", "海关报关单比对", "财务", "导入海关回执并比对报关明细"),
     ("finance", "外贸财务核对", "财务", "报关与采购口径核对"),
+    ("ecommerce-finance", "电商财务核对", "财务", "比对物流报关项与生成的电商子采购行"),
     ("invoices", "进项发票", "财务", "查询发票与票面明细"),
     ("match", "发票比对", "财务", "查看发票与采购关联"),
     ("settlement", "结汇对账", "财务", "回款与报关金额核对、香港中转汇回"),
@@ -37,7 +38,9 @@ def default_pages(role):
     # 升级保留原页面范围，避免新版本突然阻断已启用成员；保存后按配置收窄。
     if role not in ROLES:
         return []
-    return list(PAGE_CODES if role == "admin" else PAGE_CODES[:-1])
+    if role == "admin":
+        return list(PAGE_CODES)
+    return [code for code in PAGE_CODES if code not in {"access", "ecommerce-finance"}]
 
 
 def effective_pages(roles, configurations):

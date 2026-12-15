@@ -13,6 +13,7 @@ import { RouteErrorPage } from "./RouteErrorPage";
 // 各页面按需加载；新增页面只在这里登记路由。
 const WorkbenchWorkspacePage = lazy(() => import("./WorkbenchWorkspacePage"));
 const ReviewWorkspacePage = lazy(() => import("./ReviewWorkspacePage"));
+const EcommerceReviewWorkspacePage = lazy(() => import("./EcommerceReviewWorkspacePage"));
 const CustomsMatchWorkspacePage = lazy(() => import("./CustomsMatchWorkspacePage"));
 const CustomsDemoWorkspacePage = lazy(() => import("./CustomsDemoWorkspacePage"));
 const SettlementWorkspacePage = lazy(() => import("./SettlementWorkspacePage"));
@@ -66,6 +67,10 @@ export const router = createBrowserRouter([
         children: [
           { path: paths.workbench, element: page("workbench", "总体工作台", <WorkbenchWorkspacePage />) },
           { path: paths.review, element: page("finance", "外贸财务核对", <ReviewWorkspacePage />) },
+          {
+            path: paths.reviewEcommerce,
+            element: page("ecommerce-finance", "电商财务核对", <EcommerceReviewWorkspacePage />),
+          },
           {
             path: paths.reviewCustoms,
             element: page("customs-match", "海关报关单比对", <CustomsMatchWorkspacePage />),

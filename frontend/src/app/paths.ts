@@ -3,6 +3,7 @@ export const paths = {
   login: "/login",
   workbench: "/workbench",
   review: "/review",
+  reviewEcommerce: "/review/ecommerce",
   // 海关比对独立页面
   reviewCustoms: "/review/customs",
   // 独立的外贸 / 电商工作区示例，不接入正式业务数据。
@@ -106,6 +107,7 @@ export type View =
   | "match"
   | "sync"
   | "finance"
+  | "ecommerce-finance"
   | "customs-match"
   | "settlement"
   | "invoice-followup"
@@ -120,6 +122,7 @@ const viewPaths: Record<View, string> = {
   match: paths.matching,
   sync: paths.sync,
   finance: paths.review,
+  "ecommerce-finance": paths.reviewEcommerce,
   "customs-match": paths.reviewCustoms,
   settlement: paths.settlementOverview,
   "invoice-followup": paths.tasks,

@@ -6,8 +6,10 @@
 
 from decimal import Decimal, InvalidOperation
 
+from backend.integrations.logistics.contract import FINAL_PROTOCOL
+
+from ..dao import ecommerce_review_dao, logistics_declaration_source_dao
 from ..dao import logistics_declaration_dao as dao
-from ..dao import logistics_declaration_source_dao
 from ..policy.logistics_invoicing_policy import invoicing_issues
 
 
@@ -29,6 +31,14 @@ def invoicing_issues_by_ids(connection, ids):
     return {
         row["id"]: invoicing_issues(row["snapshot"] or {}) for row in dao.heads_by_ids(connection, wanted)
     }
+
+
+def ecommerce_review_listing(connection, scope, **filters):
+    return ecommerce_review_dao.listing(connection, scope, FINAL_PROTOCOL, **filters)
+
+
+def ecommerce_review_detail(connection, scope, declaration_id):
+    return ecommerce_review_dao.detail(connection, scope, FINAL_PROTOCOL, declaration_id)
 
 
 def _declaration(row):
