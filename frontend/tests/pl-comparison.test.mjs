@@ -88,7 +88,15 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
             ...purchase,
             packingLineId: "",
             quantity: "20",
-            amount: "100",
+            amount: "100.00",
+            unitPrice: "5.00",
+            contract: {
+              taskId: "503",
+              orderId: "2388",
+              filename: "1836_甲供应商.xlsx",
+              number: "1",
+              lineNos: ["06"],
+            },
             members: [purchase, { ...purchase, id: "9", packingLineId: "pack-9" }],
           },
         ],
@@ -99,7 +107,18 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
     notice: "请核实箱单行与报关项号",
   };
   const html = renderToStaticMarkup(createElement(EcommerceReviewRows, { detail }));
-  assert.match(html, /USD 29\.32.*合并 2 行.*CNY 100.*待核实关联.*CNY 50/);
+  assert.match(
+    html,
+    /USD 29\.32.*合同行 1.*合并 2 行.*5\.00.*CNY 100\.00.*1836_甲供应商.xlsx.*待核实关联.*CNY 50/,
+  );
+  assert.doesNotMatch(html, /预览合同/);
+  const allowed = renderToStaticMarkup(
+    createElement(EcommerceReviewRows, {
+      detail,
+      contractButton: ({ taskId, orderId }) => createElement("button", null, `预览合同 ${taskId}/${orderId}`),
+    }),
+  );
+  assert.match(allowed, /预览合同 503\/2388/);
   assert.doesNotMatch(html, /pack-9/);
   assert.match(html, /报关项 06.*EC-1-2.*报关项 07.*待核实关联.*EC-1-8/);
   assert.match(html, /请核实箱单行与报关项号/);

@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { http } from "../../shared/api/http";
 import type { SearchCriteria } from "./components/FinanceSearchForm";
 
@@ -46,7 +47,16 @@ export interface EcommercePurchaseLine extends EcommerceLine {
   packingLineId: string;
 }
 
+export type ContractButton = ComponentType<{ taskId: string; orderId: string }>;
+
 export interface EcommercePurchaseGroup extends EcommercePurchaseLine {
+  contract: {
+    orderId: string;
+    taskId: string;
+    filename: string;
+    number: string;
+    lineNos: string[];
+  } | null;
   members: EcommercePurchaseLine[];
 }
 

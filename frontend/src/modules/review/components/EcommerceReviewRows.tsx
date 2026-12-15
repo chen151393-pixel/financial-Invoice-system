@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Column } from "../../../shared/components/ui";
 import { Alert, Badge, Button, DataTable, Dialog, EmptyState } from "../../../shared/components/ui";
 import type {
+  ContractButton,
   EcommerceDeclarationLine,
   EcommercePurchaseGroup,
   EcommercePurchaseLine,
@@ -49,7 +50,13 @@ const detailColumns: Column<Row>[] = [
   },
 ];
 
-export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail }) {
+export function EcommerceReviewRows({
+  detail,
+  contractButton: ContractPreview,
+}: {
+  detail: EcommerceReviewDetail;
+  contractButton?: ContractButton;
+}) {
   const [selected, setSelected] = useState<EcommercePurchaseGroup | null>(null);
   const source: Column<Row> = {
     key: "source",
@@ -62,7 +69,7 @@ export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail 
         </span>
       ) : row.linked ? (
         <span className="fr-tree fr-tree--purchase">
-          子采购行
+          {row.line.contract ? `合同行 ${row.line.contract.number}` : "子采购行"}
           {!!row.line.members?.length && (
             <Button
               size="sm"
@@ -79,6 +86,26 @@ export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail 
         <Badge tone="warning">待核实关联</Badge>
       ),
   };
+  const contract: Column<Row> = {
+    key: "contract",
+    header: "子采购合同",
+    render: (row) => {
+      if (row.kind === "declaration" || !row.linked) return "—";
+      const ref = row.line.contract;
+      if (!ref) return <small>暂无可核实合同</small>;
+      return (
+        <>
+          <span>{ref.filename}</span>
+          {ref.lineNos.length > 1 && (
+            <small>
+              报关项 {ref.lineNos.join("、")} 共用，量价列于第 {ref.lineNos[0]} 项
+            </small>
+          )}
+          {ContractPreview && <ContractPreview taskId={ref.taskId} orderId={ref.orderId} />}
+        </>
+      );
+    },
+  };
   const rows: Row[] = detail.lines.flatMap((line): Row[] => [
     { kind: "declaration", line, key: `declaration-${line.id}` },
     ...line.purchases.map(
@@ -86,7 +113,7 @@ export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail 
         kind: "purchase",
         linked: true,
         line: purchase,
-        key: `purchase-${purchase.id}`,
+        key: `purchase-${line.id}-${purchase.id}`,
       }),
     ),
   ]);
@@ -102,13 +129,13 @@ export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail 
       )}
       {rows.length ? (
         <DataTable
-          label="电商报关行与子采购行"
-          columns={[source, ...detailColumns]}
+          label="电商报关行与子采购合同行"
+          columns={[source, ...detailColumns, contract]}
           rows={rows}
           rowKey={(row) => row.key}
           rowTone={(row) => (row.kind === "purchase" ? "accent" : undefined)}
           density="compact"
-          minWidth={1050}
+          minWidth={1200}
         />
       ) : (
         <EmptyState title="暂无报关与采购明细" />

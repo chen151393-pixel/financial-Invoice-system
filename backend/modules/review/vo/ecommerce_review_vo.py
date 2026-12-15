@@ -47,7 +47,16 @@ class EcommerceReviewPurchaseLine(EcommerceReviewLine):
     packingLineId: str
 
 
+class EcommerceContractRef(StrictModel):
+    orderId: str
+    taskId: str
+    filename: str
+    number: str
+    lineNos: list[str]
+
+
 class EcommerceReviewPurchaseGroup(EcommerceReviewPurchaseLine):
+    contract: EcommerceContractRef | None = None
     members: list[EcommerceReviewPurchaseLine]
 
 

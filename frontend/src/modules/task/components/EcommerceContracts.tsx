@@ -69,7 +69,9 @@ function ContractLines({ rows }: { rows: EcommerceContractRow[] }) {
 
 type Preview = ContractPreview & { orderId: string };
 
-export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy: boolean }) {
+const note = "合同单价显示两位小数，反乘数量可能有尾差。含税金额按采购来源汇总。";
+
+function useContractFiles(detail: TaskDetail | string, disabled: boolean) {
   const [preview, setPreview] = useState<Preview>();
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
@@ -97,6 +99,75 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
     }
   }
 
+  const blocked = disabled || !!pending;
+  const dialog = preview && (
+    <Dialog
+      title="合同预览"
+      className="it-contract-dialog"
+      busy={!!pending}
+      onClose={() => {
+        setPreview(undefined);
+        setError("");
+      }}
+      actions={
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={blocked}
+          onClick={() => void run("download", preview.orderId)}
+        >
+          {pending ? "下载中…" : "下载 Excel"}
+        </Button>
+      }
+    >
+      <p className="it-help">
+        {preview.filename} · {note}
+      </p>
+      {preview.hasStamp === false && <Alert tone="warning">需方尚未配置印章，下载的合同为无章版本。</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="it-contract-sheet" role="region" aria-label="合同工作表，可横向滚动">
+        <table aria-label="采购合同正文">
+          <tbody>
+            {preview.rows.map((cells, i) => (
+              <tr key={i}>
+                {cells.map((cell, j) => (
+                  <td key={j} rowSpan={cell.rowSpan} colSpan={cell.colSpan}>
+                    {cell.text}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Dialog>
+  );
+  return { pending, blocked, run, dialog, error: preview ? "" : error };
+}
+
+export function ReviewContractButton({ taskId, orderId }: { taskId: string; orderId: string }) {
+  const { blocked, run, error, dialog } = useContractFiles(taskId, false);
+  return (
+    <>
+      <Button
+        size="sm"
+        aria-haspopup="dialog"
+        disabled={blocked}
+        onClick={() => void run("preview", orderId)}
+      >
+        {blocked ? "处理中…" : "预览合同"}
+      </Button>
+      {error && <Alert tone="danger">{error}</Alert>}
+      {dialog}
+    </>
+  );
+}
+
+export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy: boolean }) {
+  const { pending, blocked, run, error, dialog } = useContractFiles(
+    detail,
+    busy || !detail.contractAccess?.allowed,
+  );
   // 同名合同也按子采购单 ID 分组，旧版接口缺少 ID 时按单号展示。
   const orders = new Map<string, EcommerceContractRow[]>();
   for (const row of detail.contractRows ?? []) {
@@ -107,8 +178,6 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
   }
   const missingOrderId = [...orders.values()].some(([row]) => !row.orderId);
   const unavailable = orders.size > 0 && (detail.contractAccess == null || missingOrderId);
-  const blocked = busy || !!pending || !detail.contractAccess?.allowed;
-  const note = "合同单价显示两位小数，反乘数量可能有尾差。含税金额按采购来源汇总。";
   return (
     <section className="it-materials__section" aria-label="子采购合同">
       <div className="it-materials__heading">
@@ -133,7 +202,7 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
       ) : (
         <span className="it-help">{note}</span>
       )}
-      {error && !preview && <Alert tone="danger">{error}</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
       {Array.from(orders, ([key, rows]) => {
         const id = rows[0].orderId;
         return (
@@ -158,50 +227,7 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
           </div>
         );
       })}
-      {preview && (
-        <Dialog
-          title="合同预览"
-          className="it-contract-dialog"
-          busy={!!pending}
-          onClose={() => {
-            setPreview(undefined);
-            setError("");
-          }}
-          actions={
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={blocked}
-              onClick={() => void run("download", preview.orderId)}
-            >
-              {pending ? "下载中…" : "下载 Excel"}
-            </Button>
-          }
-        >
-          <p className="it-help">
-            {preview.filename} · {note}
-          </p>
-          {preview.hasStamp === false && (
-            <Alert tone="warning">需方尚未配置印章，下载的合同为无章版本。</Alert>
-          )}
-          {error && <Alert tone="danger">{error}</Alert>}
-          <div className="it-contract-sheet" role="region" aria-label="合同工作表，可横向滚动">
-            <table aria-label="采购合同正文">
-              <tbody>
-                {preview.rows.map((cells, i) => (
-                  <tr key={i}>
-                    {cells.map((cell, j) => (
-                      <td key={j} rowSpan={cell.rowSpan} colSpan={cell.colSpan}>
-                        {cell.text}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Dialog>
-      )}
+      {dialog}
     </section>
   );
 }

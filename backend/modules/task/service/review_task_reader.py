@@ -2,8 +2,42 @@
 
 from collections import defaultdict
 
+from backend.modules.source.public import ecommerce_contract_names, ecommerce_contract_rows
+
 from ..dao import task_dao, task_line_dao
+from .basis_guard import changed_task_ids
 from .supplier_scope_reader import notify_for_suppliers
+
+
+def review_contracts(connection, approval_id, declaration_id, scope, expected):
+    """只返回有效审核下采购行集合完全相符的单任务合同，沿用任务详情的合同行。"""
+    tasks = [
+        task["id"]
+        for task in task_dao.by_customs_approvals(connection, [approval_id])
+        if task["logistics_declaration_id"] == declaration_id and task["source_scope"] == scope
+    ]
+    lines = task_line_dao.by_tasks(connection, tasks)
+    if not lines:
+        return {}
+    changed = changed_task_ids(connection, lines)
+    by_order = defaultdict(lambda: defaultdict(set))
+    for line in lines:
+        by_order[line["purchase_order_id"]][line["task_id"]].add(line["purchase_line_id"])
+    owners = {
+        order: task
+        for order, candidates in by_order.items()
+        for task, ids in candidates.items()
+        if len(candidates) == 1 and task not in changed and ids == expected.get(order)
+    }
+    if not owners:
+        return {}
+    names = ecommerce_contract_names(connection, list(owners))
+    rows = ecommerce_contract_rows(connection, list(owners))
+    return {
+        order: {"taskId": str(task), "filename": names[order], "items": rows[order]}
+        for order, task in owners.items()
+        if names.get(order) and rows.get(order)
+    }
 
 
 def review_task_outcomes(connection, lines, *, customs_approval_ids=None):

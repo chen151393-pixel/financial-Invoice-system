@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button, ErrorState, Skeleton } from "../../../shared/components/ui";
-import { getEcommerceReviewDetail, type EcommerceReviewDetail } from "../ecommerce-review-api";
+import {
+  getEcommerceReviewDetail,
+  type ContractButton,
+  type EcommerceReviewDetail,
+} from "../ecommerce-review-api";
 import { EcommerceReviewRows } from "./EcommerceReviewRows";
 
 type State =
@@ -8,7 +12,13 @@ type State =
   | { kind: "ready"; data: EcommerceReviewDetail }
   | { kind: "error"; message: string };
 
-export function EcommerceReviewDetails({ id }: { id: string }) {
+export function EcommerceReviewDetails({
+  id,
+  contractButton,
+}: {
+  id: string;
+  contractButton?: ContractButton;
+}) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -44,5 +54,5 @@ export function EcommerceReviewDetails({ id }: { id: string }) {
       />
     );
   }
-  return <EcommerceReviewRows detail={state.data} />;
+  return <EcommerceReviewRows detail={state.data} contractButton={contractButton} />;
 }

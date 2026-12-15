@@ -10,6 +10,7 @@ from backend.core.search_terms import search_terms
 from backend.modules.source.public import ecommerce_review_detail, ecommerce_review_listing
 
 from ..dao import customs_approval_dao, customs_receipt_dao
+from ..mapper.ecommerce_contract_mapper import contract_group, contract_groups
 from ..policy.purchase_display_policy import group_ecommerce_purchases
 from ..vo.ecommerce_review_vo import (
     EcommerceReviewDeclarationLine,
@@ -51,7 +52,7 @@ def _purchase_fields(row):
     )
 
 
-def _compare(snapshot, purchases, *, current_approval):
+def _compare(snapshot, purchases, *, current_approval, contracts):
     rows = snapshot.get("rows") or []
     # 同一箱单行只允许落到一个报关项，并且项号必须与生成时记录一致。
     by_packing = defaultdict(set)
@@ -61,6 +62,7 @@ def _compare(snapshot, purchases, *, current_approval):
                 by_packing[str(packing)].add(index)
     linked = defaultdict(list)
     unlinked = []
+    unresolved_orders = set()
     for row in purchases:
         matches = by_packing.get(row["source_line_key"], ())
         if current_approval and len(matches) == 1:
@@ -68,7 +70,27 @@ def _compare(snapshot, purchases, *, current_approval):
             if str(rows[index].get("sequence") or "") == str(row["line_no"] or ""):
                 linked[index].append(row)
                 continue
+        unresolved_orders.add(row["purchase_order_id"])
         unlinked.append(EcommerceReviewPurchaseLine(**_purchase_fields(row)))
+    # 箱单关联有歧义的订单不能把整份合同挂到剩余报关项上。
+    contracts = {key: value for key, value in contracts.items() if key not in unresolved_orders}
+    originals = {
+        str(row["id"]): EcommerceReviewPurchaseLine(**_purchase_fields(row))
+        for row in purchases
+        if row["purchase_order_id"] in contracts
+    }
+    by_item = contract_groups(linked, contracts)
+
+    def display_rows(index):
+        for ref, item, primary in by_item[index]:
+            yield contract_group(ref, item, primary, originals)
+        pending = [row for row in linked[index] if row["purchase_order_id"] not in contracts]
+        for group, members in group_ecommerce_purchases(pending):
+            yield EcommerceReviewPurchaseGroup(
+                **_purchase_fields(group),
+                members=[EcommerceReviewPurchaseLine(**_purchase_fields(row)) for row in members],
+            )
+
     notice = None
     if unlinked:
         notice = (
@@ -89,13 +111,7 @@ def _compare(snapshot, purchases, *, current_approval):
                 unitPrice=_decimal_text(row.get("unitPrice")),
                 amount=_decimal_text(row.get("totalAmount")),
                 currency=row.get("currency") or "",
-                purchases=[
-                    EcommerceReviewPurchaseGroup(
-                        **_purchase_fields(group),
-                        members=[EcommerceReviewPurchaseLine(**_purchase_fields(row)) for row in members],
-                    )
-                    for group, members in group_ecommerce_purchases(linked[index])
-                ],
+                purchases=list(display_rows(index)),
             )
             for index, row in enumerate(rows)
         ],
@@ -105,9 +121,10 @@ def _compare(snapshot, purchases, *, current_approval):
 
 
 class EcommerceReviewService:
-    def __init__(self, engine, logistics_scope):
+    def __init__(self, engine, logistics_scope, contract_reader):
         self.engine = engine
         self.logistics_scope = logistics_scope
+        self.contract_reader = contract_reader
 
     def _require_engine(self):
         if self.engine is None:
@@ -167,6 +184,16 @@ class EcommerceReviewService:
                 approval = receipt and customs_approval_dao.current(
                     connection, receipt, declaration_id, head["content_sha256"]
                 )
-                return _compare(head["snapshot"], purchases, current_approval=bool(approval))
+                contracts = {}
+                if approval and purchases:
+                    expected = defaultdict(set)
+                    for row in purchases:
+                        expected[row["purchase_order_id"]].add(row["id"])
+                    contracts = self.contract_reader(
+                        connection, approval["id"], declaration_id, self.logistics_scope, expected
+                    )
+                return _compare(
+                    head["snapshot"], purchases, current_approval=bool(approval), contracts=contracts
+                )
         except SQLAlchemyError:
             raise ApiError(503, "电商报关明细读取失败，请稍后重试") from None

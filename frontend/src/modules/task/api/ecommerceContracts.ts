@@ -1,7 +1,10 @@
 import { http, httpFile } from "../../../shared/api/http";
 import type { ContractPreview, TaskDetail } from "../types/task";
 
-function scope(detail: TaskDetail) {
+type ContractTarget = TaskDetail | string;
+
+function scope(detail: ContractTarget) {
+  if (typeof detail === "string") return {};
   return {
     grouped: !!detail.grouped,
     completed: detail.task.status === "completed",
@@ -9,24 +12,21 @@ function scope(detail: TaskDetail) {
   };
 }
 
-export function previewContract(detail: TaskDetail, orderId: string, signal: AbortSignal) {
-  return http<ContractPreview>(
-    `/task/${detail.task.id}/contracts/${orderId}/preview`,
-    "POST",
-    scope(detail),
-    signal,
-  );
+export function previewContract(detail: ContractTarget, orderId: string, signal: AbortSignal) {
+  const taskId = typeof detail === "string" ? detail : detail.task.id;
+  return http<ContractPreview>(`/task/${taskId}/contracts/${orderId}/preview`, "POST", scope(detail), signal);
 }
 
 export async function downloadContracts(
-  detail: TaskDetail,
+  detail: ContractTarget,
   signal: AbortSignal,
   orderId?: string,
   previewSha256?: string,
 ) {
   const suffix = orderId ? `${orderId}/download` : "archive";
+  const taskId = typeof detail === "string" ? detail : detail.task.id;
   const file = await httpFile(
-    `/task/${detail.task.id}/contracts/${suffix}`,
+    `/task/${taskId}/contracts/${suffix}`,
     { ...scope(detail), previewSha256 },
     signal,
   );

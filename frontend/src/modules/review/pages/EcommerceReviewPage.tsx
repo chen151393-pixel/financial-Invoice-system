@@ -24,6 +24,7 @@ import { FinanceSearchForm } from "../components/FinanceSearchForm";
 import { ReviewListToolbar } from "../components/ReviewListToolbar";
 import {
   queryEcommerceReview,
+  type ContractButton,
   type EcommerceReviewQuery,
   type EcommerceReviewResult,
   type EcommerceReviewStatus,
@@ -42,7 +43,7 @@ type State =
   | { kind: "ready"; data: EcommerceReviewResult }
   | { kind: "error"; message: string };
 
-export function EcommerceReviewPage() {
+export function EcommerceReviewPage({ contractButton }: { contractButton?: ContractButton }) {
   const [params] = useSearchParams();
   const [query, setQuery] = useState<EcommerceReviewQuery>({
     supplierName: params.get("supplierName") || "",
@@ -213,6 +214,7 @@ export function EcommerceReviewPage() {
                       <EcommerceReviewDetails
                         key={`${row.sourceVersion}:${row.purchaseLineCount}`}
                         id={row.id}
+                        contractButton={contractButton}
                       />
                     </div>
                   ) : null

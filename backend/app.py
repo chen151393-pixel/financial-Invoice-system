@@ -209,7 +209,7 @@ from .modules.task.controller.supplier_group_controller import create_router as 
 from .modules.task.controller.supplier_owner_controller import create_router as supplier_owner_router
 from .modules.task.controller.supplier_task_controller import create_router as supplier_task_router
 from .modules.task.controller.task_controller import create_router as task_router
-from .modules.task.public import review_task_outcomes
+from .modules.task.public import review_contracts, review_task_outcomes
 from .modules.task.service.closure_service import ClosureService, on_lines_closed_by_difference
 from .modules.task.service.contract_context_reader import ContractContextReader
 from .modules.task.service.contract_worker import ContractWorker
@@ -460,7 +460,9 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     )
     app.state.review_calculation_worker = CalculationWorker(app.state.review_calculations)
     app.include_router(review_router(review))
-    app.include_router(ecommerce_review_router(EcommerceReviewService(engine, logistics_jobs.scope)))
+    app.include_router(
+        ecommerce_review_router(EcommerceReviewService(engine, logistics_jobs.scope, review_contracts))
+    )
     customs_receipts = CustomsReceiptService(
         engine,
         task_reader=review_task_outcomes,
