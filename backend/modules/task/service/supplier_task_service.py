@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 
-from ..dao import document_dao, notification_dao, supplier_task_dao, task_line_dao
+from ..dao import document_dao, notification_dao, supplier_task_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
 from ..mapper import invoice_file_mapper
 from ..mapper.task_detail_mapper import sections
@@ -68,7 +68,12 @@ class SupplierTaskService:
             with self.engine.connect() as connection:
                 rows = supplier_task_dao.by_anchor(connection, anchor_id, completed=completed)
                 if not rows:
-                    raise ApiError(404, "供应商当前开票任务不存在，请返回列表刷新")
+                    anchor = task_dao.get(connection, anchor_id)
+                    if anchor is None or anchor["status"] != "superseded":
+                        raise ApiError(404, "供应商当前开票任务不存在，请返回列表刷新")
+                    # 旧链接失去合并范围后仍可查原任务及通知历史。
+                    details, _ = self.tasks.details(connection, [anchor], scope_member=False)
+                    return details[0]
                 details, data = self.tasks.details(connection, rows)
                 token = revision(
                     connection, rows, lines=data["lines"], documents=data["documents"], latest=data["latest"]

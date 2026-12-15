@@ -406,6 +406,22 @@ def test_http_supplier_routes_require_session_and_preserve_scope(grouped, contex
         saved = client.post(path + "/notification/draft", headers=headers, json=request)
         assert saved.status_code == 200 and len(saved.json()["notification"]["taskIds"]) == 2
         assert client.get("/api/task/supplier-tasks/0").status_code == 400
+        missing = max(task["id"] for task in tasks) + 1
+        assert client.get(f"/api/task/supplier-tasks/{missing}").status_code == 404
+
+        with engine.begin() as connection:
+            connection.execute(update(task_table).values(status="superseded"))
+        history = client.get(path)
+        assert history.status_code == 200
+        detail = history.json()
+        assert detail["task"]["id"] == str(anchor)
+        assert detail["sourceStatus"] == "superseded" and not detail["grouped"]
+        assert detail["notification"]["message"] == request["message"]
+        assert not detail["notification"]["edit"]["allowed"]
+        assert not detail["notification"]["send"]["allowed"]
+        assert not detail["notification"]["record"]["allowed"]
+        request["requestId"] = str(uuid4())
+        assert client.post(path + "/notification/draft", headers=headers, json=request).status_code == 404
 
 
 def test_new_pending_member_invalidates_saved_send_scope(grouped, ns, engine, app_services):

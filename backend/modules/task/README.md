@@ -114,7 +114,7 @@
 
 多任务报关单返回 `supplierCount` 与 `members`。电商报关单卡片使用 `TaskSummary.containerNo` 和采购抬头作为标题，下方将同单且同办理组的任务合成一行，展示合同份数及待收金额。该行的批量登记提交返回的成员编号 `notifyMemberIds`（请求字段 `memberIds`）和范围版本，后端在同单同组中核对原任务并按行登记。供应商卡片仍按完整办理组登记。同组多笔待通知电商任务通过供应商合并详情保存和发送，一次取齐待通知成员的合同。
 
-- `GET /api/task/supplier-tasks/{taskId}`：以原任务为锚点读取完整进行中范围，无进行中任务时回看完成范围；`?completed=true` 明确读取已完成范围。返回 `grouped/memberTasks/scopeRevision/notificationTaskId`，资料和应开行携带原 `taskId`，报关资料另带 `recordNumber`。原任务详情接口保持可用。
+- `GET /api/task/supplier-tasks/{taskId}`：以原任务为锚点读取完整进行中范围，无进行中任务时回看完成范围；`?completed=true` 明确读取已完成范围。返回 `grouped/memberTasks/scopeRevision/notificationTaskId`，资料和应开行携带原 `taskId`，报关资料另带 `recordNumber`。已被替代的锚点找不到合并范围时，返回该任务的只读历史详情（`grouped=false`、`sourceStatus=superseded`）；不存在的任务仍返回 404。
 - `POST /api/task/supplier-tasks/{taskId}/notification/draft`：原草稿参数加 `scopeRevision` 与 UUID `requestId`。短事务锁定成员、复核版本，每个待通知原任务追加通知版本；`task_events` 的 `supplier_notice_scope` 事件固定成员任务与通知 ID、根执行任务、请求摘要。相同请求可核实重放，范围变化返回 409。已通知或进入收票的成员只展示，不再加入新通知。
 - `POST /api/task/supplier-tasks/{taskId}/notification/record`：原登记参数加 `scopeRevision`，同一事务确认固定范围全部成员，失败整批回滚。保存过多成员合并草稿后，单任务保存、单任务登记与列表批量登记均提示进入合并详情，防止仅改部分成员。
 - 企微继续使用现有预览、提交、回执与核实接口，`notificationTaskId` 指向根执行任务。快照固定全部通知成员、审核版本、依据、正文与合同；上传前后重新校验，附上全部范围内的子采购合同。合同同单不同源/不同摘要时阻止发送；超过现有 9 附件上限时明确拒绝，不截断。未决执行保护全部成员及重审核后继；仅确认目标群回执后登记各原通知。结果未知时继续禁止重发。
