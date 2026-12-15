@@ -47,6 +47,7 @@ class DirectoryPlan(StrictModel):
     addedCount: int
     retainedCount: int
     removedNames: list[str]
+    restoredNames: list[str]
     departmentNames: list[str]
     userNames: list[str]
     unavailableCount: int

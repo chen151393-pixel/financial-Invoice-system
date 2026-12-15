@@ -40,6 +40,11 @@ export function DirectoryConfirmation({
             {plan.removedNames.join("、")}。确认后这些人员无法登录，现有会话在下一次请求失效。
           </Alert>
         )}
+        {!!plan.restoredNames?.length && (
+          <Alert tone="warning" title={`将重新导入已删除成员（${plan.restoredNames.length} 人）`}>
+            {plan.restoredNames.join("、")}。重新导入后需重新授权并启用。
+          </Alert>
+        )}
         {plan.unavailableCount > 0 && (
           <Alert tone="warning">
             范围内有 {plan.unavailableCount} 人离职、冻结或未激活，导入后也不能启用。

@@ -48,7 +48,7 @@ def selected_members(payload, selection):
     }
 
 
-def persist(connection, payload, selection, now):
+def persist(connection, payload, selection, now, *, restore_deleted=False):
     counts = {
         "departments": department_dao.save_all(connection, payload["departments"], now),
         "users_added": 0,
@@ -56,8 +56,13 @@ def persist(connection, payload, selection, now):
         "users_deactivated": 0,
     }
     department_ids = {d["open_department_id"]: d["id"] for d in department_dao.all_departments(connection)}
+    members = selected_members(payload, selection)
+    if not restore_deleted:
+        # 只有经预览确认的导入能恢复本地删除的账号。
+        for user_id in user_dao.deleted_user_ids(connection):
+            members.pop(user_id, None)
     seen = set()
-    for member in selected_members(payload, selection).values():
+    for member in members.values():
         values = {**member, "active": member["inactive_reason"] is None}
         pk, added, changed = user_dao.save(connection, values, now)
         changed = (

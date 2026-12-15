@@ -36,7 +36,7 @@ export function MemberDeletionDialog({
           {user.departments.length > 0 && `（${user.departments.join("、")}）`}？
         </div>
         <Alert tone="warning">
-          删除后将清除该成员的个人角色和负责业务。重新导入后需重新授权并启用。
+          删除后将注销此成员的会话，清除个人角色和负责业务。需要恢复时，请在飞书同步页面确认重新导入，再授权并启用。
           飞书通讯录和历史业务记录会保留。
         </Alert>
         {error && <Alert tone="danger">{error}</Alert>}

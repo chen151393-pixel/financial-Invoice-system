@@ -167,6 +167,7 @@ class DirectoryPreviewService:
         chosen = directory_snapshot.selected_members(row["payload"], selection)
         existing = user_dao.all_users(connection)
         known = {u["user_id"] for u in existing}
+        restored = chosen.keys() & user_dao.deleted_user_ids(connection)
         removed = [u for u in existing if u["active"] and u["user_id"] not in chosen]
         if any(u["user_id"] == feishu_user_id(actor) for u in removed):
             raise ApiError(400, "不能将当前管理员移出同步范围，请由其他管理员操作")
@@ -176,6 +177,7 @@ class DirectoryPreviewService:
             "addedCount": len(chosen.keys() - known),
             "retainedCount": len(chosen.keys() & known),
             "removedNames": [u["name"] for u in removed],
+            "restoredNames": sorted(chosen[user_id]["name"] for user_id in restored),
             "departmentNames": [
                 d["name"]
                 for d in row["payload"]["departments"]
@@ -205,7 +207,9 @@ class DirectoryPreviewService:
                 self._plan(connection, row, selection, actor)
                 stamp = now()
                 before = directory_snapshot.current_scope(connection)
-                counts = directory_snapshot.persist(connection, row["payload"], selection, stamp)
+                counts = directory_snapshot.persist(
+                    connection, row["payload"], selection, stamp, restore_deleted=True
+                )
                 ids = {d["open_department_id"]: d["id"] for d in department_dao.all_departments(connection)}
                 department_dao.replace_scopes(
                     connection, {ids[d] for d in selection["departmentIds"]}, actor, stamp

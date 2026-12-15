@@ -87,7 +87,8 @@ export interface AccessUser {
   inactiveReason: string | null;
   deletion?:
     | { allowed: true; reason: null; requestId: string }
-    | { allowed: false; reason: string; requestId: null };
+    | { allowed: false; reason: string; requestId: null }
+    | null;
   customRoles: boolean;
   personalRoles: string[];
   roles: string[];
@@ -169,6 +170,7 @@ export interface DirectoryPlan {
   addedCount: number;
   retainedCount: number;
   removedNames: string[];
+  restoredNames?: string[];
   departmentNames: string[];
   userNames: string[];
   unavailableCount: number;

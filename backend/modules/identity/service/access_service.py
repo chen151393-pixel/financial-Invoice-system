@@ -14,8 +14,8 @@ from ..dao import audit_dao, department_dao, directory_preview_dao, sync_run_dao
 from ..mapper.sync_run_mapper import sync_run, utc_text
 from ..policy.department_policy import ancestors, subtree
 from ..policy.directory_display_policy import covered_departments, directory_groups, display_group_users
-from ..policy.login_policy import feishu_user_id
-from ..policy.role_policy import ROLES, ordered, unknown_roles
+from ..policy.login_policy import feishu_actor, feishu_user_id
+from ..policy.role_policy import ROLES, can_manage_access, ordered, unknown_roles
 from ..policy.user_business_policy import business_profile
 from ..policy.user_deletion_policy import OUT_OF_SCOPE, deletion_action
 from ..vo.access_vo import AccessOverview
@@ -47,7 +47,7 @@ class AccessService:
         self.engine, self.identity, self.feishu = engine, identity, feishu
 
     def overview(self, actor):
-        self.identity.require_manage(actor)
+        can_delete = can_manage_access(self.identity.require_manage(actor))
         try:
             with self.engine.connect() as connection:
                 index = load_index(connection)
@@ -99,7 +99,7 @@ class AccessService:
                     "directoryActive": bool(user["active"] and scoped),
                     "inactiveReason": (OUT_OF_SCOPE if not scoped else user["inactive_reason"])
                     or ("尚未启用" if not user["enabled"] else "尚未分配角色" if not effective else None),
-                    "deletion": deletion_action(user, scoped, actor),
+                    "deletion": deletion_action(user, scoped, actor) if can_delete else None,
                     "customRoles": user["custom_roles"],
                     "personalRoles": ordered(personal.get(user["id"], set())),
                     "roles": effective,
@@ -216,18 +216,21 @@ class AccessService:
 
         self._write(apply, actor)
 
-    def _write(self, apply, actor):
+    def _write(self, apply, actor, *, authorize=None):
         try:
             with transaction(self.engine, "identity") as connection:
-                self.identity.require_manage(actor)
-                apply(connection, _now())
+                (authorize or self.identity.require_manage)(actor)
+                return apply(connection, _now())
         except IntegrityError:
             raise ApiError(409, "权限正在被同时修改，请刷新后重试") from None
         except SQLAlchemyError:
             raise ApiError(503, "权限保存失败，请检查业务数据库") from None
 
     def delete_user(self, user_pk, request_id, actor):
-        self.identity.require_manage(actor)
+        def authorize(operator):
+            self.identity.require_admin(operator, message="只有系统管理员可以删除成员")
+
+        authorize(actor)
 
         def apply(connection, now):
             target = str(user_pk)
@@ -257,8 +260,11 @@ class AccessService:
             user_dao.replace_roles(connection, user_pk, [], False, actor, now)
             user_dao.mark_deleted(connection, user_pk, now)
             audit_dao.add(connection, actor, "user_delete", target, detail, now)
+            return user["user_id"]
 
-        self._write(apply, actor)
+        user_id = self._write(apply, actor, authorize=authorize)
+        if user_id is not None:
+            self.identity.revoke_sessions(feishu_actor(user_id))
 
     def set_user_access(self, user_pk, roles, custom, enabled, actor, version=None, business=None):
         self.identity.require_manage(actor)

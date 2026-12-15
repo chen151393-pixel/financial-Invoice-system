@@ -170,11 +170,11 @@ export function UserCard({
                       >
                         设置权限
                       </Button>
-                      {row.deletion?.allowed && (
+                      {row.deletion && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={editorBusy}
+                          disabled={editorBusy || !row.deletion.allowed}
                           aria-label={`删除成员 ${row.name}`}
                           onClick={() => {
                             setRemoved("");
@@ -183,6 +183,9 @@ export function UserCard({
                         >
                           删除
                         </Button>
+                      )}
+                      {row.deletion?.reason && (
+                        <span className="identity-access-muted">{row.deletion.reason}</span>
                       )}
                     </div>
                   ),

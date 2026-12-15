@@ -36,7 +36,7 @@ class UserItem(StrictModel):
     enabled: bool
     directoryActive: bool
     inactiveReason: str | None
-    deletion: UserDeletionAction
+    deletion: UserDeletionAction | None
     customRoles: bool
     personalRoles: list[str]
     roles: list[str]

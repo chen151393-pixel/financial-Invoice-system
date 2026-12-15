@@ -164,13 +164,21 @@ class IdentityService:
             raise ApiError(403, "没有此页面的访问权限，请联系系统管理员")
 
     def require_manage(self, actor):
-        if "access" not in self.pages_of(self.roles_of(actor)):
+        roles = self.roles_of(actor)
+        if "access" not in self.pages_of(roles):
             raise ApiError(403, "没有人员与权限的管理权限，请联系管理员授权")
+        return roles
 
-    def require_admin(self, actor):
+    def require_admin(self, actor, *, message="需要系统管理员角色才能管理同步配置与任务"):
         """业务管理入口复用实时角色校验，不把飞书管理员限定为应急账号。"""
         if not can_manage_access(self.roles_of(actor)):
-            raise ApiError(403, "需要系统管理员角色才能管理同步配置与任务")
+            raise ApiError(403, message)
+
+    def revoke_sessions(self, actor):
+        with self.lock:
+            self.sessions = {
+                token: session for token, session in self.sessions.items() if session[0] != actor
+            }
 
     def logout(self, session_token):
         with self.lock:

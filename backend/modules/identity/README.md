@@ -100,12 +100,12 @@
 
 真实应用只读验证返回 32 个部门、133 名成员、24 条父子关系；未写生产账号。隔离 API 测试覆盖单人导入、整部门未来新增、移部门、去重、待授权、会话失效、失败保护、过期和篡改。MySQL 多连接并发及生产迁移仍需部署环境验收。
 
-## 删除已不在同步范围内的成员
+## 系统管理员删除成员
 
-- `GET /api/identity/access` 和 `GET /api/identity/users` 的成员行返回 `deletion: {allowed, reason, requestId}`。仅允许删除已移出范围、或完整同步后因未再读到而被标为“已不在同步范围内”的成员。范围内仅未启用、未授权、离职或冻结的成员不可删除，不能删除当前登录账号。
-- `POST /api/identity/users/{id}/delete` 提交 `{requestId}`，成功返回 `{deleted: true}`。请求号绑定操作者和人员快照。按人员管理权限校验，在 identity 写锁及人员行锁内复核资格和版本。成员已变化返回 409，已删除时同一请求返回原结果，其他请求返回 404。
-- 本地逻辑删除沿用 `identity_users.inactive_reason` 的专用值“已从本地人员列表删除”，无需迁移。关闭登录、清空个人角色及负责业务，增加分工版本，并在同一事务追加 `user_delete` 审计。保留人员主键、历史操作者姓名及既有业务记录。成员管理、分工候选和已导入人数均排除已删除成员。
-- 不调用飞书，也不改同步范围。后续同步再次选中并读到该人员时复用原主键，按新增成员计数，须重新授权启用。验证见 `backend/tests/identity/test_user_deletion.py` 和专用 MySQL 并发用例 `test_user_deletion_mysql.py`。
+- `GET /api/identity/access` 和 `GET /api/identity/users` 的成员行向系统管理员返回 `deletion: {allowed, reason, requestId}`，涵盖所有本地成员状态。当前登录账号的删除按钮禁用并提供原因。其他角色的 `deletion` 为 `null`。
+- `POST /api/identity/users/{id}/delete` 提交 `{requestId}`，成功返回 `{deleted: true}`。后端验证系统管理员角色和当前成员快照。身份写锁和人员行锁保护资格复核、权限清理及审计写入。成员已变化返回 409，已删除时同一操作者的同一请求返回原结果，其他请求返回 404。
+- 本地逻辑删除沿用 `identity_users.inactive_reason` 的专用值“已从本地人员列表删除”，无需迁移。关闭登录、清空个人角色及负责业务，增加分工版本，并在同一事务追加 `user_delete` 审计。提交后注销该成员现有会话。保留人员主键、历史操作者姓名及既有业务记录。成员管理、分工候选和已导入人数均排除已删除成员。
+- 飞书通讯录和同步范围保留。定时同步及兼容的立即同步跳过已删除成员。通过组织预览确认导入时，`plan.restoredNames` 列出将重新导入的成员。重新导入复用原主键、按新增成员计数，须重新授权启用。验证见 `backend/tests/identity/test_user_deletion.py` 和专用 MySQL 并发用例 `test_user_deletion_mysql.py`。
 
 ## 页面授权与成员预览（2026-11-12）
 

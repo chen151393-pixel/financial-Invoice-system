@@ -1,4 +1,4 @@
-"""使用本地飞书替身，验证过期人员删除、历史追溯和再次同步。"""
+"""使用本地飞书替身验证人员删除权限、历史追溯和再次同步。"""
 
 from backend.modules.identity.dao import audit_dao
 from backend.modules.identity.entity import audit
@@ -59,24 +59,24 @@ def test_delete_preserves_history_and_requires_new_authorization_on_reimport(sys
     assert client.post(base + "/delete", headers=headers, json=body).status_code == 409
 
 
-def test_only_out_of_scope_is_deletable_and_version_is_rechecked(system, context):
+def test_all_member_statuses_are_deletable_by_admin_and_version_is_rechecked(system, context):
     app, client, feishu, headers = system
     assert submit(
         client, headers, preview(client, headers), departments=[FINANCE], users=["u-zhang"]
     ).is_success
     user = member(client)
     url = f"/api/identity/users/{user['id']}/delete"
-    for row in client.get("/api/identity/access").json()["users"]:
-        assert not row["deletion"]["allowed"] and row["deletion"]["reason"]
-        assert (
-            client.post(
-                f"/api/identity/users/{row['id']}/delete", headers=headers, json={"requestId": "a" * 64}
-            ).status_code
-            == 409
-        )
-    wang = next(u for u in client.get("/api/identity/access").json()["users"] if u["name"] == "王财务")
+    users = client.get("/api/identity/access").json()["users"]
+    assert {u["inactiveReason"] for u in users} == {"尚未启用", "已离职"}
+    assert all(u["deletion"]["allowed"] for u in users)
+    wang = next(u for u in users if u["name"] == "王财务")
     assert enable(client, headers, wang, roles=["finance"]).is_success
+    assert client.put(
+        "/api/identity/role-pages/finance", headers=headers, json={"pages": ["access"], "revision": 0}
+    ).is_success
     signed, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
+    response = signed.get("/api/identity/users")
+    assert response.is_success and all(row["deletion"] is None for row in response.json()["items"])
     assert submit(client, headers, preview(client, headers), departments=[FINANCE]).is_success
     body = {"requestId": member(client)["deletion"]["requestId"]}
     assert signed.post(url, headers=headers, json=body).status_code == 403
@@ -85,7 +85,50 @@ def test_only_out_of_scope_is_deletable_and_version_is_rechecked(system, context
     updated = {"requestId": member(client)["deletion"]["requestId"]}
     assert submit(client, headers, preview(client, headers), departments=[PURCHASE]).is_success
     assert client.post(url, headers=headers, json=updated).status_code == 409
-    assert not member(client)["deletion"]["allowed"]
+    latest = {"requestId": member(client)["deletion"]["requestId"]}
+    assert client.post(url, headers=headers, json=latest).is_success
+
+
+def test_feishu_admin_can_delete_another_admin_but_not_current_account(system, context):
+    app, client, feishu, headers = system
+    selection = {"departmentIds": [PURCHASE], "userIds": ["u-zhang", "u-wang"]}
+    assert submit(
+        client, headers, preview(client, headers), selection["departmentIds"], selection["userIds"]
+    ).is_success
+    users = {u["name"]: u for u in client.get("/api/identity/users").json()["items"]}
+    zhang, wang = users["张采购"], users["王财务"]
+    for user in (zhang, wang):
+        assert enable(client, headers, user, roles=["admin"]).is_success
+    operator, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
+    deleted_session, _, _ = feishu_login(app, context.settings, feishu, "u-zhang")
+    rows = {u["name"]: u for u in operator.get("/api/identity/users").json()["items"]}
+    assert rows["王财务"]["deletion"] == {
+        "allowed": False,
+        "reason": "不能删除当前登录账号",
+        "requestId": None,
+    }
+    assert (
+        operator.post(
+            f"/api/identity/users/{wang['id']}/delete", headers=headers, json={"requestId": "a" * 64}
+        ).status_code
+        == 409
+    )
+    assert rows["张采购"]["active"]
+    assert operator.post(
+        f"/api/identity/users/{zhang['id']}/delete",
+        headers=headers,
+        json={"requestId": rows["张采购"]["deletion"]["requestId"]},
+    ).is_success
+
+    DirectorySyncService(context.engine, feishu).sync("schedule", "system")
+    assert client.get("/api/identity/users?query=张").json()["total"] == 0
+    pid = preview(operator, headers)
+    plan = operator.post(f"/api/identity/directory/previews/{pid}/plan", headers=headers, json=selection)
+    assert plan.json()["restoredNames"] == ["张采购"]
+    assert submit(operator, headers, pid, selection["departmentIds"], selection["userIds"]).is_success
+    assert enable(operator, headers, zhang, roles=["admin"]).is_success
+    # 即使原浏览器在删除期间没有发出请求，重新授权后也必须重新登录。
+    assert deleted_session.get("/api/session").status_code == 401
 
 
 def test_missing_member_of_retained_department_and_audit_rollback(system, context, monkeypatch):

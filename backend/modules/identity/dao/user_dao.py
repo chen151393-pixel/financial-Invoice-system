@@ -38,6 +38,11 @@ def all_users(connection):
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
+def deleted_user_ids(connection):
+    query = select(users.c.user_id).where(users.c.inactive_reason == DELETED)
+    return set(connection.execute(query).scalars())
+
+
 def departments_by_user(connection, user_pks=None):
     query = select(user_departments.c.user_id, user_departments.c.department_id)
     if user_pks is not None:
