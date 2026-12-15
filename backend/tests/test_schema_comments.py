@@ -3,6 +3,7 @@
 import importlib
 import re
 from io import StringIO
+from pathlib import Path
 from uuid import uuid4
 
 from alembic import command
@@ -199,31 +200,23 @@ def assert_mysql_comments(engine, comments):
     assert sum(len(comments[name]) - 1 for name in TABLES) == 422
     for name in TABLES:
         assert all(value and re.search(r"[\u4e00-\u9fff]", value) for value in comments[name].values()), name
-    for module in MODULES:
-        importlib.import_module(f"backend.modules.{module}.entity")
-    for name, table in schema_metadata.tables.items():
-        if name not in TABLES:
-            continue
-        assert comments[name]["__table__"] == table.comment
-        for column in table.c:
-            if name == "sync_runs" and column.name in {
-                "scope_key",
-                "request_id",
-                "plan_id",
-                "phase",
-                "configuration",
-            }:
-                # 本项固定停在 0015；0023 新字段由实体完整性与最新结构测试覆盖。
+    # 0015 的完整备注以冻结的六份 DDL 为准。后续新增、移除或改名的字段
+    # 不能用当前实体反推，当前实体另由 test_entity_comments_cover_all_columns 校验。
+    directory = Path(__file__).resolve().parents[1] / "migrations" / "comments_20261015"
+    expected = {}
+    for path in sorted(directory.glob("*_upgrade.sql")):
+        for statement in path.read_text(encoding="utf-8").split(";\n"):
+            if not statement.strip():
                 continue
-            # 本测试停在 0015；0022 的企微接入另行更新两列备注，不能倒改历史迁移。
-            historical = {
-                ("task_notifications", "channel"): "通知渠道：manual 人工登记；wecom 企业微信自动发送预留",
-                ("task_notifications", "channel_message_id"): "渠道消息回执 ID；企业微信自动发送尚未接入",
-            }
-            assert comments[name][column.name] == historical.get((name, column.name), column.comment), (
-                name,
-                column.name,
-            )
+            table = re.search(r"ALTER TABLE `(\w+)`", statement)
+            title = re.search(r"COMMENT = '([^']+)'", statement)
+            assert table and title and table[1] not in expected, path
+            columns = re.findall(r"MODIFY COLUMN `?(\w+)`? .*? COMMENT '([^']+)'", statement)
+            assert len(dict(columns)) == len(columns) == statement.count("MODIFY COLUMN"), table[1]
+            expected[table[1]] = {"__table__": title[1], **dict(columns)}
+    assert set(expected) == TABLES
+    for name in TABLES:
+        assert comments[name] == expected[name], name
 
 
 def test_comment_upgrade_and_downgrade_preserve_structure_and_data(schema_engine):
