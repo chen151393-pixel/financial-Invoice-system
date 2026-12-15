@@ -5,6 +5,14 @@ import { getSession, login, logout } from "../api";
 import type { SessionPhase, SessionState } from "../session-context";
 import type { SessionUser } from "../types";
 
+import { selectWorkspace } from "../../../shared/api/workspace";
+
+function bindWorkspace(user?: SessionUser | null) {
+  const activeLine = selectWorkspace(user?.accessLines ?? []);
+  if (!user) return null;
+  return { ...user, activeLine, pages: activeLine ? (user.pagesByLine[activeLine] ?? []) : user.pages };
+}
+
 export function useSessionState(): SessionState {
   const [phase, setPhase] = useState<SessionPhase>("loading");
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -23,7 +31,7 @@ export function useSessionState(): SessionState {
       refreshing = true;
       try {
         const session = await getSession();
-        if (active) setUser(session.user ?? null);
+        if (active) setUser(bindWorkspace(session.user));
       } catch (failure) {
         if (active && failure instanceof HttpError && failure.status === 401) {
           setUser(null);
@@ -35,11 +43,13 @@ export function useSessionState(): SessionState {
     }
     const unsubscribe = onForbidden(() => void refresh());
     window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
     void refresh();
     return () => {
       active = false;
       unsubscribe();
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
     };
   }, [phase, location.key]);
 
@@ -48,7 +58,7 @@ export function useSessionState(): SessionState {
     getSession()
       .then((session) => {
         if (!active) return;
-        setUser(session.user ?? null);
+        setUser(bindWorkspace(session.user));
         setPhase("ready");
       })
       .catch((failure: unknown) => {
@@ -67,20 +77,21 @@ export function useSessionState(): SessionState {
   useEffect(() => {
     if (phase !== "ready") return;
     return onUnauthorized(() => {
-      setError("登录已失效，请重新登录。");
+      setUser(null);
+      setError("登录已失效或账号已切换，请重新登录。");
       setPhase("login");
     });
   }, [phase]);
 
-  async function signIn(username: string, password: string) {
+  async function signIn(username: string, password: string, newPassword?: string, confirmation?: string) {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
     setError("");
     try {
-      await login(username, password);
+      await login(username, password, newPassword, confirmation);
       const session = await getSession();
-      setUser(session.user ?? null);
+      setUser(bindWorkspace(session.user));
       setPhase("ready");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "登录失败");

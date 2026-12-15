@@ -1506,6 +1506,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | --- | --- |
 | id | 服务端文件 UUID 主键 |
 | batch_id / actor / position | 客户端批次 UUID、认证操作者和文件顺序；联合唯一 |
+| business_line | 0086 上传所属业务端，VARCHAR(16)，历史记录允许为空 |
 | manifest_sha256 | 原始批次清单摘要，约束请求重试幂等 |
 | filename / order_no | 文件名与指定或匹配到的子采购单号 |
 | size_bytes / received_bytes / sha256 | 声明大小、持久接收进度与完整文件摘要 |
@@ -1672,9 +1673,9 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 <a id="identity_users"></a>
 
-### identity_users｜飞书人员副本
+### identity_users｜飞书人员与本地账号
 
-飞书人员副本：同步范围内的成员，登录时按此校验在职与角色
+飞书人员按同步范围校验。本地账号由系统管理员单独开通，使用随机的 `local:<UUID>` 作为人员标识，无飞书部门。0087 的唯一索引 `uq_identity_local_username` 保留已删除用户名，飞书成员登录名为空。
 
 0035 新增 `enabled BOOL NOT NULL DEFAULT 0`：管理员是否启用。升级时为已有人员设为 1 保留原登录行为；新导入为 0，只有在职、处于范围内、有角色且 enabled 为 1 才能登录。同步不覆盖此字段。
 
@@ -1692,6 +1693,12 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `purchase_business_lines` | `JSON` | 否 | `[]` | 0069 旧采购业务资料；0070 后保留供核实，正式读写使用 business_lines |
 | `finance_business_lines` | `JSON` | 否 | `[]` | 0069 旧财务业务资料；0070 后保留供核实，正式读写使用 business_lines |
 | `business_lines` | `JSON` | 否 | `[]` | 统一负责业务：trade 外贸、ecommerce 电商；岗位类型由飞书部门识别，不重复存储 |
+| `access_lines` | `JSON` | 否 | `[]` | 0085 显式业务授权，与负责业务独立，系统管理员默认两端 |
+| `access_revision` | `INT` | 否 | `0` | 0085 授权变更版本，保存时校验 |
+| `local_username` | `VARCHAR(48)` | 是 | — | 0087 独立登录名，统一小写 |
+| `password_digest` | `VARCHAR(255)` | 是 | — | 0087 含算法、参数、盐的密码摘要，删除时清空 |
+| `credential_revision` | `INT` | 否 | `0` | 0087 本地密码和会话版本 |
+| `temporary_until` | `DATETIME(6)` | 是 | — | 0087 临时密码失效时间，UTC，改为个人密码后清空 |
 | `business_revision` | `INT` | 否 | 0 | 人员业务分工独立版本；并发保存校验 |
 | `synced_at`       | `DATETIME(6)`     | 否   | —                    | 最近一次从飞书读到该人员的时间，UTC                        |
 | `last_login_at`   | `DATETIME(6)`     | 是   | —                    | 最近一次飞书登录时间，UTC                                  |

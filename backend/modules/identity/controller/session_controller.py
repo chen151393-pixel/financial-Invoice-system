@@ -26,15 +26,20 @@ def create_router(service, settings, feishu):
     router = APIRouter(prefix="/api/session", tags=["身份"])
 
     @router.get("", response_model=SessionInfo)
-    def session(request: Request, owner: Owner):
+    def session(request: Request, response: Response, owner: Owner):
+        if owner.startswith("user:"):
+            response.headers["X-Session-Context"] = service.session_context(request.cookies[SESSION_COOKIE])
+        response.headers["Cache-Control"] = "no-store"
         return SessionInfo(authenticated=True, user=request.state.session_user)
 
-    @router.get("/options", response_model=LoginOptions)
+    @router.get("/options", response_model=LoginOptions, response_model_exclude_none=True)
     def options():
         """登录页显示哪些登录方式；未登录也可读取，不含任何凭证。"""
+        local = service.local_accounts.available()
         return LoginOptions(
+            local=local or None,
             feishu=feishu.configured,
-            password=settings.admin_password_login and bool(settings.admin_password),
+            password=local or (settings.admin_password_login and bool(settings.admin_password)),
         )
 
     @router.post("/local")
@@ -51,6 +56,8 @@ def create_router(service, settings, feishu):
         token = service.login(
             body.username,
             body.password,
+            new_password=body.newPassword,
+            confirmation=body.confirmation,
             origin=request.headers.get("origin"),
             ip=request.client.host if request.client else "unknown",
             session_token=request.cookies.get(SESSION_COOKIE),

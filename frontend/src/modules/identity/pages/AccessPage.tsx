@@ -45,7 +45,7 @@ export function AccessPage() {
       <Card>
         <CardHeader
           title="飞书组织"
-          description="人员与部门来自飞书；角色和启用状态在此管理"
+          description="同步飞书成员，或在下方新建独立的本地账号"
           actions={
             <Button
               disabled={(flow.busy && data.feishuConfigured) || !data.feishuConfigured}
@@ -57,7 +57,7 @@ export function AccessPage() {
         />
         <CardContent>
           {!data.feishuConfigured ? (
-            <Alert tone="warning">请先配置飞书应用 App ID 与 App Secret。</Alert>
+            <Alert tone="warning">飞书尚未配置。本地账号可独立使用。</Alert>
           ) : (
             <p className="identity-access-muted">
               {data.lastSync

@@ -11,8 +11,8 @@ import type {
 
 export const getSession = () => http<SessionInfo>("/session");
 export const getLoginOptions = () => http<LoginOptions>("/session/options");
-export const login = (username: string, password: string) =>
-  http<{ authenticated: boolean }>("/session", "POST", { username, password });
+export const login = (username: string, password: string, newPassword?: string, confirmation?: string) =>
+  http<{ authenticated: boolean }>("/session", "POST", { username, password, newPassword, confirmation });
 export const logout = () => http<{ authenticated: boolean }>("/session", "DELETE");
 
 // 飞书登录：后端登记一次性 state 并返回授权地址，浏览器整页跳转到飞书
@@ -30,8 +30,17 @@ export const getUserAccess = async (id: number) => {
   if (!detail.business) throw new Error("成员配置接口尚未更新，请重启后端后重新读取");
   return detail;
 };
-export const previewUserAccess = (id: number, roles: string[], customRoles: boolean) =>
-  http<UserAccessPreview>(`/identity/users/${id}/access-preview`, "POST", { roles, customRoles });
+export const previewUserAccess = (
+  id: number,
+  roles: string[],
+  customRoles: boolean,
+  accessLines?: string[],
+) =>
+  http<UserAccessPreview>(`/identity/users/${id}/access-preview`, "POST", {
+    roles,
+    customRoles,
+    accessLines,
+  });
 export const saveDepartmentRoles = (departmentId: number, roles: string[]) =>
   http<{ saved: boolean }>(`/identity/departments/${departmentId}/roles`, "PUT", { roles });
 export const deleteUser = async (id: number, requestId: string) => {
@@ -73,6 +82,8 @@ export const saveUserAccess = (
   enabled: boolean,
   version?: string,
   business?: { businessLines: ("trade" | "ecommerce")[]; revision: number },
+  accessLines?: string[],
+  accessRevision?: number,
 ) =>
   http<{ saved: boolean }>(`/identity/users/${id}/access`, "PUT", {
     roles,
@@ -80,4 +91,22 @@ export const saveUserAccess = (
     enabled,
     ...(version ? { version } : {}),
     ...(business ? { business } : {}),
+    accessLines,
+    accessRevision,
   });
+
+export interface TemporaryCredential {
+  id: number;
+  username: string;
+  temporaryPassword: string;
+  expiresAt: string;
+}
+
+export const createLocalAccount = (body: {
+  name: string;
+  username: string;
+  role: string;
+  accessLines: string[];
+}) => http<TemporaryCredential>("/identity/local-accounts", "POST", body);
+export const resetLocalPassword = (id: number, revision: number) =>
+  http<TemporaryCredential>(`/identity/local-accounts/${id}/reset-password`, "POST", { revision });

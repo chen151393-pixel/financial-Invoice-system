@@ -114,7 +114,7 @@ class MonthlyReceipt(StrictModel):
     currency: str
     expected: str
     received: str
-    invoiceCount: int
+    invoiceCount: int | None
     percent: str | None
     # 保留旧字段名兼容调用方；现为当月合计金额缺失、未计入的去重子采购单数。
     unknownTasks: int
@@ -147,6 +147,7 @@ class UnboundNotify(StrictModel):
 
 
 class Workbench(StrictModel):
+    businessLine: str | None = None
     generatedAt: str
     accounts: list[str]
     counts: WorkbenchCounts

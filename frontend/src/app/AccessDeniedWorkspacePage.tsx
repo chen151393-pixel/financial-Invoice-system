@@ -26,7 +26,7 @@ export default function AccessDeniedWorkspacePage() {
         <CardContent>
           <EmptyState
             title="尚未分配可访问页面"
-            description="你的账号已登录，请联系系统管理员为角色勾选页面。"
+            description="请联系系统管理员检查业务访问范围及角色页面权限。"
           />
         </CardContent>
       </Card>

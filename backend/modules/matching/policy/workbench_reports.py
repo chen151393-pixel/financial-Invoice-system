@@ -122,3 +122,29 @@ def monthly_receipts(purchases, receipts, today, months=6, currency="CNY"):
         }
         for key in keys
     ]
+
+
+def task_months(tasks, today):
+    """按本端任务创建月展示同批任务的应开及已分配金额，不引入共享池未分配原票。"""
+    groups = {month: [] for month in month_keys(today)}
+    for task in tasks:
+        month = month_of(task["created_at"])
+        if month in groups and task["currency"] == "CNY":
+            groups[month].append(task)
+    months = []
+    for month, rows in groups.items():
+        known = [row for row in rows if row["expected"] is not None]
+        expected = sum((row["expected"] for row in known), Decimal(0))
+        received = sum((row["received"] for row in known), Decimal(0))
+        months.append(
+            {
+                "month": month,
+                "currency": "CNY",
+                "expected": format(expected, "f"),
+                "received": format(received, "f"),
+                "unknownTasks": len(rows) - len(known),
+                "invoiceCount": None,
+                "percent": percent(received, expected) if expected else None,
+            }
+        )
+    return months

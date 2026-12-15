@@ -1,3 +1,4 @@
+import { workspaceLine } from "../../api/http";
 import { Field } from "./FilterBar";
 
 export type BusinessLine = "all" | "trade" | "ecommerce";
@@ -16,6 +17,7 @@ export function BusinessLineFilter({
   disabled?: boolean;
   onChange: (value: BusinessLine) => void;
 }) {
+  if (workspaceLine()) return null;
   return (
     <Field label="业务归属">
       <select

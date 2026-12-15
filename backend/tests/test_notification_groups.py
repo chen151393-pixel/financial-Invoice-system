@@ -135,7 +135,7 @@ def test_group_http_contract(grouped, engine, app_services):
     import asyncio
 
     import httpx
-    from backend.core.dependencies import current_owner
+    from backend.core.dependencies import current_line, current_owner
     from backend.core.middleware import register_error_handlers
     from backend.modules.task.controller.task_controller import create_router
     from fastapi import FastAPI
@@ -143,6 +143,7 @@ def test_group_http_contract(grouped, engine, app_services):
     tasks, _, _ = grouped
     archive(app_services, tasks)
     app = FastAPI()
+    app.dependency_overrides[current_line] = lambda: "trade"
     app.dependency_overrides[current_owner] = lambda: USER
     register_error_handlers(app)
     app.include_router(create_router(app_services["tasks"], None, app_services["notifications"], None, None))

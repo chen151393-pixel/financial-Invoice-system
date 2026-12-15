@@ -17,6 +17,7 @@ export function ImportedDirectory({
 }) {
   const departments = data.importedDepartments ?? data.departments;
   const groups = data.directoryGroups;
+  const local = department === "local" && data.canCreateAccount;
   const currentGroup = groups?.find((item) => item.key === department);
   const current = groups
     ? currentGroup?.departmentIds.length === 1
@@ -25,7 +26,10 @@ export function ImportedDirectory({
     : departments.find((item) => item.openDepartmentId === department);
   const items = groups
     ? [
-        { id: "", name: "全部成员", path: "所选部门的已导入成员", depth: 0 },
+        { id: "", name: "全部成员", path: "已导入成员和本地账号", depth: 0 },
+        ...(data.canCreateAccount
+          ? [{ id: "local", name: "本地账号", path: "独立账号密码登录", depth: 0 }]
+          : []),
         ...groups.map((group) => ({ id: group.key, name: group.label, path: group.label, depth: 0 })),
       ]
     : [
@@ -49,10 +53,10 @@ export function ImportedDirectory({
       <Card>
         <DepartmentTree
           items={items}
-          selected={groups ? (currentGroup?.key ?? "") : (current?.openDepartmentId ?? "")}
+          selected={local ? "local" : groups ? (currentGroup?.key ?? "") : (current?.openDepartmentId ?? "")}
           description={
             groups
-              ? "按飞书部门名称显示（含下级）"
+              ? "本地账号和飞书部门（含下级）"
               : data.importedDepartments === undefined
                 ? "已保存部门 · 点击查看对应员工"
                 : "仅显示有已导入员工的部门（含下级）"
@@ -62,12 +66,22 @@ export function ImportedDirectory({
       </Card>
       <section className="identity-directory-members" aria-label="已导入员工">
         <UserCard
-          key={groups ? (currentGroup?.key ?? "all") : (current?.id ?? "all")}
+          canCreate={data.canCreateAccount && (!department || local)}
+          canManageLocal={data.canCreateAccount}
+          key={local ? "local" : groups ? (currentGroup?.key ?? "all") : (current?.id ?? "all")}
           departments={groups ? data.departments : departments}
           roles={data.roles}
           selectedDepartment={current}
-          directoryGroup={groups ? (currentGroup?.key ?? "all") : undefined}
-          title={groups ? `${currentGroup?.label ?? "全部成员"} · 已导入员工` : undefined}
+          directoryGroup={local ? "local" : groups ? (currentGroup?.key ?? "all") : undefined}
+          title={
+            local
+              ? "本地账号"
+              : groups
+                ? currentGroup
+                  ? `${currentGroup.label} · 已导入员工`
+                  : "全部成员"
+                : undefined
+          }
           onSaved={onSaved}
           embedded
         />

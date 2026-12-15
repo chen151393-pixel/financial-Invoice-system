@@ -25,7 +25,7 @@ def create_router(access, sync, identity, previews):
         query: str = Query(default="", max_length=100),
         department_id: int | None = None,
         page: int = Query(default=1, ge=1),
-        directory_group: Literal["all", "purchase", "finance", "intelligence"] | None = None,
+        directory_group: Literal["all", "purchase", "finance", "intelligence", "local"] | None = None,
     ):
         return access.list_users(owner, query, department_id, page, directory_group)
 
@@ -74,7 +74,15 @@ def create_router(access, sync, identity, previews):
     @router.put("/users/{user_id}/access")
     def save_user_access(user_id: int, body: UserAccessSave, owner: Owner):
         access.set_user_access(
-            user_id, body.roles, body.customRoles, body.enabled, owner, body.version, body.business
+            user_id,
+            body.roles,
+            body.customRoles,
+            body.enabled,
+            owner,
+            body.version,
+            body.business,
+            body.accessLines,
+            body.accessRevision,
         )
         return {"saved": True}
 

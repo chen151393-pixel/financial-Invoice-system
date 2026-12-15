@@ -20,6 +20,7 @@ export function AppFrame<Id extends string>({
   breadcrumb,
   children,
   sessionActions,
+  workspaceControl,
 }: {
   groups: readonly SidebarGroup<Id>[];
   activeId: Id;
@@ -36,6 +37,7 @@ export function AppFrame<Id extends string>({
   breadcrumb?: ReactNode;
   children: ReactNode;
   sessionActions?: ReactNode;
+  workspaceControl?: ReactNode;
 }) {
   const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
   return (
@@ -64,6 +66,7 @@ export function AppFrame<Id extends string>({
                 {description && <p>{description}</p>}
               </div>
               <div className="platform-frame__header-side">
+                {workspaceControl}
                 {meta && meta.length > 0 && (
                   <dl className="platform-frame__meta">
                     {meta.map((item) => (

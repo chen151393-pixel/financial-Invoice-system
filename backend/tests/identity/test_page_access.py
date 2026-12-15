@@ -22,13 +22,43 @@ from sqlalchemy import select
 
 
 @pytest.fixture
-def system(context):
+def unassigned_system(context):
     feishu = FakeFeishu()
     app = create_app(context.settings, context.ns, context.engine, feishu=feishu)
     with application_clients(app, context.settings):
         admin = admin_client(app, context.settings)
         setup_directory(admin, context.settings)
         yield app, admin, feishu, {"Origin": context.settings.origin}
+
+
+def set_access_lines(admin, headers, person, lines):
+    url = f"/api/identity/users/{person['id']}/access"
+    detail = admin.get(url).json()
+    assert (
+        admin.put(
+            url,
+            headers=headers,
+            json={
+                "roles": detail["personalRoles"],
+                "customRoles": detail["customRoles"],
+                "enabled": True,
+                "version": detail["preview"]["version"],
+                "accessRevision": detail["accessRevision"],
+                "accessLines": lines,
+            },
+        ).status_code
+        == 200
+    )
+
+
+@pytest.fixture
+def system(unassigned_system):
+    app, admin, feishu, headers = unassigned_system
+    # 页面权限用例先由管理员明确授予外贸端，分工本身不会授权。
+    for person in admin.get("/api/identity/access").json()["users"]:
+        if person["active"]:
+            set_access_lines(admin, headers, person, lines=["trade"])
+    return app, admin, feishu, headers
 
 
 def grant(admin, headers, role, pages, revision=0):
@@ -141,6 +171,9 @@ def test_role_configuration_versions_audit_and_persistence(system, context):
     assert [page["code"] for page in overview["pages"]] == list(PAGE_CODES)
     assert all(page["assignable"] for page in overview["pages"])
     assert overview["roles"][0]["editable"] is False
+    from backend.modules.identity.dto.role_page_dto import RolePagesSave
+
+    assert RolePagesSave(pages=list(PAGE_CODES), revision=0).pages == list(PAGE_CODES)
     saved = grant(admin, headers, "finance", ["finance", "finance"])
     assert saved.status_code == 200
     assert saved.json()["pages"] == ["finance"] and saved.json()["revision"] == 1
@@ -218,6 +251,27 @@ def test_admin_can_delegate_access_page_and_delegated_member_can_manage(system, 
     assert manager.get("/api/identity/access").status_code == 200
     assert manager.get("/api/identity/users").status_code == 200
     assert manager.get("/api/identity/role-pages").status_code == 200
+    assert not manager.get(endpoint).json()["canEditAccessLines"]
+    for role in ["admin", "finance"]:
+        denied = manager.put(
+            endpoint, json={"roles": [role], "customRoles": True, "enabled": True}, headers=headers
+        )
+        assert denied.status_code == 403
+    detail = manager.get(endpoint).json()
+    denied_scope = manager.put(
+        endpoint,
+        json={
+            "roles": ["finance_manager"],
+            "customRoles": True,
+            "enabled": True,
+            "version": detail["preview"]["version"],
+            "accessLines": ["trade", "ecommerce"],
+            "accessRevision": detail["accessRevision"],
+        },
+        headers=headers,
+    )
+    assert denied_scope.status_code == 403
+    assert manager.get(endpoint).json()["accessLines"] == ["trade"]
     # 能将同一页面继续授予其他角色，不能只做到菜单可见。
     assert grant(manager, headers, "viewer", ["finance", "access"]).status_code == 200
     detail = manager.get(endpoint).json()
@@ -388,6 +442,24 @@ def test_all_protected_routes_have_mapping_and_no_page_cannot_call_them(system, 
 def test_source_relation_rebuild_requires_sync_page(system, context):
     app, admin, feishu, headers = system
     assert grant(admin, headers, "finance", ["sync"]).status_code == 200
+    endpoint = f"/api/identity/users/{member(admin)['id']}/access"
+    detail = admin.get(endpoint).json()
+    assert (
+        admin.put(
+            endpoint,
+            headers=headers,
+            json={
+                "enabled": True,
+                "customRoles": False,
+                "roles": [],
+                "version": detail["preview"]["version"],
+                "accessLines": ["trade", "ecommerce"],
+                "accessRevision": detail["accessRevision"],
+            },
+        ).status_code
+        == 200
+    )
+    headers = {**headers, "X-Business-Line": "trade"}
     user, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
     response = user.post(
         "/api/source/relations/rebuild", json={"recordNo": "MISSING-TEST-ONLY"}, headers=headers
@@ -411,6 +483,9 @@ def test_ecommerce_review_permission_does_not_grant_trade_review(system, context
     assert user.post(query, json={}, headers=headers).status_code == 403
     assert user.get(detail).status_code == 403
     assert grant(admin, headers, "finance", ["ecommerce-finance"]).status_code == 200
+    assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.get(detail).status_code == 403
+    set_access_lines(admin, headers, member(admin), lines=["ecommerce"])
     assert user.get("/api/session").json()["user"]["pages"] == ["ecommerce-finance"]
     assert user.post(query, json={}, headers=headers).json()["items"] == []
     assert user.get(detail).status_code == 404
@@ -424,7 +499,7 @@ def test_ecommerce_review_permission_does_not_grant_trade_review(system, context
 
 def test_customs_receipts_require_customs_match_page_not_finance(system, context):
     app, admin, feishu, headers = system
-    query = {"page": 1, "pageSize": 20}
+    query = {"page": 1, "pageSize": 20, "businessLine": "trade"}
     assert grant(admin, headers, "finance", ["finance"]).status_code == 200
     user, _, _ = feishu_login(app, context.settings, feishu, "u-wang")
     assert user.post("/api/review/customs-receipts/query", json=query, headers=headers).status_code == 403
@@ -434,8 +509,8 @@ def test_customs_receipts_require_customs_match_page_not_finance(system, context
     assert user.get("/api/session").json()["user"]["pages"] == ["customs-match"]
 
 
-def test_configured_permissions_cannot_be_downgraded_away(system, context):
-    _, admin, _, headers = system
+def test_configured_permissions_cannot_be_downgraded_away(unassigned_system, context):
+    _, admin, _, headers = unassigned_system
     assert grant(admin, headers, "finance", ["finance"]).status_code == 200
     with pytest.raises(RuntimeError, match="不能降级删除"):
         command.downgrade(

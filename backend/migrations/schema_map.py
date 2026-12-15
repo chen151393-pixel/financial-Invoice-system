@@ -23,6 +23,19 @@ OUTPUT = ROOT / "docs" / "mysql" / "schema-map.md"
 # 已执行的历史迁移不改名不拆分：基线一次建全部表；0003 早于“一个迁移只改一个模块”的规则。
 MULTI_MODULE_REVISIONS = {"0001_baseline", "0003_task_review_revision_and_notification_fields"}
 
+# 已发布的两个历史 ID 用业务名称代替模块前缀。保留原 ID，并按实际 DDL 固定到唯一所属表。
+HISTORICAL_TABLES = {
+    "0081_ecommerce_purchase_basis": "review_purchase_bases",
+    "0083_supplier_display_name": "source_suppliers",
+}
+
+
+def revision_module(revision):
+    if revision in HISTORICAL_TABLES:
+        return HISTORICAL_TABLES[revision].split("_", 1)[0]
+    return revision.split("_")[1]
+
+
 _RUNNING = re.compile(r"^-- Running upgrade .*?-> (\S+)\s*$", re.M)
 _NAME = r"`?(\w+)`?"
 _STATEMENTS = (

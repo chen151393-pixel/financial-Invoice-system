@@ -28,7 +28,7 @@ class SignedUploadService:
     def __init__(self, engine, store):
         self.engine, self.store = engine, store
 
-    def create(self, body, actor):
+    def create(self, body, actor, *, line=None):
         require_user(actor)
         batch_id = str(body.requestId)
         digest = hashlib.sha256(json.dumps(body.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
@@ -38,6 +38,8 @@ class SignedUploadService:
             with self.engine.begin() as connection:
                 existing = dao.batch(connection, actor, batch_id)
                 if existing:
+                    if line and existing[0]["business_line"] != line:
+                        raise ApiError(404, "上传任务不存在")
                     if existing[0]["manifest_sha256"] != digest:
                         raise ApiError(409, "同一上传任务不能更换文件清单")
                 else:
@@ -51,6 +53,7 @@ class SignedUploadService:
                                 id=str(uuid4()),
                                 batch_id=batch_id,
                                 actor=actor,
+                                business_line=line,
                                 position=index,
                                 manifest_sha256=digest,
                                 filename=item.filename,
@@ -66,13 +69,13 @@ class SignedUploadService:
                             )
                         )
                     dao.create(connection, rows)
-        return self.get(batch_id, actor)
+        return self.get(batch_id, actor, line=line)
 
-    def get(self, batch_id, actor):
+    def get(self, batch_id, actor, *, line=None):
         require_user(actor)
         with self.engine.connect() as connection:
             rows = dao.batch(connection, actor, batch_id)
-        if not rows:
+        if not rows or (line and any(row["business_line"] != line for row in rows)):
             raise ApiError(404, "上传任务不存在")
         return SignedUploadBatch(
             id=batch_id,
@@ -95,21 +98,21 @@ class SignedUploadService:
             ],
         )
 
-    def recent(self, actor):
+    def recent(self, actor, *, line=None):
         require_user(actor)
         with self.engine.connect() as connection:
-            ids = dao.recent_batches(connection, actor)
-        return {"items": [self.get(v, actor) for v in ids]}
+            ids = dao.recent_batches(connection, actor, line)
+        return {"items": [self.get(v, actor, line=line) for v in ids]}
 
-    def _file(self, batch_id, file_id, actor):
+    def _file(self, batch_id, file_id, actor, *, line=None):
         require_user(actor)
         with self.engine.connect() as connection:
             row = dao.get(connection, actor, batch_id, file_id)
-        if row is None:
+        if row is None or (line and row["business_line"] != line):
             raise ApiError(404, "上传文件不存在")
         return row
 
-    def chunk(self, batch_id, file_id, body, actor):
+    def chunk(self, batch_id, file_id, body, actor, *, line=None):
         require_user(actor)
         try:
             content = base64.b64decode(body.content, validate=True)
@@ -120,7 +123,7 @@ class SignedUploadService:
         with contract_lock(self.engine, f"signed-upload:{file_id}") as acquired:
             if not acquired:
                 raise ApiError(409, "该文件正在接收或处理，请稍后查询进度")
-            row = self._file(batch_id, file_id, actor)
+            row = self._file(batch_id, file_id, actor, line=line)
             end = body.offset + len(content)
             try:
                 # 允许网络响应丢失后重传同一个已提交分片，不增加字节数或重复排队。
@@ -149,14 +152,14 @@ class SignedUploadService:
                     raise ApiError(409, "上传偏移或状态已变化，请刷新任务后继续")
             except OSError:
                 raise ApiError(503, "上传暂存失败，请检查服务器磁盘；已接收进度保留") from None
-        return self.get(batch_id, actor)
+        return self.get(batch_id, actor, line=line)
 
-    def retry(self, batch_id, file_id, body, actor):
+    def retry(self, batch_id, file_id, body, actor, *, line=None):
         require_user(actor)
         with contract_lock(self.engine, f"signed-upload:{file_id}") as acquired:
             if not acquired:
                 raise ApiError(409, "该文件正在处理，请稍后重试")
-            row = self._file(batch_id, file_id, actor)
+            row = self._file(batch_id, file_id, actor, line=line)
             if row["status"] not in RETRYABLE or not row["sha256"]:
                 raise ApiError(409, "该文件不可重试；未完整上传的文件需要重新选择上传")
             with self.engine.begin() as connection:
@@ -168,4 +171,4 @@ class SignedUploadService:
                     order_no=body.orderNo.strip() or row["order_no"],
                     updated_at=now(),
                 )
-        return self.get(batch_id, actor)
+        return self.get(batch_id, actor, line=line)

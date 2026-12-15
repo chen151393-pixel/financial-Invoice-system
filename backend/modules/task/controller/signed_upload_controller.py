@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner
 
 from ..dto.signed_upload_dto import CreateSignedUpload, RetrySignedUpload, SignedUploadChunk
 from ..vo.signed_upload_vo import SignedUploadBatch, SignedUploadBatches
@@ -20,23 +20,23 @@ def create_router(service):
     router = APIRouter(prefix="/api/tasks/signed-contracts/upload-jobs", tags=["回签上传队列"])
 
     @router.post("", response_model=SignedUploadBatch, status_code=202)
-    def create(body: CreateSignedUpload, owner: Owner):
-        return service.create(body, owner)
+    def create(body: CreateSignedUpload, owner: Owner, line: BusinessLine):
+        return service.create(body, owner, line=line)
 
     @router.get("", response_model=SignedUploadBatches)
-    def recent(owner: Owner):
-        return service.recent(owner)
+    def recent(owner: Owner, line: BusinessLine):
+        return service.recent(owner, line=line)
 
     @router.get("/{batch_id}", response_model=SignedUploadBatch)
-    def get(batch_id: UUID, owner: Owner):
-        return service.get(str(batch_id), owner)
+    def get(batch_id: UUID, owner: Owner, line: BusinessLine):
+        return service.get(str(batch_id), owner, line=line)
 
     @router.post("/{batch_id}/files/{file_id}/chunks", response_model=SignedUploadBatch, status_code=202)
-    def chunk(batch_id: UUID, file_id: UUID, body: SignedUploadChunk, owner: Owner):
-        return service.chunk(str(batch_id), str(file_id), body, owner)
+    def chunk(batch_id: UUID, file_id: UUID, body: SignedUploadChunk, owner: Owner, line: BusinessLine):
+        return service.chunk(str(batch_id), str(file_id), body, owner, line=line)
 
     @router.post("/{batch_id}/files/{file_id}/retry", response_model=SignedUploadBatch, status_code=202)
-    def retry(batch_id: UUID, file_id: UUID, body: RetrySignedUpload, owner: Owner):
-        return service.retry(str(batch_id), str(file_id), body, owner)
+    def retry(batch_id: UUID, file_id: UUID, body: RetrySignedUpload, owner: Owner, line: BusinessLine):
+        return service.retry(str(batch_id), str(file_id), body, owner, line=line)
 
     return router

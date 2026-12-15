@@ -88,7 +88,7 @@ def funnel(positions):
     }
 
 
-def node_distribution(tasks):
+def node_distribution(tasks, business_line=None):
     """进行中任务（未完成）按开票跟进节点计数与占比。"""
     counts = Counter(task["node"] for task in tasks if task["node"] != "done")
     total = sum(counts.values())
@@ -102,6 +102,6 @@ def node_distribution(tasks):
                 "percent": percent(Decimal(counts[key]), Decimal(total)),
             }
             for key in NODES
-            if key != "done"
+            if key != "done" and (key != "documents" or business_line != "ecommerce" or counts[key])
         ],
     }

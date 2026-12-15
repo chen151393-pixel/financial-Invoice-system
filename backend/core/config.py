@@ -233,6 +233,8 @@ def load_settings(source=None):
         raise ValueError("NETSUITE_PL_LOOKUP 必须是 JSON 对象") from None
     if enabled not in ("true", "false"):
         raise ValueError("NETSUITE_WRITE_ENABLED 必须为 true 或 false")
+    if get("ADMIN_USERNAME", "admin").casefold().startswith(("fs:", "local:")):
+        raise ValueError("ADMIN_USERNAME 不能使用系统身份前缀")
     if len(get("ADMIN_USERNAME", "admin")) > 190:
         raise ValueError("ADMIN_USERNAME 过长")
     pl_script = get("NETSUITE_PL_RESTLET_SCRIPT").strip()

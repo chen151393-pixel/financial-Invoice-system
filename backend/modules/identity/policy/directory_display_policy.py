@@ -65,5 +65,5 @@ def display_group_users(users, memberships, departments, selected):
             }
         )
         for user in users
-        if wanted & memberships.get(user.id, set())
+        if (selected == "all" and user.localUsername) or wanted & memberships.get(user.id, set())
     ]

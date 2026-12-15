@@ -43,12 +43,12 @@ def test_concurrent_ecommerce_preview_keeps_one_history_version(setup, engine):
     service = SupplierOwnerService(engine)
     body = OwnerChange(
         businessLine="ecommerce",
-        items=[{"supplierId": master.supplierId, "companyId": rows[0].companyId, "revision": 0}],
+        items=[{"supplierId": master.supplierId, "revision": 0}],
         memberId=2,
         effectiveDate=service.options().today,
     )
     preview = service.preview(body, ACTOR)
     save = OwnerSave(**body.model_dump(), previewToken=preview.previewToken)
     assert race(lambda: service.save(save, ACTOR)) == [200, 409]
-    assert len(service.history(master.supplierId, rows[0].companyId, "ecommerce").items) == 1
+    assert len(service.history(master.supplierId, "ecommerce").items) == 1
     assert all(row.current is None for row in service.browse(OwnerQuery()).items)

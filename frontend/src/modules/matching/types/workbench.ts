@@ -59,6 +59,7 @@ export type FunnelStep = {
   stuck: { key: string; label: string; count: number }[];
 };
 export type Workbench = {
+  businessLine?: "trade" | "ecommerce" | null;
   generatedAt: string;
   accounts: string[];
   counts: WorkbenchCounts;
@@ -93,7 +94,7 @@ export type Workbench = {
     currency: string;
     expected: string;
     received: string;
-    invoiceCount: number;
+    invoiceCount: number | null;
     percent: string | null;
     // 兼容字段名：当月合计金额缺失的去重子采购单数。
     unknownTasks: number;

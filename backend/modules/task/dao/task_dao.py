@@ -240,8 +240,10 @@ def supplier_ids(connection, account, *, business_line=None):
     return list(connection.execute(query).scalars())
 
 
-def accounts(connection):
+def accounts(connection, business_line=None):
     query = select(SOURCE_ACCOUNT).distinct().order_by(SOURCE_ACCOUNT)
+    if business_line:
+        query = query.where(tasks.c.business_line == business_line)
     return list(connection.execute(query).scalars())
 
 

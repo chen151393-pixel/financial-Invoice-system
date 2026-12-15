@@ -32,7 +32,7 @@ def _counts_by_month(keys, values):
     return [str(found[key]) for key in keys]
 
 
-def kpis(*, monthly, tasks, reviews, today):
+def kpis(*, monthly, tasks, reviews, today, business_line=None):
     """monthly：monthly_receipts 结果；tasks：账套范围内的当前任务；reviews：范围内待财务审核的报关单。"""
     keys = month_keys(today, len(monthly))
     current, previous = monthly[-1], monthly[-2] if len(monthly) > 1 else None
@@ -117,10 +117,16 @@ def kpis(*, monthly, tasks, reviews, today):
             "unit": "个",
             "currency": "",
             **_delta(
-                f"另有 {documents} 个待存合同" if documents else "合同均已归档",
+                "合同随通知生成"
+                if business_line == "ecommerce"
+                else f"另有 {documents} 个待存合同"
+                if documents
+                else "合同均已归档",
                 tone="warning" if documents else "neutral",
             ),
-            "hint": "合同已归档，可通知供应商开票",
+            "hint": "按子采购单生成合同，通知后跟进回签"
+            if business_line == "ecommerce"
+            else "合同已归档，可通知供应商开票",
             "series": _counts_by_month(keys, (month_of(row["created_at"]) for row in notify)),
         },
     ]

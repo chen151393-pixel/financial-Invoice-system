@@ -21,8 +21,10 @@ export function MemberAccessEditor({
   onClose,
   onSaved,
   onBusy,
+  localUsername,
 }: {
   id: number;
+  localUsername?: string | null;
   roles: RoleItem[];
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -49,7 +51,9 @@ export function MemberAccessEditor({
           </span>
         }
         description={
-          detail ? `${detail.name} · ${detail.departments.join(" / ") || "未记录部门"}` : "正在读取成员"
+          detail
+            ? `${detail.name} · ${localUsername || detail.departments.join(" / ") || "未记录部门"}`
+            : "正在读取成员"
         }
         actions={
           <Button size="sm" disabled={busy} onClick={onClose}>
@@ -74,42 +78,75 @@ export function MemberAccessEditor({
               </label>
               <p className="identity-access-muted">关闭后无法登录平台</p>
             </fieldset>
-            <MemberBusinessAssignments
-              detail={detail.business}
-              lines={draft.businessLines}
-              disabled={busy}
-              onChange={state.changeBusiness}
-            />
-            <fieldset disabled={busy}>
-              <legend>角色来源</legend>
-              <label>
-                <input
-                  type="radio"
-                  name={`source-${id}`}
-                  checked={!draft.customRoles}
-                  onChange={() => state.change({ ...draft, customRoles: false })}
-                />
-                继承部门角色，并追加个人角色
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name={`source-${id}`}
-                  checked={draft.customRoles}
-                  onChange={() => state.change({ ...draft, customRoles: true })}
-                />
-                仅使用个人角色
-              </label>
-              <div className="identity-role-chips">
-                <span>部门默认角色</span>
-                {detail.preview.inheritedRoles.map((code) => (
-                  <Badge key={code} tone="info">
-                    {labels.get(code) ?? code}
-                  </Badge>
+            <fieldset disabled={busy || !detail.canEditAccessLines || preview?.roles.includes("admin")}>
+              <legend>业务访问范围</legend>
+              <div className="identity-business__choices">
+                {(["ecommerce", "trade"] as const).map((line) => (
+                  <label key={line}>
+                    <input
+                      type="checkbox"
+                      checked={preview?.roles.includes("admin") || draft.accessLines.includes(line)}
+                      onChange={(event) =>
+                        state.change({
+                          ...draft,
+                          accessLines: event.target.checked
+                            ? [...draft.accessLines, line]
+                            : draft.accessLines.filter((item) => item !== line),
+                        })
+                      }
+                    />
+                    {line === "ecommerce" ? "电商端" : "外贸端"}
+                  </label>
                 ))}
-                {!detail.preview.inheritedRoles.length && <span>未设置</span>}
               </div>
+              <p className="identity-access-muted">
+                {preview?.roles.includes("admin")
+                  ? "系统管理员默认可访问两端。移除管理员角色后恢复原有授权。"
+                  : !detail.canEditAccessLines
+                    ? "业务访问范围须由其他系统管理员调整。"
+                    : "未勾选时无业务数据。负责业务仅用于人员分工。财务获得任一端授权后可按页面权限使用跨端发票池。"}
+              </p>
             </fieldset>
+            {!localUsername && (
+              <>
+                <MemberBusinessAssignments
+                  detail={detail.business}
+                  lines={draft.businessLines}
+                  disabled={busy}
+                  onChange={state.changeBusiness}
+                />
+                <fieldset disabled={busy}>
+                  <legend>角色来源</legend>
+                  <label>
+                    <input
+                      type="radio"
+                      name={`source-${id}`}
+                      checked={!draft.customRoles}
+                      onChange={() => state.change({ ...draft, customRoles: false })}
+                    />
+                    继承部门角色，并追加个人角色
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name={`source-${id}`}
+                      checked={draft.customRoles}
+                      onChange={() => state.change({ ...draft, customRoles: true })}
+                    />
+                    仅使用个人角色
+                  </label>
+                  <div className="identity-role-chips">
+                    <span>部门默认角色</span>
+                    {detail.preview.inheritedRoles.map((code) => (
+                      <Badge key={code} tone="info">
+                        {labels.get(code) ?? code}
+                      </Badge>
+                    ))}
+                    {!detail.preview.inheritedRoles.length && <span>未设置</span>}
+                  </div>
+                </fieldset>
+              </>
+            )}
             <fieldset disabled={busy}>
               <legend>{draft.customRoles ? "个人角色" : "个人追加角色"}</legend>
               <div className="identity-member-editor__roles">
@@ -131,7 +168,9 @@ export function MemberAccessEditor({
                   </label>
                 ))}
               </div>
-              <p className="identity-access-muted">无需重复勾选已继承角色</p>
+              <p className="identity-access-muted">
+                {localUsername ? "本地账号仅使用个人角色。" : "无需重复勾选已继承角色"}
+              </p>
             </fieldset>
             <section
               aria-label="生效权限预览"
@@ -162,7 +201,7 @@ export function MemberAccessEditor({
                       </div>
                     ))
                   ) : (
-                    <EmptyState title="尚无可访问页面" description="请选择角色，或到角色管理中配置页面。" />
+                    <EmptyState title="尚无可访问页面" description="请检查业务访问范围和角色页面权限。" />
                   )}
                   {!preview.canEnable && <Alert tone="warning">{preview.reason}</Alert>}
                   <p className="identity-access-muted">预览随角色选择更新，保存后生效</p>

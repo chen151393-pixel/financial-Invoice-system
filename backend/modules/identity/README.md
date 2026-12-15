@@ -1,10 +1,16 @@
 # 身份模块（identity）
 
+业务访问由 `policy/workspace_policy.py` 统一计算，独立于岗位分工。成员保存和预览共用版本；每次 HTTP 请求核验业务端。详见[接口与上线说明](../../../docs/business-line-isolation.md)。
+
+## 本地账号
+
+系统管理员通过 `POST /api/identity/local-accounts` 创建独立身份，通过 `POST /api/identity/local-accounts/{id}/reset-password` 重置凭证。详见[操作与接口](../../../docs/local-accounts.md)。本地身份操作者为 `user:local:<随机标识>`。人员 DAO 默认不读取密码摘要，飞书同步和负责人目录排除独立账号。未使用的临时密码 24 小时过期，使用后作废。密码更新、重置和账号停用会更新凭证版本，原会话不能继续使用。
+
 ## 导航身份读取优化（2026-11-26）
 
 `current_owner` 在当前 HTTP 请求内复用已校验的人员、角色与页面授权，`GET /api/session` 直接返回这一份身份说明。每个新请求仍重新读取在职、启用、同步范围与授权；不设置跨请求身份缓存。停用返回 401、页面撤权返回 403 的规则保持不变。专项验证见 `tests/identity/test_page_access.py` 的单次读取与下一请求撤权用例。
 
-飞书登录、飞书部门与人员同步、角色与权限管理，以及应急管理员账号密码登录。方案与分期见 [飞书登录、部门同步与权限方案](../../../docs/feishu-identity-plan.md)；本文涵盖第 1 期身份能力与 2026-11-12 新增的页面授权，具体业务操作权限的细分仍待后续。
+飞书登录、本地密码账号、飞书部门与人员同步、角色与权限管理，以及应急管理员账号密码登录。方案与分期见 [飞书登录、部门同步与权限方案](../../../docs/feishu-identity-plan.md)；本文涵盖第 1 期身份能力与 2026-11-12 新增的页面授权，具体业务操作权限的细分仍待后续。
 
 测试生命周期（2026-10-30）：`test_feishu_login.py` 与 `test_directory_selection.py` 共用 `application_clients`，每个应用只进入一次 lifespan；管理员和飞书登录浏览器只隔离 Cookie，统一登记关闭，不各自启动后台消费者。退出时先关闭浏览器，再退出应用生命周期，并断言实际后台线程全部结束。回归 `test_login_browsers_do_not_restart_background_workers` 禁止新增浏览器重启消费者；保留 `test_write_scope.py` 的精确锁记录断言，不过滤其他数据库调用来掩盖线程残留。
 
@@ -27,7 +33,7 @@
 | ------------------------------------------ | ----------------------------------------------------------------------- |
 | `GET /api/session`                         | 当前身份：`{authenticated, user: {kind, name, roles, canManageAccess}}` |
 | `GET /api/session/options`                 | 未登录可读：`{feishu, password}`，表示是否显示飞书登录、应急登录        |
-| `POST /api/session`、`DELETE /api/session` | 应急管理员登录（`ADMIN_PASSWORD_LOGIN_ENABLED=false` 时返回 403）、退出 |
+| `POST /api/session`、`DELETE /api/session` | 本地账号登录和改密、应急管理员登录、退出。`ADMIN_PASSWORD_LOGIN_ENABLED=false` 仅关闭应急密码入口 |
 | `POST /api/session/feishu/start`           | 请求 `{returnTo}`；返回飞书授权地址，并设置流程 Cookie                  |
 | `GET /api/session/feishu/callback`         | 飞书回调；成功签发会话并 303 回到 `returnTo`，失败 303 回到 `/login`    |
 | `GET /api/session/feishu/outcome`          | 本浏览器最近一次飞书登录的状态与失败原因（10 分钟内）                   |
@@ -43,7 +49,7 @@
 
 ## 关键规则
 
-- **人员以飞书为准**：本地只保存副本，不能新增人员或修改姓名、部门。只有同步范围内、在职、未冻结、有角色且管理员已启用的人才能登录。新导入默认待授权；同步失败时不停用任何人员，同步成功也不覆盖手工启用开关。
+- **飞书同步成员**以飞书为准，不能在本地修改其姓名、部门或设置独立密码。只有同步范围内、在职、未冻结、有角色且管理员已启用的人才能登录。新导入默认待授权；同步失败时不停用任何人员，同步成功也不覆盖手工启用开关。
 - **飞书登录**：
   - state 一次性、10 分钟有效，并与发起登录的浏览器绑定（流程 Cookie 的哈希）；
   - 飞书用户令牌用完即丢，不保存；

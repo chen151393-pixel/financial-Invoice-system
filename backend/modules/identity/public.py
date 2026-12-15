@@ -2,7 +2,7 @@
 
 from .dao import department_dao, user_dao
 from .policy.directory_display_policy import covered_departments
-from .policy.login_policy import feishu_user_id
+from .policy.login_policy import member_id
 from .policy.user_business_policy import business_profile
 
 SYSTEM_ACTORS = {"system": "系统", "user:local-demo-seed": "本地演示账号"}
@@ -40,6 +40,6 @@ def actor_names(connection, actors):
     system 显示“系统”，历史演示种子账号显示“本地演示账号”；其他未知标识原样返回，不臆造人员姓名。
     """
     actors = {actor for actor in actors if actor}
-    ids = {actor: feishu_user_id(actor) for actor in actors}
+    ids = {actor: member_id(actor) for actor in actors}
     names = user_dao.names_by_user_ids(connection, [user_id for user_id in ids.values() if user_id])
     return {actor: SYSTEM_ACTORS.get(actor) or names.get(ids[actor]) or actor for actor in actors}

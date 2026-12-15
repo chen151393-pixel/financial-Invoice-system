@@ -300,7 +300,7 @@ test("检查会话的加载与失败状态不展示可提交表单", () => {
   assert.doesNotMatch(failed, /<form/);
 });
 
-const withUser = (pages, child) =>
+const withUser = (pages, child, workspace = {}) =>
   renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -310,7 +310,14 @@ const withUser = (pages, child) =>
         {
           value: {
             phase: "ready",
-            user: { name: "测试成员", kind: "feishu", roles: [], pages, canManageAccess: false },
+            user: {
+              name: "测试成员",
+              kind: "feishu",
+              roles: [],
+              pages,
+              canManageAccess: false,
+              ...workspace,
+            },
             busy: false,
             error: "",
             signOut: async () => {},
@@ -459,4 +466,61 @@ test("权限保存仅提交勾选、角色来源和后端版本，失败不会�
     Response.json({ error: "权限已变化，请重新读取" }, { status: 409 }),
   );
   await assert.rejects(identityApi.saveRolePages("finance", [], 3), /权限已变化/);
+});
+
+test("单端展示当前端，双端可切换，未授权不渲染业务入口", () => {
+  const frame = createElement(WorkspaceFrame, {
+    groups: menu,
+    activeId: "invoice-followup",
+    onNavigate() {},
+    title: "开票跟进",
+  });
+  const single = withUser(["invoice-followup"], frame, {
+    activeLine: "ecommerce",
+    accessLines: ["ecommerce"],
+  });
+  assert.match(single, /电商端/);
+  assert.doesNotMatch(single, /外贸端|NS 回写|当前业务端/);
+  const both = withUser(["workbench", "finance"], frame, {
+    activeLine: "trade",
+    accessLines: ["trade", "ecommerce"],
+  });
+  assert.match(both, /当前业务端/);
+  assert.match(both, /外贸端/);
+  assert.match(both, /电商端/);
+  assert.doesNotMatch(withUser([], frame, { accessLines: [] }), /电商端|外贸端|NS 回写/);
+});
+
+test("仅系统管理员显示建号入口，账号密码支持首次设置", () => {
+  const render = (canCreateAccount) =>
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ImportedDirectory, {
+          data: {
+            departments: [],
+            importedDepartments: [],
+            directoryGroups: [],
+            roles: [],
+            canCreateAccount,
+          },
+          department: "",
+          onSelect() {},
+          onSaved: async () => {},
+        }),
+      ),
+    );
+  assert.match(render(true), /新建账号/);
+  assert.doesNotMatch(render(false), /新建账号/);
+  assert.match(
+    renderToStaticMarkup(
+      createElement(PasswordLoginForm, { local: true, busy: false, error: "", onSubmit() {} }),
+    ),
+    /首次登录或修改密码/,
+  );
+  assert.doesNotMatch(
+    renderToStaticMarkup(createElement(PasswordLoginForm, { busy: false, error: "", onSubmit() {} })),
+    /首次登录或修改密码/,
+  );
 });

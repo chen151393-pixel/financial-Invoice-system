@@ -1,5 +1,5 @@
 // 与后端 identity 模块 VO 一致；角色与权限由后端判定，前端只展示。
-import type { UserBusinessDetail } from "./business-types";
+import type { BusinessLine, UserBusinessDetail } from "./business-types";
 
 export interface RoleItem {
   code: string;
@@ -7,11 +7,16 @@ export interface RoleItem {
 }
 
 export interface SessionUser {
-  /** feishu 飞书账号；admin 应急管理员；service 服务身份 */
-  kind: "feishu" | "admin" | "service";
+  /** local 本地账号；feishu 飞书账号；admin 应急管理员；service 服务身份 */
+  kind: "feishu" | "local" | "admin" | "service";
   name: string;
   roles: RoleItem[];
   canManageAccess: boolean;
+  accessLines: BusinessLine[];
+  activeLine?: BusinessLine;
+  pagesByLine: Partial<Record<BusinessLine, string[]>>;
+  canUseInvoicePool: boolean;
+  canImportCustoms: boolean;
   pages: string[];
 }
 
@@ -47,6 +52,9 @@ export interface UserAccessDetail {
   customRoles: boolean;
   enabled: boolean;
   preview: UserAccessPreview;
+  accessLines: BusinessLine[];
+  accessRevision: number;
+  canEditAccessLines: boolean;
   business: UserBusinessDetail;
 }
 
@@ -56,6 +64,7 @@ export interface SessionInfo {
 }
 
 export interface LoginOptions {
+  local?: boolean;
   feishu: boolean;
   password: boolean;
 }
@@ -78,6 +87,9 @@ export interface AccessDepartment {
 }
 
 export interface AccessUser {
+  localUsername?: string | null;
+  resetRevision?: number | null;
+  temporaryUntil?: string | null;
   id: number;
   name: string;
   departments: string[];
@@ -95,6 +107,7 @@ export interface AccessUser {
   lastLoginAt: string | null;
   dutyType?: "purchase" | "finance" | null;
   dutyLabel?: string;
+  accessLines?: BusinessLine[];
   businessLines?: string[];
 }
 
@@ -112,6 +125,7 @@ export interface SyncRun {
 }
 
 export interface AccessOverview {
+  canCreateAccount?: boolean;
   feishuConfigured: boolean;
   roles: RoleItem[];
   departments: AccessDepartment[];

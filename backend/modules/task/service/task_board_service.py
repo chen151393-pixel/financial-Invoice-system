@@ -10,6 +10,7 @@ from ..dao import notification_dao, supplier_task_dao, task_dao
 from ..dto.notification_group_dto import SELECTION_LIMIT
 from ..mapper import task_mapper
 from ..policy.board_policy import (
+    ECOMMERCE_HINTS,
     NODE_HINTS,
     NODE_LABELS,
     NODES,
@@ -108,6 +109,8 @@ class TaskBoardService:
             steps = [facts[row["id"]]["steps"] for row in members]
             _, nodes[key] = steps_and_node(steps, members[0]["business_line"])
         counts = Counter(nodes.values())
+        ecommerce = query.businessLine == "ecommerce"
+        hints = ECOMMERCE_HINTS if ecommerce else NODE_HINTS
         selected = (
             [key for key in groups if nodes[key] == query.node]
             if query.node
@@ -138,8 +141,9 @@ class TaskBoardService:
             businessLine=query.businessLine,
             availability=availability(query.businessLine),
             nodes=[
-                BoardNode(key=key, label=NODE_LABELS[key], hint=NODE_HINTS[key], count=counts[key])
+                BoardNode(key=key, label=NODE_LABELS[key], hint=hints[key], count=counts[key])
                 for key in NODES
+                if not ecommerce or key != "documents" or counts[key]
             ],
             openTotal=sum(node != "done" for node in nodes.values()),
             items=items,

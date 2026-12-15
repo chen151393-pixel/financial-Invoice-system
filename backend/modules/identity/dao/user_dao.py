@@ -1,16 +1,20 @@
-"""飞书人员副本、所属部门与个人角色。"""
+"""飞书成员、本地账号基本资料、所属部门与个人角色。"""
 
 from sqlalchemy import delete, insert, select, update
+
+from backend.core.errors import ApiError
 
 from ..entity import user_departments, user_roles, users
 from ..policy.user_deletion_policy import DELETED
 
 # 本地删除保留人员主键和历史姓名。只有同步按飞书 ID 回查时需要识别原副本。
 _imported = users.c.inactive_reason.is_distinct_from(DELETED)
+# 凭证只由密码登录 DAO 读取，不能混入成员快照或审计。
+_profile = tuple(c for c in users.c if c.name != "password_digest")
 
 
 def get(connection, pk, *, lock=False):
-    query = select(users).where(users.c.id == pk, _imported)
+    query = select(*_profile).where(users.c.id == pk, _imported)
     if lock:
         query = query.with_for_update()
     row = connection.execute(query).mappings().first()
@@ -18,7 +22,7 @@ def get(connection, pk, *, lock=False):
 
 
 def by_user_id(connection, user_id, *, include_deleted=False):
-    query = select(users).where(users.c.user_id == user_id)
+    query = select(*_profile).where(users.c.user_id == user_id)
     if not include_deleted:
         query = query.where(_imported)
     row = connection.execute(query).mappings().first()
@@ -33,13 +37,19 @@ def names_by_user_ids(connection, user_ids):
     return {row.user_id: row.name for row in connection.execute(query)}
 
 
-def all_users(connection):
-    query = select(users).where(_imported).order_by(users.c.active.desc(), users.c.name, users.c.id)
+def all_users(connection, *, include_local=False):
+    query = (
+        select(*_profile)
+        .where(_imported, True if include_local else users.c.local_username.is_(None))
+        .order_by(users.c.active.desc(), users.c.name, users.c.id)
+    )
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
 def deleted_user_ids(connection):
-    query = select(users.c.user_id).where(users.c.inactive_reason == DELETED)
+    query = select(users.c.user_id).where(
+        users.c.inactive_reason == DELETED, users.c.local_username.is_(None)
+    )
     return set(connection.execute(query).scalars())
 
 
@@ -66,6 +76,8 @@ def roles_by_user(connection, user_pks=None):
 def save(connection, values, now):
     """按飞书 user_id 新增或更新人员；返回 (本地主键, 是否新增, 是否有变化)。"""
     row = by_user_id(connection, values["user_id"], include_deleted=True)
+    if row and row["local_username"] is not None:
+        raise ApiError(409, "飞书标识与本地账号冲突，已中止同步")
     fields = {
         key: values[key] for key in ("open_id", "union_id", "name", "avatar_url", "active", "inactive_reason")
     }
@@ -83,6 +95,14 @@ def save(connection, values, now):
     return row["id"], row["inactive_reason"] == DELETED, changed
 
 
+def set_access_lines(connection, user_pk, lines, now):
+    connection.execute(
+        update(users)
+        .where(users.c.id == user_pk)
+        .values(access_lines=lines, access_revision=users.c.access_revision + 1, updated_at=now)
+    )
+
+
 def mark_deleted(connection, user_pk, now):
     connection.execute(
         update(users)
@@ -91,6 +111,10 @@ def mark_deleted(connection, user_pk, now):
             active=False,
             enabled=False,
             inactive_reason=DELETED,
+            password_digest=None,
+            temporary_until=None,
+            access_lines=[],
+            access_revision=users.c.access_revision + 1,
             business_lines=[],
             business_revision=users.c.business_revision + 1,
             updated_at=now,
@@ -115,7 +139,7 @@ def replace_departments(connection, user_pk, department_ids, now):
 
 def deactivate_except(connection, keep_pks, reason, now):
     """本次同步未出现的在用人员改为不可登录；返回人数。"""
-    query = select(users.c.id).where(users.c.active.is_(True))
+    query = select(users.c.id).where(users.c.active.is_(True), users.c.local_username.is_(None))
     pks = [pk for pk in connection.execute(query).scalars() if pk not in keep_pks]
     if pks:
         connection.execute(
@@ -139,6 +163,12 @@ def replace_roles(connection, user_pk, roles, custom, actor, now):
 
 def touch_login(connection, user_pk, now):
     connection.execute(update(users).where(users.c.id == user_pk).values(last_login_at=now))
+
+
+def invalidate_credentials(connection, user_pk):
+    connection.execute(
+        update(users).where(users.c.id == user_pk).values(credential_revision=users.c.credential_revision + 1)
+    )
 
 
 def set_enabled(connection, user_pk, enabled, now):

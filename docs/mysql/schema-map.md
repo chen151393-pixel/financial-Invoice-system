@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0084_source_logistics_checks`；共 84 个迁移、88 张实体表。
+当前最新迁移：`0087_identity_local_accounts`；共 87 个迁移、88 张实体表。
 
 ## 1. 按模块查表
 
@@ -58,7 +58,7 @@
 | `task_notification_group_guards` | 同群跨任务发送互斥守卫 | `0022` | — | [查看](current-data-dictionary.md#task_notification_group_guards) |
 | `task_notifications` | 供应商开票通知：每次保存一个版本 | `0001` | `0003`、`0012`、`0022` | [查看](current-data-dictionary.md#task_notifications) |
 | `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | — | [查看](current-data-dictionary.md#task_signed_contracts) |
-| `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | — | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
+| `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | `0086` | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
 | `task_supplier_company_configs` | （无实体定义，代码不读写；说明见字段字典） | `0073` | `0074` | **缺失** |
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
 | `task_supplier_owners` | 供应商人员分工历史（业务线内一供应商一负责人，不再按抬头拆分）；不另建当前关系表 | `0043` | `0074` | [查看](current-data-dictionary.md#task_supplier_owners供应商级人员分工历史0074-起) |
@@ -115,7 +115,7 @@
 | `identity_user_departments` | 人员所属部门，以飞书为准；每次同步整体替换 | `0033` | — | [查看](current-data-dictionary.md#identity_user_departments) |
 | `identity_user_roles` | 管理员给个人追加的角色；人员 custom_roles 为是时只按这些角色授权 | `0033` | — | [查看](current-data-dictionary.md#identity_user_roles) |
 | `identity_user_sync_scopes` | 个人同步范围，与部门范围取并集 | `0035` | — | [查看](current-data-dictionary.md#identity_user_sync_scopes个人同步范围) |
-| `identity_users` | 飞书人员副本：同步范围内的成员，登录时按此校验在职与角色 | `0033` | `0035`、`0069`、`0070` | [查看](current-data-dictionary.md#identity_users) |
+| `identity_users` | 飞书人员副本：同步范围内的成员，登录时按此校验在职与角色 | `0033` | `0035`、`0069`、`0070`、`0085`、`0087` | [查看](current-data-dictionary.md#identity_users) |
 
 ### writeback
 
@@ -232,3 +232,6 @@
 | [`0082_source_contract_stamps`](../../backend/migrations/versions/0082_source_contract_stamps.py) | `source_contract_stamps` | — | 新增采购抬头印章配置。 |
 | [`0083_supplier_display_name`](../../backend/migrations/versions/0083_supplier_display_name.py) | — | `source_suppliers` | 为 NS 供应商保存独立的本地档案显示名称。 |
 | [`0084_source_logistics_checks`](../../backend/migrations/versions/0084_source_logistics_checks.py) | `source_logistics_checks` | — | 分开保存物流状态变化与正式版本，不改写既有历史。 |
+| [`0085_identity_access_lines`](../../backend/migrations/versions/0085_identity_access_lines.py) | — | `identity_users` | 仅新增业务访问范围，存量账号等待管理员确认。 |
+| [`0086_task_signed_upload_scope`](../../backend/migrations/versions/0086_task_signed_upload_scope.py) | — | `task_signed_upload_jobs` | 回签队列绑定业务端，不猜测历史批次。 |
+| [`0087_identity_local_accounts`](../../backend/migrations/versions/0087_identity_local_accounts.py) | — | `identity_users` | 本地密码账号与飞书成员共用授权。存量飞书成员不生成密码。 |

@@ -39,22 +39,24 @@ class SignedContractService:
     def __init__(self, engine, directory, archive):
         self.engine, self.directory, self.archive = engine, directory, archive
 
-    def upload(self, body, actor):
+    def upload(self, body, actor, *, line=None):
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传回签合同")
         if self.archive is None or self.archive.root is None:
             raise ApiError(503, "合同共享盘路径尚未配置，回签合同未保存")
-        return SignedUploadResult(items=[self._one(item, actor) for item in body.files])
+        return SignedUploadResult(items=[self._one(item, actor, line) for item in body.files])
 
-    def _one(self, item, actor):
+    def _one(self, item, actor, line):
         result = {"filename": item.filename, "orderNumber": item.orderNo}
         try:
             content = base64.b64decode(item.content, validate=True)
         except (ValueError, binascii.Error):
             return SignedUploadItem(**result, status="failed", reason="文件内容无法读取，请重新选择文件")
-        return self.process_content(item.filename, content, item.orderNo, actor, max_bytes=MAX_BYTES)
+        return self.process_content(
+            item.filename, content, item.orderNo, actor, max_bytes=MAX_BYTES, line=line
+        )
 
-    def process_content(self, filename, content, order_no, actor, *, max_bytes=MAX_FILE_BYTES):
+    def process_content(self, filename, content, order_no, actor, *, max_bytes=MAX_FILE_BYTES, line=None):
         """后台队列与旧上传入口共用同一匹配、归档和完结规则。"""
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传回签合同")
@@ -71,6 +73,8 @@ class SignedContractService:
         orders = (
             self.directory.orders_by_number(order_no) if order_no else self._match(PurePath(filename).stem)
         )
+        if line:
+            orders = [row for row in orders if row.get("business_line") == line]
         if not orders:
             reason = (
                 "未找到该子采购单号，请核对后重试"

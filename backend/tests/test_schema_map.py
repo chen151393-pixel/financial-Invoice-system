@@ -33,7 +33,7 @@ def test_revision_files_named_and_numbered():
         assert script.revision == stem, f"{stem}：revision 必须与文件名一致"
         match = re.fullmatch(r"(\d{4})_(\w+)", stem)
         assert match, f"{stem}：文件名须为 NNNN_<module>_<说明>"
-        assert stem == "0001_baseline" or match.group(2).split("_", 1)[0] in schema_map.MODULES, (
+        assert stem == "0001_baseline" or schema_map.revision_module(stem) in schema_map.MODULES, (
             f"{stem}：编号后须为模块名 {schema_map.MODULES}"
         )
         numbers.append(int(match.group(1)))
@@ -44,9 +44,17 @@ def test_migration_touches_only_own_module(ordered):
     for revision in ordered:
         if revision.id in schema_map.MULTI_MODULE_REVISIONS:
             continue
-        module = revision.id.split("_")[1]
+        module = schema_map.revision_module(revision.id)
         others = sorted(name for name in revision.tables if not name.startswith(f"{module}_"))
         assert not others, f"{revision.id} 只能修改 {module} 模块的表，实际还修改了 {others}"
+
+
+def test_historical_business_names_still_target_exact_tables(ordered):
+    actual = {item.id: set(item.tables) for item in ordered if item.id in schema_map.HISTORICAL_TABLES}
+    assert actual == {
+        "0081_ecommerce_purchase_basis": {"review_purchase_bases"},
+        "0083_supplier_display_name": {"source_suppliers"},
+    }
 
 
 def test_dictionary_covers_all_entity_tables():

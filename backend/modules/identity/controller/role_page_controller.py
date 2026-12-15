@@ -22,7 +22,7 @@ def create_router(service, previews):
 
     @router.post("/users/{user_id}/access-preview", response_model=UserAccessPreview)
     def preview(user_id: int, body: PreviewRequest, owner: Owner):
-        return previews.preview(user_id, body.roles, body.customRoles, owner)
+        return previews.preview(user_id, body.roles, body.customRoles, owner, body.accessLines)
 
     @router.get("/users/{user_id}/access", response_model=UserAccessDetail)
     def user_detail(user_id: int, owner: Owner):

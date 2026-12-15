@@ -42,7 +42,22 @@ class TaskService:
         self.settings = settings
         self.invoice_files_reader = invoice_files_reader
 
-    def browse(self, query):
+    def require_line(self, task_ids, line):
+        """任务创建后业务归属固定。批量入口在执行首条前校验全部锚点和显式成员。"""
+        if line is None:
+            return
+        ids = {int(value) for value in task_ids}
+        if not ids or len(ids) > 5000:
+            raise ApiError(422, "请分批选择任务")
+        try:
+            with self.engine.connect() as connection:
+                rows = task_dao.by_ids(connection, sorted(ids))
+                if len(rows) != len(ids) or any(row["business_line"] != line for row in rows):
+                    raise ApiError(403, "任务不存在或不属于当前业务端")
+        except SQLAlchemyError:
+            raise ApiError(503, "任务归属核验失败，未执行操作") from None
+
+    def browse(self, query, *, business_line=None):
         found = (
             self.directory.search(query.keyword) if query.keyword else {"supplier_ids": [], "order_ids": []}
         )
@@ -59,6 +74,7 @@ class TaskService:
                     )
                 where = task_dao.conditions(
                     scope=query.status,
+                    business_line=business_line,
                     account=query.account,
                     keyword=query.keyword,
                     supplier_ids=found["supplier_ids"],
@@ -72,8 +88,8 @@ class TaskService:
                 lines = task_line_dao.by_tasks(connection, [row["id"] for row in rows])
                 contacts = notification_dao.latest_sent_by_tasks(connection, [row["id"] for row in rows])
                 status_counts = task_dao.status_counts(connection, where)
-                accounts = task_dao.accounts(connection)
-                supplier_ids = task_dao.supplier_ids(connection, query.account)
+                accounts = task_dao.accounts(connection, business_line)
+                supplier_ids = task_dao.supplier_ids(connection, query.account, business_line=business_line)
         except SQLAlchemyError:
             raise ApiError(503, READ_ERROR) from None
         names = self.names(rows, lines)

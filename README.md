@@ -1,5 +1,9 @@
 # NS 发票对账系统
 
+**账号密码与飞书登录可并存。** 系统管理员可以在「人员与权限 → 新建账号」创建独立账号。详见[账号开通和多视角验收](docs/local-accounts.md)。
+
+**升级前请先核对[电商与外贸授权及上线步骤](docs/business-line-isolation.md)**。普通成员需要系统管理员显式授权，已有负责业务不自动开通。
+
 物流 BR 报关最终版支持按柜补拉和每日全量扫描。默认北京时间 02:00，回扫天数留空即可覆盖历史货柜补号。启用前升级至 `0084_source_logistics_checks` 并完成本环境联调，见[物流接入与部署说明](docs/logistics-customs-sync.md)。
 
 React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后端。系统围绕 NS 采购报关来源、财务审核、开票跟进、发票导入和本地匹配组织；正式运行由 FastAPI 提供 API 与构建后的前端页面。

@@ -18,6 +18,7 @@ import {
 } from "../../../shared/components/ui";
 import { useAccessUsers } from "../hooks/useAccessUsers";
 import type { AccessDepartment, AccessUser, RoleItem } from "../types";
+import { LocalAccountDialog } from "./LocalAccountDialog";
 import { RoleDialog } from "./RoleDialog";
 import { MemberAccessEditor } from "./MemberAccessEditor";
 import { MemberDeletionDialog } from "./MemberDeletionDialog";
@@ -31,6 +32,8 @@ export function UserCard({
   embedded = false,
   directoryGroup,
   title,
+  canCreate,
+  canManageLocal,
 }: {
   departments: AccessDepartment[];
   roles: RoleItem[];
@@ -39,6 +42,8 @@ export function UserCard({
   embedded?: boolean;
   directoryGroup?: string;
   title?: string;
+  canCreate?: boolean;
+  canManageLocal?: boolean;
 }) {
   const list = useAccessUsers(
     onSaved,
@@ -49,6 +54,7 @@ export function UserCard({
   const [editingDepartment, setEditingDepartment] = useState<AccessDepartment | null>(null);
   const [editorBusy, setEditorBusy] = useState(false);
   const [removing, setRemoving] = useState<AccessUser | null>(null);
+  const [account, setAccount] = useState<AccessUser | "create" | null>(null);
   const [removed, setRemoved] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const labels = new Map(roles.map((role) => [role.code, role.label]));
@@ -58,8 +64,20 @@ export function UserCard({
       <Card>
         <CardHeader
           title={title ?? (selectedDepartment ? `${selectedDepartment.name} · 已导入员工` : "全部已导入员工")}
-          description="选择成员，维护财务／采购负责业务、角色及登录状态。"
-          actions={current && <Button onClick={() => setEditingDepartment(current)}>设置部门默认角色</Button>}
+          description={
+            directoryGroup === "local"
+              ? "账号仅使用个人角色，飞书同步不会更改本地账号。"
+              : "选择成员，维护负责业务、业务访问范围、角色及登录状态。"
+          }
+          actions={
+            canCreate ? (
+              <Button variant="primary" disabled={editorBusy} onClick={() => setAccount("create")}>
+                新建账号
+              </Button>
+            ) : (
+              current && <Button onClick={() => setEditingDepartment(current)}>设置部门默认角色</Button>
+            )
+          }
         />
         <FilterBar
           embedded
@@ -73,13 +91,13 @@ export function UserCard({
             </Button>
           }
         >
-          <Field label="姓名" grow>
+          <Field label="姓名或用户名" grow>
             <input
               ref={search}
               key={list.query}
               name="query"
               defaultValue={list.query}
-              placeholder="搜索已导入成员"
+              placeholder="搜索姓名或登录用户名"
             />
           </Field>
           {!selectedDepartment && !embedded && (
@@ -108,7 +126,9 @@ export function UserCard({
           ) : !list.data?.items.length ? (
             <EmptyState
               title="当前条件下没有成员"
-              description="在上方选择部门或人员并确认同步，再设置角色与启用状态；也可调整查询条件。"
+              description={
+                canCreate ? "可新建账号或调整查询条件。" : "请调整查询条件，或确认已同步飞书成员。"
+              }
             />
           ) : (
             <DataTable
@@ -126,19 +146,39 @@ export function UserCard({
                       <span className="identity-member-avatar" aria-hidden="true">
                         {row.name.slice(0, 1)}
                       </span>
-                      <strong>{row.name}</strong>
+                      <span>
+                        <strong>{row.name}</strong>
+                        {row.localUsername && (
+                          <small className="identity-local-username">{row.localUsername}</small>
+                        )}
+                      </span>
                     </div>
                   ),
                 },
-                { key: "departments", header: "部门", render: (row) => row.departments.join("；") || "—" },
+                {
+                  key: "departments",
+                  header: "部门",
+                  render: (row) => (row.localUsername ? "—" : row.departments.join("；") || "—"),
+                },
                 { key: "duty", header: "岗位类型", render: (row) => row.dutyLabel || "未匹配" },
                 {
                   key: "business",
                   header: "负责业务",
                   render: (row) =>
-                    row.businessLines?.length
-                      ? row.businessLines.map((line) => (line === "ecommerce" ? "电商" : "外贸")).join("、")
-                      : "待设置",
+                    row.localUsername
+                      ? "不参与分工"
+                      : row.businessLines?.length
+                        ? row.businessLines.map((line) => (line === "ecommerce" ? "电商" : "外贸")).join("、")
+                        : "待设置",
+                },
+                {
+                  key: "accessLines",
+                  header: "业务访问范围",
+                  render: (row) =>
+                    row.roles.includes("admin")
+                      ? "双端（管理员）"
+                      : row.accessLines?.map((line) => (line === "ecommerce" ? "电商" : "外贸")).join("、") ||
+                        "未授权",
                 },
                 {
                   key: "roles",
@@ -151,25 +191,39 @@ export function UserCard({
                   width: "142px",
                   render: (row) => (
                     <Badge tone={row.active ? "success" : "neutral"}>
-                      {row.active ? "已启用 · 可登录" : (row.inactiveReason ?? "不可登录")}
+                      {row.active
+                        ? row.temporaryUntil
+                          ? "待设置密码"
+                          : "已启用 · 可登录"
+                        : (row.inactiveReason ?? "不可登录")}
                     </Badge>
                   ),
                 },
                 {
                   key: "action",
                   header: "操作",
-                  width: "164px",
+                  width: canManageLocal ? "244px" : "164px",
                   render: (row) => (
                     <div className="identity-directory-actions">
                       <Button
                         size="sm"
                         id={`identity-member-${row.id}`}
-                        disabled={editorBusy}
+                        disabled={editorBusy || Boolean(row.localUsername && !canManageLocal)}
                         aria-label={`设置 ${row.name} 的角色与启用状态`}
                         onClick={() => setEditing(row)}
                       >
                         设置权限
                       </Button>
+                      {row.resetRevision != null && (
+                        <Button
+                          size="sm"
+                          disabled={editorBusy}
+                          onClick={() => setAccount(row)}
+                          aria-label={`重置 ${row.name} 的密码`}
+                        >
+                          重置密码
+                        </Button>
+                      )}
                       {row.deletion && (
                         <Button
                           size="sm"
@@ -210,10 +264,26 @@ export function UserCard({
           </p>
         </CardContent>
       </Card>
+      {account && (
+        <LocalAccountDialog
+          roles={roles}
+          user={account === "create" ? undefined : account}
+          onClose={(username) => {
+            setAccount(null);
+            if (username) {
+              setEditing(null);
+              setRemoved("");
+              list.filter(username, "");
+              void onSaved();
+            }
+          }}
+        />
+      )}
       {editing && (
         <MemberAccessEditor
           key={editing.id}
           id={editing.id}
+          localUsername={editing.localUsername}
           roles={roles}
           onSaved={async () => {
             await list.reload();
