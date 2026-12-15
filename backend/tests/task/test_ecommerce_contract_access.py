@@ -38,6 +38,8 @@ def test_preview_and_archive_match_generated_workbooks(case):
         for row in detail.contractRows:
             order_id = int(row.orderId)
             preview = service.preview(anchor, order_id, scope)
+            assert row.filename == preview.filename
+            assert row.filename.startswith("1836_") and row.filename.endswith(".xlsx")
             assert preview.rows[0][0].colSpan == 8
             assert [cell.text for cell in preview.rows[2][1:]] == [
                 "YEX260827",

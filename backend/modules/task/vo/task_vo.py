@@ -227,6 +227,7 @@ class EcommerceContractRow(StrictModel):
     sources: list[ContractSource]
     id: str
     orderNumber: str
+    filename: str = ""
     name: str
     unit: str
     quantity: str

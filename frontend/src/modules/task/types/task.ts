@@ -177,6 +177,7 @@ export interface EcommerceContractRow {
   sources?: ContractSource[];
   id: string;
   orderNumber: string;
+  filename?: string;
   name: string;
   unit: string;
   quantity: string;

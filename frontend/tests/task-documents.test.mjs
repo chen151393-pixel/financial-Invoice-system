@@ -540,6 +540,7 @@ test("电商任务展示合同行并保留回签，不显示归档和报关资�
         orderId: "9",
         sources: [{ id: "1" }, { id: "2" }],
         orderNumber: "EC-9-1",
+        filename: "1828_杭州神超.xlsx",
         name: "水杯",
         quantity: "300",
         unit: "个",
@@ -551,6 +552,7 @@ test("电商任务展示合同行并保留回签，不显示归档和报关资�
         orderId: "9",
         sources: [{ id: "3" }],
         orderNumber: "EC-9-1",
+        filename: "1828_杭州神超.xlsx",
         name: "水杯",
         quantity: "50",
         unit: "套",
@@ -597,6 +599,7 @@ test("电商任务展示合同行并保留回签，不显示归档和报关资�
   assert.match(html, /随通知生成/);
   assert.match(html, /不保存共享盘/);
   assert.match(html, /电商子采购合同行/);
+  assert.match(html, /<strong title="EC-9-1">1828_杭州神超\.xlsx<\/strong>/);
   assert.equal(html.match(/预览合同/g)?.length, 1);
   assert.equal(html.match(/下载 Excel/g)?.length, 1);
   assert.match(html, /查看来源（2）/);
@@ -630,17 +633,23 @@ test("电商任务展示合同行并保留回签，不显示归档和报关资�
       detail: {
         ...detail,
         contractAccess: undefined,
-        contractRows: detail.contractRows.map((row) => ({ ...row, orderId: undefined, sources: undefined })),
+        contractRows: detail.contractRows.map((row) => ({
+          ...row,
+          filename: undefined,
+          orderId: undefined,
+          sources: undefined,
+        })),
       },
     }),
   );
   assert.match(legacy, /水杯/);
+  assert.match(legacy, /<strong title="EC-9-1">EC-9-1<\/strong>/);
   assert.match(legacy, /POB20260424035/);
   assert.match(legacy, /当前服务未返回完整的合同资料/);
   assert.match(legacy, /<button[^>]*disabled[^>]*>预览合同/);
   assert.match(legacy, /<button[^>]*disabled[^>]*>下载 Excel/);
   assert.doesNotMatch(legacy, /查看来源|全部下载 ZIP/);
-  assert.match(html, /EC-9-1[\s\S]*水杯[\s\S]*个[\s\S]*300[\s\S]*12\.00[\s\S]*3,600/);
+  assert.match(html, /1828_杭州神超\.xlsx[\s\S]*水杯[\s\S]*个[\s\S]*300[\s\S]*12\.00[\s\S]*3,600/);
   assert.match(html, /水杯[\s\S]*套[\s\S]*50[\s\S]*20\.00/);
   assert.doesNotMatch(html, /报关资料清单|保存子采购合同到共享盘|重试保存/);
   // 回签合同仍需上传，任务完结依赖它

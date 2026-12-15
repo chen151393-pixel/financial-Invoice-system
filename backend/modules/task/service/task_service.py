@@ -233,6 +233,7 @@ class TaskService:
                     orderId=str(order_id),
                     sources=item["sources"],
                     orderNumber=names["orders"][order_id],
+                    filename=contract_names.get(order_id, ""),
                     name=item["declareName"],
                     unit=item["unit"],
                     quantity=item["quantity"],

@@ -97,7 +97,7 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
     }
   }
 
-  // 兼容旧版接口的展示单号，合同操作仍须使用服务端返回的子采购单 ID。
+  // 同名合同也按子采购单 ID 分组，旧版接口缺少 ID 时按单号展示。
   const orders = new Map<string, EcommerceContractRow[]>();
   for (const row of detail.contractRows ?? []) {
     const key = row.orderId ? `id:${row.orderId}` : `number:${row.orderNumber}`;
@@ -139,7 +139,7 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
         return (
           <div className="it-materials__section" key={key}>
             <div className="it-materials__heading">
-              <strong>{rows[0].orderNumber}</strong>
+              <strong title={rows[0].orderNumber}>{rows[0].filename || rows[0].orderNumber}</strong>
               <Button
                 size="sm"
                 disabled={!id || (blocked && pending !== `preview-${id}`)}
