@@ -21,6 +21,10 @@ TABLES = ALL_TABLES - {
     "sync_logistics_plans",
     "source_logistics_declarations",
     "source_logistics_versions",
+    # 0076、0082、0084 才增加的来源表，仍由下方最新实体备注完整性用例覆盖。
+    "source_logistics_declaration_sources",
+    "source_contract_stamps",
+    "source_logistics_checks",
     "settlement_consignees",  # 0058 新增，不属于本测试停留的 0009—0015 结构
     "settlement_hk_slips",
     "settlement_document_groups",

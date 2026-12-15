@@ -20,11 +20,11 @@
 
 审核恢复：电商放行前，source 在同一审核事务核对当前快照并重建不一致的结构化来源投影，解决快照有 `sources` 而来源表为空的历史断点；不请求上游、不更改快照或观察版本。逐单核实已有电商采购与当前来源，匹配时复用采购行并再次发布就绪事件，由 task 幂等补齐任务；不再因“已有任一采购单”直接跳过整个来源。缺必需字段、空明细或既有采购内容变化时拒绝并回滚。新单以物流报关单和电商供应商 ID 唯一定位，单号为 `EC-物流来源主键-供应商ID`。采购抬头按物流环境与完整名称独立建档。历史 PO 身份只在主体及明细一致时沿用。
 
-物流最终版新增 `rows[].sources`：报关项汇入的 PO/箱单行，保留 `poLineId` / `packingLineId` 稳定 ID、供应商、PO 号、含税单价、全额含税金额、数量与 `allocatedQuantity`。该关系为多对一 / 多对多，不按品名猜配。同步保存时整单替换当前版本到 `source_logistics_declaration_sources`（迁移 `0076`）；旧版本来源保留在 `source_logistics_versions.snapshot`。只读门面 `logistics_declaration_sources_by_ids(connection, ids)` 按物流来源主键返回当前来源行，供电商开票任务生成使用；空 `sources` 表示历史档案尚无来源明细，不等于业务撤销。
+物流最终版 `rows[].sources` 保存汇入报关项的 PO/箱单行，包括稳定标识、供应商、PO 号、单价、含税金额与分配数量。版本 ID 与快照摘要都一致时按页更新出现标记，不替换 `source_logistics_declaration_sources`。首次同步、正式换版或同版内容变化才重建当前明细。`logistics_declaration_sources_by_ids` 按来源主键读取。空 `sources` 不等于撤销。
 
 `policy/logistics_invoicing_policy.py` 统一诊断开票必需的来源子字段；同步结果记录逐单问题，原始快照仍保存。海关审核提交及电商子采购生成均复核当前快照，缺字段时拒绝生成任务，不再按柜号和申报单价兜底。缺稳定 ID 的来源行只留在原始快照中供核对，不写入来源行表。
 
-`entity/logistics_declaration.py`、对应 DAO/Service 保存当前物流资料与本地观察历史。身份为环境摘要＋`declarationId`，不伪造 NS 身份，不将多抬头资料合并为唯一报关号。sync 在完整轮次事务中发布事件，source 订阅保存版本及标记消失/更正/恢复待人工复核；金额数量保留原文，不自动转成开票依据。`public.logistics_run_counts` 提供本轮只读统计，`/api/source/logistics/declarations` 为同步管理员提供来源分页与版本详情。配置、接口及尚未接入电商审核/开票的边界见[物流同步说明](../../../docs/logistics-customs-sync.md)。
+来源身份为环境摘要＋`declarationId`，不同抬头不按报关号合并。首次同步与正式版本 ID 改变才在 `source_logistics_versions` 追加快照和推进 `revision`。完整轮次的消失、同版恢复和同版内容变化在 `source_logistics_checks`（0084）单独留痕，保留人工复核，不复制商品明细。消失仅标记失效，原有历史不改写。`public.logistics_run_counts` 合并两类记录统计。接口与联调见[物流同步说明](../../../docs/logistics-customs-sync.md)。
 
 电商子采购合同由 `service/ecommerce_contract_service.py` 实时生成 XLSX，供任务预览、下载及通知使用。task 从 review 的只读门面取得当前审核对应的出口合同号，随任务行范围传入 `ecommerce_contracts(connection, order_ids, contexts=..., expected_lines=...)`。source 核对采购单的物流来源、环境、真实报关号及采购行，并用出口合同号填请购单号。订单编号取物流原始 PO，优先 PO 格式的自定义订单号，多个去重后以顿号连接。所有 PO 可解析出同一日期时，表头和双方签署栏填写同一签订日期，交货期按签订日期顺延一个自然月，当月无对应日期时取月末。需方名称取物流采购抬头，地址、经办人和电话使用电商统一资料，地址单行显示。供方代表栏保留，移除括号中的签字、盖章提示。合同明细合计与按需方精确选章规则继续共用。
 

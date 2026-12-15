@@ -1,6 +1,6 @@
 # NS 发票对账系统
 
-物流 BR 报关两表最终版本已在本地适配主动拉取、新旧协议隔离、人工切换核对及版本时间展示；新增迁移与真实部署联调仍需分别验收，见[物流接入与部署说明](docs/logistics-customs-sync.md)。
+物流 BR 报关最终版支持按柜补拉和每日全量扫描。默认北京时间 02:00，回扫天数留空即可覆盖历史货柜补号。启用前升级至 `0084_source_logistics_checks` 并完成本环境联调，见[物流接入与部署说明](docs/logistics-customs-sync.md)。
 
 React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后端。系统围绕 NS 采购报关来源、财务审核、开票跟进、发票导入和本地匹配组织；正式运行由 FastAPI 提供 API 与构建后的前端页面。
 

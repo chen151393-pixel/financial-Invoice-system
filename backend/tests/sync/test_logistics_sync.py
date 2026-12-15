@@ -21,7 +21,7 @@ from backend.modules.sync.service.logistics_job_service import LogisticsJobServi
 from backend.modules.sync.service.logistics_plan_service import LogisticsPlanService
 from backend.modules.sync.service.logistics_worker import LogisticsWorker
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 
 def record(identifier="d1", version="v1", container="CN-001", loading_date="2026-12-09"):
@@ -172,9 +172,86 @@ def test_correction_disappearance_restoration_and_container_scoped_reconciliatio
     assert flow.sources.list("admin", "CN-002", 1, 20)["items"][0]["is_active"]
     assert run(flow, [record(version="v2")], "CN-001")["result"]["updated"] == 1
     detail = flow.sources.detail("admin", rows[0]["id"])
-    assert [item["is_active"] for item in detail["history"]] == [True, False, True, True]
+    assert [item["version_id"] for item in detail["history"]] == [
+        record(version="v2")["versionId"],
+        record()["versionId"],
+    ]
+    assert [item["kind"] for item in detail["checks"]] == ["restored", "missing"]
+    assert detail["declaration"]["revision"] == 2
     assert detail["declaration"]["review_required"]
     assert run(flow, [record(version="v2")], "CN-001")["result"]["updated"] == 0
+
+
+def test_full_schedule_includes_old_loading_date_and_repeated_scan_only_marks_seen(flow):
+    initial = flow.plans.configuration("admin")["plan"]
+    assert initial["times"] == ["02:00"] and initial["lookbackDays"] is None and not initial["enabled"]
+    saved = flow.plans.save("admin", LogisticsPlan(revision=0, enabled=True))["plan"]
+    due = datetime.fromisoformat(saved["nextRunAt"].removesuffix("Z"))
+    assert due.hour == 18 and due.minute == 0 and saved["lookbackDays"] is None
+    old = record(loading_date="2020-01-01")
+    old["rows"][0]["sources"] = [{"packingLineId": "line-1", "purchaseOrderNo": "PO-1"}]
+    flow.responses.extend([page([old]), page([old]), page([old])])
+    flow.plans.tick(due)
+    assert flow.jobs.step()
+    assert flow.calls[-1].url.params == httpx.QueryParams({"limit": "20"})
+    before = flow.sources.list("admin", "", 1, 20)["items"][0]
+    writes = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        sql = statement.lower()
+        if "source_logistics_" in sql and sql.startswith(("update", "delete", "insert")):
+            writes.append(sql)
+
+    event.listen(flow.context.engine, "before_cursor_execute", capture)
+    try:
+        for day in (1, 2):
+            flow.plans.tick(due + timedelta(days=day))
+            assert flow.jobs.step()
+            assert flow.calls[-1].url.params == httpx.QueryParams({"limit": "20"})
+            result = flow.jobs.list("admin", 1, 20)["items"][0]["result"]
+            assert result["created"] == result["updated"] == result["missing"] == 0
+            assert result["invoicingFailed"] == 1
+    finally:
+        event.remove(flow.context.engine, "before_cursor_execute", capture)
+    assert len(writes) == 2
+    assert all(
+        sql.startswith("update source_logistics_declarations set last_job_id=? where") for sql in writes
+    )
+    after = flow.sources.list("admin", "", 1, 20)["items"][0]
+    assert after["last_job_id"] != before["last_job_id"] and after["updated_at"] == before["updated_at"]
+    assert count(flow, logistics_versions) == 1 and after["is_active"]
+
+
+def test_same_version_refresh_keeps_formal_history_and_reconciles_disappearance(flow):
+    raw = record()
+    run(flow, [raw])
+    raw["rows"][0]["sources"] = [{"packingLineId": "new-source"}]
+    assert run(flow, [raw])["result"]["updated"] == 1
+    assert run(flow, [raw])["result"]["updated"] == 0
+    assert run(flow, [])["result"]["missing"] == 1
+    assert run(flow, [])["result"]["missing"] == 0
+    head = flow.sources.list("admin", "", 1, 20)["items"][0]
+    detail = flow.sources.detail("admin", head["id"])
+    assert not head["is_active"] and head["review_required"] and head["revision"] == 1
+    assert len(detail["history"]) == 1
+    assert detail["history"][0]["snapshot"]["rows"][0]["sources"] is None
+    assert detail["declaration"]["snapshot"]["rows"][0]["sources"][0]["packingLineId"] == "new-source"
+    assert [item["kind"] for item in detail["checks"]] == ["missing", "refreshed"]
+
+
+def test_switch_window_to_full_and_edit_time(flow):
+    flow.plans.save("admin", LogisticsPlan(revision=0, enabled=True, lookbackDays=3))
+    updated = flow.plans.save(
+        "admin", LogisticsPlan(revision=1, enabled=True, times=["09:35"], lookbackDays=None)
+    )
+    due = datetime.fromisoformat(updated["plan"]["nextRunAt"].removesuffix("Z"))
+    assert (due.hour, due.minute) == (1, 35)
+    flow.plans.tick(due)
+    job = flow.jobs.list("admin", 1, 20)["items"][0]
+    assert job["startDate"] is job["endDate"] is None
+    for invalid in (0, 367, "7"):
+        with pytest.raises(ValidationError):
+            LogisticsPlan(revision=2, enabled=True, lookbackDays=invalid)
 
 
 def test_actual_loading_date_range_is_frozen_and_missing_is_scoped(flow):
@@ -481,3 +558,19 @@ def test_new_migration_refuses_to_remove_saved_logistics_evidence(flow):
         command.downgrade(config, "0060_sync_lemon_accounts")
     assert count(flow, logistics_declarations) == count(flow, logistics_versions) == 1
     assert count(flow, logistics_jobs) == 1
+
+
+def test_missing_check_survives_refused_downgrade(flow):
+    from alembic import command
+    from backend.manage import SCHEMA_INI, _config
+
+    run(flow, [record()])
+    assert run(flow, [])["result"]["missing"] == 1
+    config = _config(SCHEMA_INI, flow.context.engine.url.render_as_string(hide_password=False))
+    with pytest.raises(RuntimeError, match="已有物流来源复核证据"):
+        command.downgrade(config, "0083_supplier_display_name")
+    head = flow.sources.list("admin", "", 1, 20)["items"][0]
+    detail = flow.sources.detail("admin", head["id"])
+    assert [item["kind"] for item in detail["checks"]] == ["missing"]
+    assert detail["checks"][0]["created_at"].endswith("Z")
+    assert len(detail["history"]) == 1

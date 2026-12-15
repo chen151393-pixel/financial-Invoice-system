@@ -2,6 +2,7 @@
 
 from sqlalchemy import or_, select
 
+from ..entity.logistics_check import logistics_checks
 from ..entity.logistics_declaration import logistics_declarations, logistics_versions
 
 
@@ -25,13 +26,22 @@ def logistics_by_numbers(connection, numbers, scope):
 
 def logistics_job_numbers(connection, scope, job_id):
     changed_ids = select(logistics_versions.c.declaration_id).where(logistics_versions.c.job_id == job_id)
+    checked_ids = select(logistics_checks.c.declaration_id).where(logistics_checks.c.job_id == job_id)
     affected = select(logistics_declarations.c.id).where(
         logistics_declarations.c.scope_key == scope,
-        or_(logistics_declarations.c.last_job_id == job_id, logistics_declarations.c.id.in_(changed_ids)),
+        or_(
+            logistics_declarations.c.last_job_id == job_id,
+            logistics_declarations.c.id.in_(changed_ids.union_all(checked_ids)),
+        ),
     )
     current = select(logistics_declarations.c.declaration_no).where(logistics_declarations.c.id.in_(affected))
     # 报关号更正时旧号也须重匹配；只取号码，不读取历史完整快照。
     historical = select(logistics_versions.c.snapshot["declarationNo"].as_string()).where(
         logistics_versions.c.declaration_id.in_(affected)
     )
-    return sorted({number for number in connection.execute(current.union(historical)).scalars() if number})
+    previous = select(logistics_checks.c.previous_no).where(
+        logistics_checks.c.job_id == job_id, logistics_checks.c.declaration_id.in_(affected)
+    )
+    return sorted(
+        {number for number in connection.execute(current.union(historical, previous)).scalars() if number}
+    )

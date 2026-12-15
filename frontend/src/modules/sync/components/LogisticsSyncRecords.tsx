@@ -20,6 +20,7 @@ import { syncTime } from "../types/background";
 const columns: Column<LogisticsJob>[] = [
   {
     key: "time",
+    width: "21%",
     header: "执行时间 / 触发方式",
     render: (row) => (
       <>
@@ -32,6 +33,7 @@ const columns: Column<LogisticsJob>[] = [
   },
   {
     key: "range",
+    width: "15%",
     header: "查询范围",
     render: (row) => (
       <>
@@ -42,6 +44,7 @@ const columns: Column<LogisticsJob>[] = [
   },
   {
     key: "phase",
+    width: "17%",
     header: "状态",
     render: (row) => (
       <>
@@ -52,10 +55,11 @@ const columns: Column<LogisticsJob>[] = [
       </>
     ),
   },
-  { key: "read", header: "读取资料 / 页数", align: "right", render: (row) => `${row.read} / ${row.pages}` },
+  { key: "read", header: "读取 / 页数", width: "11%", align: "right", render: (row) => `${row.read} / ${row.pages}` },
   {
     key: "saved",
-    header: "新增 / 更正或恢复 / 消失 / 开票资料失败",
+    header: "新增 / 更新 / 失效 / 开票资料失败",
+    width: "21%",
     align: "right",
     render: (row) =>
       row.result ? `${row.result.created} / ${row.result.updated} / ${row.result.missing} / ${row.result.invoicingFailed ?? 0}` : "—",

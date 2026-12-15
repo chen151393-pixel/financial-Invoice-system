@@ -1,13 +1,8 @@
 import { useState } from "react";
 import { Alert, Button } from "../../../shared/components/ui";
 import { saveLogisticsPlan, type LogisticsConfiguration } from "../api/logistics-api";
-import { SyncScheduleFields, type ScheduleValue } from "./SyncScheduleFields";
+import { SyncTimeFields } from "./SyncScheduleFields";
 
-/**
- * 物流系统定时计划表单：时间筛选复用 NS 与柠檬云共用的 SyncScheduleFields，
- * 保持一致的执行时点标签与回扫天数布局；同步范围固定为 BR 最终版，不提供额外勾选。
- * 可否保存由后端 allowed/reason 与保存时校验决定，前端不自行推断。
- */
 export function LogisticsPlanForm({
   configuration,
   onSaved,
@@ -15,11 +10,11 @@ export function LogisticsPlanForm({
   configuration: LogisticsConfiguration;
   onSaved: () => void;
 }) {
-  const [value, setValue] = useState<ScheduleValue>({
+  const [value, setValue] = useState({
     enabled: configuration.plan.enabled,
     times: configuration.plan.times,
-    lookbackDays: configuration.plan.lookbackDays ?? 7,
   });
+  const [days, setDays] = useState(String(configuration.plan.lookbackDays ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
@@ -30,7 +25,7 @@ export function LogisticsPlanForm({
         revision: configuration.plan.revision,
         enabled: value.enabled,
         times: value.times,
-        lookbackDays: value.lookbackDays,
+        lookbackDays: days === "" ? null : Number(days),
       });
       onSaved();
     } catch (reason) {
@@ -50,13 +45,27 @@ export function LogisticsPlanForm({
     >
       <div className="sync-background__fields">
         <div className="sync-background__column">
-          <SyncScheduleFields
+          <SyncTimeFields
             value={value}
             change={(part) => setValue((current) => ({ ...current, ...part }))}
             disabled={busy}
-            dateLabel="实际装柜日期"
-            lookbackHint="包括执行当天；更早装柜的资料变化请在“手动补拉”页按日期拉取。"
           />
+          <fieldset disabled={busy} className="sync-background__scope">
+            <legend>扫描范围</legend>
+            <label>
+              回扫天数（可选）
+              <input
+                type="number"
+                placeholder="全量"
+                aria-describedby="logistics-range-hint"
+                value={days}
+                onChange={(event) => setDays(event.target.value)}
+              />
+            </label>
+            <p id="logistics-range-hint">
+              留空时全量扫描，历史货柜补号后也能同步。填写 1 至 366 天则按实际装柜日期回扫，包含执行当天。
+            </p>
+          </fieldset>
           {configuration.plan.pauseReason && (
             <Alert tone="warning" title="计划停用说明">
               {configuration.plan.pauseReason}
@@ -80,10 +89,7 @@ export function LogisticsPlanForm({
         </div>
       </div>
       <div className="sync-background__foot">
-        <small>
-          每次执行按北京时间计算最近 N 个自然日，包含执行当天；只查询实际装柜日期落在该范围的当前有效 BR
-          资料。每日最多 8 个时点。
-        </small>
+        <small>每天按所选时间同步已确认并补齐报关单号的 BR 最终版。</small>
         <div className="sync-background__actions">
           <Button type="submit" variant="primary" disabled={busy || !configuration.save.allowed}>
             {busy ? "正在处理…" : "保存同步计划"}

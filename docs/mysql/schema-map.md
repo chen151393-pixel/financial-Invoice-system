@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0083_supplier_display_name`；共 83 个迁移、87 张实体表。
+当前最新迁移：`0084_source_logistics_checks`；共 84 个迁移、88 张实体表。
 
 ## 1. 按模块查表
 
@@ -16,6 +16,7 @@
 | `source_customs_declarations` | 报关单 | `0001` | `0010`、`0027` | [查看](current-data-dictionary.md#source_customs_declarations) |
 | `source_customs_lines` | 报关明细 | `0001` | `0010`、`0034` | [查看](current-data-dictionary.md#source_customs_lines) |
 | `source_customs_purchase_links` | 报关单与子采购单的关联，支持多对多与行级 | `0001` | `0010` | [查看](current-data-dictionary.md#source_customs_purchase_links) |
+| `source_logistics_checks` | 物流同版变化与撤销复核记录，不重复保存明细 | `0084` | — | [查看](current-data-dictionary.md#source_logistics_checks物流状态变化与同版复核) |
 | `source_logistics_declaration_sources` | 物流报关项与 PO/箱单行的来源分配；多对一 / 多对多关系 | `0076` | `0079` | [查看](current-data-dictionary.md#source_logistics_declaration_sources物流报关项与-po箱单行的来源分配多对一--多对多关系) |
 | `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
 | `source_logistics_versions` | 本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本 | `0062` | `0068` | [查看](current-data-dictionary.md#source_logistics_versions本地观察到的物流更正消失和恢复历史不保证捕获上游中间版本) |
@@ -230,3 +231,4 @@
 | [`0081_ecommerce_purchase_basis`](../../backend/migrations/versions/0081_ecommerce_purchase_basis.py) | — | `review_purchase_bases` | 电商以海关审核冻结开票依据；原任务须通过原审核服务复核来源后补齐。 |
 | [`0082_source_contract_stamps`](../../backend/migrations/versions/0082_source_contract_stamps.py) | `source_contract_stamps` | — | 新增采购抬头印章配置。 |
 | [`0083_supplier_display_name`](../../backend/migrations/versions/0083_supplier_display_name.py) | — | `source_suppliers` | 为 NS 供应商保存独立的本地档案显示名称。 |
+| [`0084_source_logistics_checks`](../../backend/migrations/versions/0084_source_logistics_checks.py) | `source_logistics_checks` | — | 分开保存物流状态变化与正式版本，不改写既有历史。 |

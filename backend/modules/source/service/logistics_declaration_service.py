@@ -31,22 +31,47 @@ def on_logistics_declarations_fetched(connection, event):
     protocol = getattr(event, "protocol", LEGACY_PROTOCOL)
     if protocol not in (FINAL_PROTOCOL, LEGACY_PROTOCOL):
         raise ApiError(409, "不支持的物流来源协议，未保存来源")
-    legacy_review = protocol == LEGACY_PROTOCOL or dao.legacy_exists(connection, event.scope, LEGACY_PROTOCOL)
+    if not event.records:
+        return
+    ids = [record["declarationId"] for record in event.records]
+    existing = dao.page_heads(connection, event.scope, ids)
+    # 同页用 ID 集合校验，跨页用上页已落库的轮次校验。重复时回滚整轮。
+    if len(set(ids)) != len(ids) or any(row["last_job_id"] == event.job_id for row in existing.values()):
+        raise ApiError(502, "物流分页出现重复资料 ID，本轮未保存，请重新拉取")
+    legacy_review = protocol == LEGACY_PROTOCOL or (
+        len(existing) < len(ids) and dao.legacy_exists(connection, event.scope, LEGACY_PROTOCOL)
+    )
+    unchanged = []
     for record in event.records:
-        previous = dao.get(connection, event.scope, record["declarationId"])
+        previous = existing.get(record["declarationId"])
         if previous and previous["protocol"] != protocol:
             raise ApiError(409, "新旧协议意外返回相同资料 ID，不能覆盖旧来源，请人工核对")
-        if previous and previous["last_job_id"] == event.job_id:
-            # 查询期间分组变化可能使同一资料跨页重现；整轮放弃，不能猜测哪份有效。
-            raise ApiError(502, "物流分页出现重复资料 ID，本轮未保存，请重新拉取")
         digest = hashlib.sha256(
             json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
-        changed = previous and (
-            previous["version_id"] != record["returnVersionId"]
-            or previous["content_sha256"] != digest
-            or not previous["is_active"]
-        )
+        new_version = not previous or previous["version_id"] != record["returnVersionId"]
+        if not new_version and previous["content_sha256"] == digest:
+            if previous["is_active"]:
+                unchanged.append(previous["id"])
+            else:
+                dao.change(
+                    connection,
+                    previous["id"],
+                    {
+                        "last_job_id": event.job_id,
+                        "is_active": True,
+                        "review_required": True,
+                        "review_reason": "物流资料已恢复，请人工核实原开票来源",
+                        "updated_at": now,
+                    },
+                )
+                dao.record_check(connection, previous, event.job_id, "restored", digest)
+            continue
+        reason = None
+        if previous:
+            reason = "物流资料已更正或恢复，请人工核实原开票来源"
+        elif legacy_review:
+            reason = "新旧稳定身份算法不同，需人工核对旧来源及票据关联，不得直接重复开票"
         values = {
             "scope_key": event.scope,
             "protocol": protocol,
@@ -57,22 +82,10 @@ def on_logistics_declarations_fetched(connection, event):
             "declaration_no": record["declarationNo"],
             "customs_title": record["customsTitle"],
             "is_active": True,
-            "review_required": bool(changed)
-            or bool(previous and previous["review_required"])
-            or bool(not previous and legacy_review),
-            "review_reason": "物流资料已更正或恢复，请人工核实原开票来源"
-            if changed
-            else (
-                previous["review_reason"]
-                if previous
-                else (
-                    "新旧稳定身份算法不同，需人工核对旧来源及票据关联，不得直接重复开票"
-                    if legacy_review
-                    else None
-                )
-            ),
+            "review_required": reason is not None,
+            "review_reason": reason,
             "last_job_id": event.job_id,
-            "revision": previous["revision"] + int(bool(changed)) if previous else 1,
+            "revision": previous["revision"] + int(new_version) if previous else 1,
             "snapshot": record,
             "updated_at": now,
         }
@@ -88,8 +101,13 @@ def on_logistics_declarations_fetched(connection, event):
             record.get("rows") or [],
             now,
         )
-        if not previous or changed:
+        if new_version:
             _history(connection, head_id, values, event.job_id)
+        else:
+            kind = "refreshed" if previous["is_active"] else "restored"
+            dao.record_check(connection, previous, event.job_id, kind, digest)
+    # 仅更新本轮出现标记，否则完整轮次会将未变资料误判为消失。
+    dao.mark_seen(connection, unchanged, event.job_id)
 
 
 def on_logistics_snapshot_completed(connection, event):
@@ -108,11 +126,10 @@ def on_logistics_snapshot_completed(connection, event):
             "is_active": False,
             "review_required": True,
             "review_reason": "完整查询后资料未返回，可能已撤销或移出当前范围，请人工核实原开票来源",
-            "revision": previous["revision"] + 1,
             "updated_at": datetime.now(UTC).replace(tzinfo=None),
         }
         dao.change(connection, previous["id"], values)
-        _history(connection, previous["id"], {**previous, **values}, event.job_id)
+        dao.record_check(connection, previous, event.job_id, "missing", previous["content_sha256"])
 
 
 class LogisticsDeclarationService:
@@ -134,7 +151,20 @@ class LogisticsDeclarationService:
     def detail(self, owner, head_id):
         self.require_admin(owner)
         with self.engine.connect() as connection:
-            head, history = dao.detail(connection, self.scope, head_id)
+            head, history, checks = dao.detail(connection, self.scope, head_id)
         if not head:
             raise ApiError(404, "物流来源资料不存在")
-        return {"declaration": dict(head), "history": [dict(row) for row in history]}
+        return {
+            "declaration": dict(head),
+            "history": [dict(row) for row in history],
+            "checks": [
+                {
+                    "id": row["id"],
+                    "kind": row["kind"],
+                    "version_id": row["version_id"],
+                    "job_id": row["job_id"],
+                    "created_at": row["created_at"].isoformat() + "Z",
+                }
+                for row in checks
+            ],
+        }

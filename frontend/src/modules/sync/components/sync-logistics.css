@@ -9,6 +9,11 @@
 .sync-logistics .ui-tabs {
   padding-inline: var(--space-layout);
 }
+.sync-logistics .ui-table td small {
+  display: block;
+  color: var(--color-muted);
+  margin-top: var(--space-small);
+}
 .sync-logistics__status {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

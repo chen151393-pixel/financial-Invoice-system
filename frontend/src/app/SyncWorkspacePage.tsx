@@ -43,8 +43,8 @@ export default function SyncWorkspacePage() {
           : source === "lemon"
             ? "柠檬云各公司账套的进项发票：后台定时同步、即时拉取与 Excel 导入"
             : source === "logistics"
-              ? "电商报关单与明细：手动补拉、定时计划与执行记录（接口待接入）"
-              : "NS 报关与子采购、柠檬云进项发票，以及待接入的物流系统电商报关数据"
+              ? "按柜补拉电商报关资料，配置每日扫描时间并核对执行结果"
+              : "NS 报关与子采购、柠檬云进项发票及物流系统电商报关资料"
       }
     >
       <SyncPage source={source}>

@@ -59,7 +59,11 @@ export function LogisticsSyncPanel() {
               <div>
                 <dt>定时计划</dt>
                 <dd>{data.plan.enabled ? "已启用" : "未启用"}</dd>
-                <small>{data.plan.lookbackDays ? `每轮回扫最近 ${data.plan.lookbackDays} 天实际装柜资料` : "旧计划仍按当前全部资料执行"}</small>
+                <small>
+                  {data.plan.lookbackDays
+                    ? `每轮回扫最近 ${data.plan.lookbackDays} 天实际装柜资料`
+                    : "全量扫描，不限装柜日期"}
+                </small>
               </div>
               <div>
                 <dt>下次执行</dt>
@@ -103,7 +107,7 @@ export function LogisticsSyncPanel() {
               <details>
                 <summary>保存与使用规则</summary>
                 <p>
-                  分页游标只用于本轮；失败不覆盖当前资料。更正、消失或恢复保留版本并标记人工复核，不自动改票、删票或重复开票。报关币种金额不能直接作为人民币含税开票金额。分页期间上游可能变化，开票前请按柜号重新核对。
+                  全部页面读取成功后才核对撤销。首次同步和正式换版保存历史快照，更正、消失或恢复需人工复核，不自动改票、删票或重复开票。报关币种金额不能直接作为人民币含税开票金额。分页期间上游可能变化，开票前请按柜号重新核对。
                 </p>
               </details>
             </CardContent>

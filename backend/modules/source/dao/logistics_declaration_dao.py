@@ -2,19 +2,36 @@
 
 from sqlalchemy import func, insert, select, update
 
+from ..entity.logistics_check import logistics_checks as checks
 from ..entity.logistics_declaration import logistics_declarations as heads
 from ..entity.logistics_declaration import logistics_versions as versions
 
 
-def get(connection, scope, external_id):
-    return (
-        connection.execute(
-            select(heads)
-            .where(heads.c.scope_key == scope, heads.c.external_id == external_id)
-            .with_for_update()
+def page_heads(connection, scope, external_ids):
+    query = (
+        select(*(column for column in heads.c if column.name != "snapshot"))
+        .where(heads.c.scope_key == scope, heads.c.external_id.in_(external_ids))
+        .order_by(heads.c.id)
+        .with_for_update()
+    )
+    return {row["external_id"]: row for row in connection.execute(query).mappings()}
+
+
+def mark_seen(connection, ids, job_id):
+    if ids:
+        connection.execute(update(heads).where(heads.c.id.in_(ids)).values(last_job_id=job_id))
+
+
+def record_check(connection, previous, job_id, kind, digest):
+    connection.execute(
+        insert(checks).values(
+            declaration_id=previous["id"],
+            job_id=job_id,
+            kind=kind,
+            version_id=previous["version_id"],
+            content_sha256=digest,
+            previous_no=previous["declaration_no"],
         )
-        .mappings()
-        .first()
     )
 
 
@@ -31,7 +48,7 @@ def version(connection, values):
 
 
 def missing(connection, scope, job_id, container_no, protocol, start_date=None, end_date=None):
-    query = select(heads).where(
+    query = select(heads.c.id, heads.c.version_id, heads.c.declaration_no, heads.c.content_sha256).where(
         heads.c.scope_key == scope,
         heads.c.protocol == protocol,
         heads.c.is_active.is_(True),
@@ -78,6 +95,13 @@ def run_counts(connection, job_id):
         .select_from(versions)
         .where(versions.c.job_id == job_id, versions.c.is_active.is_(False))
     ).scalar_one()
+    for kind, total in connection.execute(
+        select(checks.c.kind, func.count()).where(checks.c.job_id == job_id).group_by(checks.c.kind)
+    ):
+        if kind == "missing":
+            disappeared += total
+        else:
+            changed += total
     return {"created": created, "updated": changed, "missing": disappeared}
 
 
@@ -180,4 +204,13 @@ def detail(connection, scope, head_id):
         if head
         else []
     )
-    return head, history
+    observations = (
+        connection.execute(
+            select(checks).where(checks.c.declaration_id == head_id).order_by(checks.c.id.desc())
+        )
+        .mappings()
+        .all()
+        if head
+        else []
+    )
+    return head, history, observations

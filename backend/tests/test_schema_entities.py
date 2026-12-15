@@ -40,10 +40,12 @@ def test_entities_registered():
         importlib.import_module(module)
     assert {name for name in schema_metadata.tables if name.startswith("source_")} == {
         "source_logistics_declarations",
+        "source_logistics_checks",
         "source_logistics_declaration_sources",
         "source_logistics_versions",
         "source_suppliers",
         "source_companies",
+        "source_contract_stamps",
         "source_raw_records",
         "source_parent_orders",
         "source_parent_order_lines",

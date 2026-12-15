@@ -9,6 +9,7 @@ from backend.modules.source.public import logistics_legacy_state
 
 from ..dao import logistics_job_dao as jobs
 from ..dao import logistics_plan_dao as plans
+from ..policy.logistics_policy import DEFAULT_TIME
 
 
 class LogisticsCutoverService:
@@ -67,7 +68,7 @@ class LogisticsCutoverService:
                 "protocol": FINAL_PROTOCOL,
                 "revision": previous["revision"] + 1 if previous else 1,
                 "enabled": False,
-                "times": previous["times"] if previous else ["02:00"],
+                "times": previous["times"] if previous else [DEFAULT_TIME],
                 "next_run_at": None,
                 "pause_reason": "已确认旧来源人工核对依据，定时计划仍需手动保存启用",
                 "updated_at": now,

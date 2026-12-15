@@ -1,4 +1,4 @@
-"""物流每日全量当前状态检查计划，不存在日期回扫配置。"""
+"""物流每日同步计划。空回扫天数表示全量扫描。"""
 
 from sqlalchemy import JSON, Boolean, Column, Integer, String, Table, UniqueConstraint
 

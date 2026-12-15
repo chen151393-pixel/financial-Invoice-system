@@ -93,6 +93,13 @@ export type LogisticsSnapshot = {
 };
 export type LogisticsSourceDetail = {
   declaration: LogisticsSource & { snapshot: LogisticsSnapshot };
+  checks: {
+    id: number;
+    kind: "missing" | "restored" | "refreshed";
+    version_id: string;
+    job_id: number;
+    created_at: string;
+  }[];
   history: {
     revision: number;
     version_id: string;
@@ -103,7 +110,7 @@ export type LogisticsSourceDetail = {
 };
 export const logisticsConfiguration = (signal?: AbortSignal) =>
   http<LogisticsConfiguration>("/sync/logistics/plan", "GET", undefined, signal);
-export const saveLogisticsPlan = (plan: Pick<LogisticsPlan, "revision" | "enabled" | "times"> & { lookbackDays: number }) =>
+export const saveLogisticsPlan = (plan: Pick<LogisticsPlan, "revision" | "enabled" | "times" | "lookbackDays">) =>
   http<LogisticsConfiguration>("/sync/logistics/plan", "PUT", plan);
 export const confirmLogisticsCutover = (body: {
   requestId: string;

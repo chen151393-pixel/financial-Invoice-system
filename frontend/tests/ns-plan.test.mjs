@@ -296,7 +296,21 @@ test("物流同步先读取真实配置与作业，不再展示预留日期或�
   assert.doesNotMatch(html, /同步成功|已保存计划|href="\/sync\/ns|data-phase="completed"/);
 });
 
-test("物流计划与 NS 共用执行时点标签和最近 N 天实际装柜日期回扫", () => {
+test("物流默认全量扫描，回扫天数可留空", () => {
+  const html = render(LogisticsPlan, {
+    configuration: {
+      plan: { revision: 0, enabled: false, times: ["02:00"], lookbackDays: null },
+      pull: { allowed: true },
+      save: { allowed: true },
+    },
+    onSaved() {},
+  });
+  assert.match(html, /type="number"[^>]*value=""/);
+  assert.match(html, /留空时全量扫描/);
+  assert.match(html, /历史货柜补号/);
+});
+
+test("物流保留已有时间和最近 N 天实际装柜日期回扫", () => {
   const html = render(LogisticsPlan, {
     configuration: {
       plan: { revision: 1, enabled: false, times: ["02:00"], lookbackDays: 7 },
@@ -309,9 +323,9 @@ test("物流计划与 NS 共用执行时点标签和最近 N 天实际装柜日�
   assert.match(html, /启用定时同步/);
   assert.match(html, /type="time"[^>]*value="02:00"/);
   assert.match(html, /添加执行时间/);
-  assert.match(html, /每次回扫/);
+  assert.match(html, /回扫天数（可选）/);
   assert.match(html, /type="number"[^>]*value="7"/);
-  assert.match(html, /天的实际装柜日期/);
+  assert.match(html, /按实际装柜日期回扫/);
   assert.match(html, /type="submit"[^>]*>保存同步计划/);
   assert.doesNotMatch(html, /每日执行时点（北京时间）|实际装柜日期回扫（最近 N 天）|待接入|仅为.*草稿/);
 });
@@ -386,6 +400,8 @@ test("物流拉取与计划提交实际装柜日期范围和回扫天数", async
     lookbackDays: 7,
   });
   await logisticsApi.logisticsSources(2, "柜 A/001");
+  await logisticsApi.saveLogisticsPlan({ revision: 3, enabled: true, times: ["02:00"], lookbackDays: null });
+  assert.deepEqual(calls[3].body, { revision: 3, enabled: true, times: ["02:00"], lookbackDays: null });
   assert.deepEqual(calls[0], {
     url: "/api/sync/logistics/jobs",
     method: "POST",

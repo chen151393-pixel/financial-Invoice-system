@@ -25,6 +25,12 @@ import {
 import { useLogisticsQuery } from "../hooks/useLogisticsQuery";
 import { syncTime } from "../types/background";
 
+const checkLabels = {
+  missing: "完整扫描未返回，已标记失效",
+  restored: "同版资料重新出现",
+  refreshed: "同版资料内容有变化",
+};
+
 const lineColumns: Column<LogisticsSnapshot["rows"][number]>[] = [
   { key: "sequence", header: "实际项号", render: (row) => row.sequence ?? "—" },
   { key: "hs", header: "商品编号", render: (row) => row.hsCode ?? "—" },
@@ -78,6 +84,18 @@ function SourceDetail({ id, close }: { id: number; close: () => void }) {
               <Alert tone="warning" title="来源待人工复核">
                 {data.declaration.review_reason}
               </Alert>
+            )}
+            {!!data.checks?.length && (
+              <details>
+                <summary>复核记录（{data.checks.length}）</summary>
+                <ul>
+                  {data.checks.map((check) => (
+                    <li key={check.id}>
+                      {syncTime(check.created_at)} · {checkLabels[check.kind]}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )}
             <Field label="查看观察版本">
               <select

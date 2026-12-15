@@ -5,6 +5,7 @@ from .contract_stamp import contract_stamps
 from .customs_declaration import customs_declarations
 from .customs_line import customs_lines
 from .customs_purchase_link import customs_purchase_links
+from .logistics_check import logistics_checks
 from .logistics_declaration import logistics_declarations, logistics_versions
 from .logistics_declaration_source import logistics_declaration_sources
 from .parent_order import parent_orders
@@ -34,6 +35,7 @@ SOURCE_TABLES = tuple(
 )
 
 __all__ = [
+    "logistics_checks",
     "logistics_declarations",
     "logistics_declaration_sources",
     "logistics_versions",

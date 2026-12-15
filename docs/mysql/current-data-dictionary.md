@@ -2314,7 +2314,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `revision` | `INTEGER` | 编辑版本 |
 | `enabled` | `BOOLEAN` | 是否启用 |
 | `times` | `JSON` | 北京时间 HH:mm 时点列表 |
-| `lookback_days` | `INTEGER` | 最近 N 个北京时间自然日；空为旧计划全量行为。迁移 `0078` 新增 |
+| `lookback_days` | `INTEGER` | 空为全量扫描（默认），填写时取最近 N 个北京时间自然日。迁移 `0078` 新增 |
 | `next_run_at` | `DATETIME` | 下次执行时间，UTC |
 | `created_at` | `DATETIME` | 本地记录创建时间，UTC |
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
@@ -2370,7 +2370,21 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |
 
 
+### source_logistics_checks｜物流状态变化与同版复核
+
+迁移 `0084_source_logistics_checks`。每轮每份来源至多一条，保留复核线索，不存商品明细。
+
+| 字段 | 说明 |
+| --- | --- |
+| `id`、`declaration_id` | 本地主键、物流来源主键 |
+| `job_id`、`version_id` | 同步作业 ID、所涉正式版本 ID |
+| `kind` | missing 消失、restored 同版恢复、refreshed 同版内容变化 |
+| `content_sha256`、`previous_no` | 快照摘要与变化前报关单号，消失时保留上次摘要 |
+| `created_at`、`updated_at` | 本地创建和更新时间（UTC） |
+
 ### source_logistics_versions｜本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本
+
+自 0084 起仅首次出现和正式版本 ID 变化追加完整快照，先前的消失、恢复历史原样保留。同版变化另查 `source_logistics_checks`。
 
 迁移：`0061_sync_logistics`（sync）或 `0062_source_logistics`（source）；本地定义不代表目标库已升级。
 

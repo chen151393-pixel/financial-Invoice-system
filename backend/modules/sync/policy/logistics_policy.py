@@ -1,5 +1,6 @@
 """物流同步状态与安全展示；分页游标仅属于本轮查询。"""
 
+DEFAULT_TIME = "02:00"
 PHASES = {"queued": "排队中", "running": "拉取中", "completed": "完整完成", "failed": "失败，未对账"}
 
 

@@ -9,6 +9,7 @@ from backend.integrations.logistics.contract import FINAL_PROTOCOL
 
 from ..dao import logistics_job_dao as jobs
 from ..dao import logistics_plan_dao as plans
+from ..policy.logistics_policy import DEFAULT_TIME
 from ..policy.schedule_policy import local_today, next_time
 from .logistics_job_service import now_utc
 
@@ -29,8 +30,8 @@ class LogisticsPlanService:
         plan = {
             "revision": row["revision"] if row else 0,
             "enabled": bool(row and row["protocol"] == FINAL_PROTOCOL and row["enabled"]),
-            "times": row["times"] if row else ["02:00"],
-            "lookbackDays": row["lookback_days"] if row else 7,
+            "times": row["times"] if row else [DEFAULT_TIME],
+            "lookbackDays": row["lookback_days"] if row else None,
             "nextRunAt": row["next_run_at"].isoformat() + "Z" if row and row["next_run_at"] else None,
             "pauseReason": row["pause_reason"] if row else None,
             "protocol": row["protocol"] if row else FINAL_PROTOCOL,

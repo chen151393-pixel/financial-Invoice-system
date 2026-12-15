@@ -1,6 +1,6 @@
 # 物流报关两表最终版本同步
 
-依据：2026-12-09《发票系统读取报关最终版本》。本地代码已适配两表契约、协议切换保护和页面；本次未升级现有业务库，也未将物流应用、侧车或发票服务部署与真实联调标记为通过。只在隔离测试库验证迁移和保存。
+依据 2026-12-09《发票系统读取报关最终版本》。本地验证范围见文末，其他环境需分别核实物流应用、侧车、数据库和发票服务。
 
 ## 接口契约
 
@@ -19,7 +19,7 @@
 
 发票侧新增 `source_logistics_declaration_sources` 表（迁移 `0076`）保存当前版本来源行，`public.logistics_declaration_sources_by_ids` 提供只读读取；拆分金额按 `allocatedQuantity / quantity` 计算，历史版本来源保留在 `source_logistics_versions.snapshot`。端到端用例、字段口径与验收标准以物流侧《发票系统报关明细链条测试方案》为准。
 
-物流同步完整轮次保存原始快照后，逐份检查所有报关项的 `sources` 及 PO 行 ID、箱单行 ID、PO 号、供应商、数量、单位、分配数量、含税单价和含税金额。作业结果记录 `invoicingFailed` 与最多 100 份逐单诊断（页号、报关号、抬头、缺失的 `rows[n].sources[m].字段`）；其余数量单独说明。该失败表示开票资料不齐，快照仍留证、申报比对仍可进行，不代表资料撤销或整轮拉取失败。海关审核提交时复核当前快照，资料不齐则拒绝生成电商开票任务；不再用柜号和申报单价兜底。
+完整轮次逐份检查 `sources` 的箱单行 ID、PO 号、供应商、数量、单位、分配数量、含税单价和含税金额，PO 行 ID 可空。未变资料也保留开票诊断。作业结果记录 `invoicingFailed` 和最多 100 份逐单诊断。资料不齐仍留证并可申报比对，海关审核时拦截生成电商开票任务。
 
 同步保留逐页暂存；整轮成功后在同一短写事务内通过事件保存来源、只在本轮货柜号与实际装柜日期范围内核对消失，并完成作业。任何页失败不覆盖当前来源。旧快照缺少实际装柜日期时不在日期范围内误判为消失。分页不锁定整轮快照，开票前按柜号重新核对；不是可靠增量水位或撤销事件流。
 
@@ -35,7 +35,20 @@
 2. 0068 为来源和观察历史标记代际，把旧来源标记待人工核对；不改旧 ID、不清空来源、不将旧资料 is_active 改成撤销，不改票据关联。
 3. 部署前检查本仓库迁移链，在发票目标库人工执行 `npm.cmd run db:upgrade`，再重启发票服务。启动不自动迁移，不运行真实 NS 写入作为验收步骤。新旧数据存在时拒绝降级删除协议隔离证据。
 
-实际装柜日期筛选新增 `0078_sync_logistics_loading_dates`：作业冻结起止日期，计划保存回扫天数。旧作业仍为无日期条件；已有计划的回扫天数保持空值，继续原全量行为，管理员重新保存计划后才按最近 N 天执行。每次计划触发按北京时间冻结起止自然日，范围包含执行当天；默认填写 7 天，可选 1～366 天。部署时先保证物流开放接口与 MySQL 侧车支持 `startDate` / `endDate` 和 `actualLoadingDate`，再启用日期计划。
+## 每日全量扫描（2026-12-14）
+
+在 `/sync/logistics` 的“定时计划”中启用，默认每天北京时间 02:00 一次，可编辑时间。留空回扫天数会从首页扫描全部当前正式资料，覆盖早年装柜、近期补号的来源。已有天数不会自动改动，清空并保存即可改为全量。指定 1～366 天时，仍按 `0078_sync_logistics_loading_dates` 在触发时冻结含执行当天的实际装柜日期范围。手动按柜号、日期补拉保留。服务进程需持续运行，物流应用、MySQL 侧车与数据库须可用。
+
+升级发票库到 `0084_source_logistics_checks` 后重启发票服务。按页锁定本地来源，不读取旧快照明细。版本 ID 与完整内容摘要相同时仅更新出现标记，保留原明细和复核状态。重复 ID 或后续页失败时整轮不对账。
+
+| 观察结果 | 当前来源 | 历史与复核 |
+| --- | --- | --- |
+| 首次出现、正式版本 ID 变化 | 保存快照与明细 | 新增业务历史，换版待复核 |
+| 同版内容变化 | 刷新当前快照与明细 | 保留原正式历史，另记 refreshed 待复核 |
+| 成功扫描后未返回 | 置为失效，保留明细 | 记 missing 待复核，持续缺失不重复记 |
+| 同版恢复 | 恢复有效，内容相同不写明细 | 记 restored 待复核 |
+
+`source_logistics_checks` 只记同版变化与失效的复核线索。原观察历史原样保留。作业 `updated` 包含正式换版、同版刷新和恢复，`missing` 仅计当轮新增失效。
 
 ## 旧身份切换
 
@@ -54,13 +67,13 @@
 | 接口 | 请求与响应 |
 | --- | --- |
 | GET /api/sync/logistics/plan | 原 plan、pull/save 和配置状态，新增 protocol、plan.pauseReason、cutover（旧来源份数、摘要、是否需要/已经确认、审核凭据） |
-| PUT /api/sync/logistics/plan | {revision,enabled,times,lookbackDays}；最近 1～366 天，停用可保存，启用须配置就绪且旧来源核对已确认；不会沿用旧计划自动启用 |
+| PUT /api/sync/logistics/plan | `{revision,enabled,times?,lookbackDays?}`。时点默认 `["02:00"]`，允许 1～8 个不重复时点。天数省略或 `null` 表示全量，指定天数限 1～366。启用须管理员、配置就绪且旧来源已核对，返回最新配置 |
 | POST /api/sync/logistics/jobs | {requestId,containerNo,limit,startDate?,endDate?}；两个日期同时填写或都省略，冻结 protocol 和查询范围，从首页开始；旧请求编号拒绝跨代复用 |
 | GET /api/sync/logistics/jobs | 原分页结构，记录新增 protocol/protocolLabel；旧轮次和暂存不删除 |
 | GET /api/sync/logistics/jobs/{request_id} | 读取原轮次状态，不自动重发 |
 | POST /api/sync/logistics/cutover/confirm | {requestId,legacyDigest,reviewed:true,reference}；仅保存人工审核依据，不自动启用计划；范围已变或有活动轮次返回 409 |
 | GET /api/source/logistics/declarations | 原柜号筛选分页，新增协议、最终版次和确认/发布时间投影，不批量加载商品明细 |
-| GET /api/source/logistics/declarations/{id} | 当前完整快照与本地观察历史，包括全部新版本、时间和辅助字段 |
+| GET /api/source/logistics/declarations/{id} | `declaration` 当前来源，`history` 历史快照，`checks` 复核记录（id、kind、version_id、job_id、created_at） |
 
 上游 400 INVALID_ARGUMENT、401 UNAUTHORIZED、503 API_NOT_CONFIGURED / CUSTOMS_FINAL_SCHEMA_REQUIRED / SERVICE_UNAVAILABLE 映射为安全中文错误。旧 CUSTOMS_DECLARATION_SCHEMA_REQUIRED 明确提示仍在运行旧实现，不引导继续执行旧 SQL。不回显上游完整正文，API 响应 no-store。
 
@@ -68,8 +81,8 @@
 
 专项测试覆盖新版样例 nullable 时间、时区、严格 ID 和版本、尾随零、1～500 行、份数上限、旧响应拒绝、分页与恢复、旧计划/轮次阻断、旧来源不被撤销、人工审核与范围变化、重复读取幂等及升级时保留旧证据。MySQL 并发需专用隔离库验证，不能用 SQLite 替代。
 
-本次已在本机 test 库手动执行 0067/0068，复核协议字段齐全，五张物流表仍为零条；新版配置与来源分页服务只读验证通过，未启动同步任务或开票。当前库版本为 0068_source_logistics_protocol；工作区另有人员分工迁移 0069，尚未在本次执行，完整应用启动还须与该模块部署协调。
+2026-12-14 本机发票库已升级至 0084。隔离 MySQL 8.4 联调使用物流项目的草稿、确认、补号、查询代码和发票同步服务。测试用合成货柜及箱单数据，未修改物流业务库。覆盖草稿反复修改、确认未补号、补号、同版重复扫描、正式更正、清空单号、老柜补号以及第二页注入失败。
 
-前端构建、类型、lint 及 344 项前端测试通过；相关后端回归 77 项通过、11 项因未配置专用 MySQL 测试库跳过。隔离合成数据预览检查了桌面、390 像素窄屏、版本与时间展示、金额精度、人工核对确认、计划保持停用，以及弹窗 Escape 关闭和焦点返回。未用真实单据执行上述页面操作。后续全仓后端 lint 出现人员分工等并行改动的导入排序问题，物流专项 lint 另行检查。
+发票侧回归入口为 `backend/tests/sync/test_logistics_sync.py`、`test_logistics_final_contract.py`、`test_logistics_mysql.py` 和 `frontend/tests/ns-plan.test.mjs`。MySQL 并发测试须配置专用测试连接。
 
-本次使用已配置域名和密钥只读请求柜号 1852，仍返回非标准 401，缺少约定的 UNAUTHORIZED 错误码；不能据此认定密钥匹配或两表部署完成，需核对物流开放接口的登录拦截和实际应用、侧车版本。未保存任何上游资料。本次未完成两表真实接口联调，物流侧结构、应用和侧车部署仍需分别验收。
+本机另行通过物流应用和侧车读取当前正式资料。其他环境上线前仍须单独验证鉴权、表结构、来源映射和管理员权限。

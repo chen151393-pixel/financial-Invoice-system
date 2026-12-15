@@ -1,4 +1,4 @@
-"""物流查询与计划：接口只支持当前状态和柜号，不接受日期范围。"""
+"""物流查询与计划：默认全量，可按实际装柜日期限制范围。"""
 
 from datetime import date
 from typing import Literal
@@ -7,6 +7,7 @@ from pydantic import Field, field_validator, model_validator
 
 from backend.core.dto import StrictModel
 
+from ..policy.logistics_policy import DEFAULT_TIME
 from .ns_run_dto import UUID
 from .schedule_dto import DailySchedule
 
@@ -39,8 +40,8 @@ class LogisticsPull(StrictModel):
 class LogisticsPlan(StrictModel):
     revision: int = Field(ge=0)
     enabled: bool
-    times: list[str] = Field(min_length=1, max_length=8)
-    lookbackDays: int = Field(default=7, ge=1, le=366)
+    times: list[str] = Field(default_factory=lambda: [DEFAULT_TIME], min_length=1, max_length=8)
+    lookbackDays: int | None = Field(default=None, ge=1, le=366)
 
     daily_times = field_validator("times")(DailySchedule.daily_times.__func__)
 
