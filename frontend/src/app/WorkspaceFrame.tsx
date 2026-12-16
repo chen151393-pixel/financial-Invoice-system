@@ -1,10 +1,10 @@
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { AppFrame as Frame } from "../shared/components/AppFrame";
 import { SessionMenu } from "../modules/identity/SessionMenu";
 import { useSession } from "../modules/identity/session-context";
 import { Badge, Segmented } from "../shared/components/ui";
 import { switchWorkspace } from "../shared/api/workspace";
-import { homePath, subViewPath } from "./paths";
+import { subViewPath, workspaceSwitchPath } from "./paths";
 import { prefetchWorkspace } from "./workspace-preload";
 
 /**
@@ -15,6 +15,7 @@ import { prefetchWorkspace } from "./workspace-preload";
 export function AppFrame<Id extends string>(props: Parameters<typeof Frame<Id>>[0]) {
   const { user } = useSession();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const groups = props.groups
     .map((group) => ({ ...group, items: group.items.filter((item) => user?.pages?.includes(item.id)) }))
     .filter((group) => group.items.length > 0);
@@ -37,7 +38,9 @@ export function AppFrame<Id extends string>(props: Parameters<typeof Frame<Id>>[
               value: line,
               label: line === "ecommerce" ? "电商端" : "外贸端",
             }))}
-            onChange={(line) => switchWorkspace(line, homePath(user.pagesByLine[line]))}
+            onChange={(line) =>
+              switchWorkspace(line, workspaceSwitchPath(props.activeId, pathname, user.pagesByLine[line]))
+            }
           />
         ) : (
           <Badge tone="info">{user.activeLine === "trade" ? "外贸端" : "电商端"}</Badge>

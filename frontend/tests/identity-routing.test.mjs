@@ -351,6 +351,33 @@ test("页面守卫信任后端页面列表，不因角色名称或缺失字段�
   assert.equal(pagePaths.homePath([]), "/access-denied");
 });
 
+test("业务端切换保留有权访问的栏目，详情回列表，财务核对双向对应", () => {
+  const { workspaceSwitchPath: switchPath } = pagePaths;
+  for (const [id, current, expected] of [
+    ["customs-match", "/review/customs", "/review/customs"],
+    ["invoice-recovery", "/invoice-recovery", "/invoice-recovery"],
+    ["invoice-followup", "/tasks/495", "/tasks"],
+    ["invoice-followup", "/tasks/supplier/495", "/tasks"],
+    ["supplier-profiles", "/suppliers", "/suppliers"],
+    ["invoices", "/invoices", "/invoices"],
+    ["match", "/matching/123", "/matching"],
+    ["writeback", "/writeback/123", "/writeback"],
+    ["sync", "/sync/logistics", "/sync/logistics"],
+    ["access", "/settings/access/roles", "/settings/access/roles"],
+  ]) {
+    assert.equal(switchPath(id, current, ["workbench", id]), expected);
+  }
+  assert.equal(switchPath("finance", "/review", ["workbench", "ecommerce-finance"]), "/review/ecommerce");
+  assert.equal(switchPath("ecommerce-finance", "/review/ecommerce", ["workbench", "finance"]), "/review");
+});
+
+test("目标端没有对应栏目权限时按目标端可见页面回退", () => {
+  const { workspaceSwitchPath: switchPath } = pagePaths;
+  assert.equal(switchPath("settlement", "/settlement/overview", ["workbench"]), "/workbench");
+  assert.equal(switchPath("finance", "/review", ["invoice-followup"]), "/tasks");
+  assert.equal(switchPath("writeback", "/writeback/1", []), "/access-denied");
+});
+
 // SSR 不执行 Navigate 的副作用，直接捕获页面在真实会话上下文中返回的跳转目标。
 function renderDestination(pages, Component, props = {}) {
   let redirect;

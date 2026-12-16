@@ -161,10 +161,32 @@ export function subViewPath(id: string): string | undefined {
   return Object.hasOwn(subViewPaths, id) ? subViewPaths[id as SubView] : undefined;
 }
 
+function isView(code: string): code is View {
+  return Object.hasOwn(viewPaths, code);
+}
+
 export function homePath(pages: readonly string[] = []): string {
   if (pages.includes("workbench")) return paths.workbench;
-  const first = pages.find((code): code is View => Object.hasOwn(viewPaths, code));
+  const first = pages.find(isView);
   return first ? viewPaths[first] : paths.forbidden;
+}
+
+// 切端只保留导航位置，详情编号、筛选条件和原端的操作参数不跨端传递。
+export function workspaceSwitchPath(activeId: string, pathname: string, pages: readonly string[] = []) {
+  let target = activeId;
+  if (activeId === "finance") target = "ecommerce-finance";
+  if (activeId === "ecommerce-finance") target = "finance";
+  if (!isView(target) || !pages.includes(target)) return homePath(pages);
+  if (
+    target === "sync" &&
+    (pathname === paths.syncNs || pathname === paths.syncLemon || pathname === paths.syncLogistics)
+  ) {
+    return pathname;
+  }
+  if (target === "access" && (pathname === paths.rolePages || pathname === paths.contractStamps)) {
+    return pathname;
+  }
+  return viewPath(target);
 }
 
 // 侧栏详情保持当前结汇子页面与筛选，直接访问时默认落在报关单明细。
