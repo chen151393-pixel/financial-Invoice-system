@@ -16,11 +16,12 @@ import {
 import { logisticsJobs, type LogisticsJob } from "../api/logistics-api";
 import { useLogisticsQuery } from "../hooks/useLogisticsQuery";
 import { syncTime } from "../types/background";
+import { LogisticsInvoicingIssues } from "./LogisticsInvoicingIssues";
 
 const columns: Column<LogisticsJob>[] = [
   {
     key: "time",
-    width: "21%",
+    width: "18%",
     header: "执行时间 / 触发方式",
     render: (row) => (
       <>
@@ -33,7 +34,7 @@ const columns: Column<LogisticsJob>[] = [
   },
   {
     key: "range",
-    width: "15%",
+    width: "13%",
     header: "查询范围",
     render: (row) => (
       <>
@@ -44,7 +45,7 @@ const columns: Column<LogisticsJob>[] = [
   },
   {
     key: "phase",
-    width: "17%",
+    width: "13%",
     header: "状态",
     render: (row) => (
       <>
@@ -55,7 +56,7 @@ const columns: Column<LogisticsJob>[] = [
       </>
     ),
   },
-  { key: "read", header: "读取 / 页数", width: "11%", align: "right", render: (row) => `${row.read} / ${row.pages}` },
+  { key: "read", header: "读取 / 页数", width: "8%", align: "right", render: (row) => `${row.read} / ${row.pages}` },
   {
     key: "saved",
     header: "新增 / 更新 / 失效 / 开票资料失败",
@@ -66,23 +67,13 @@ const columns: Column<LogisticsJob>[] = [
   },
   {
     key: "issues",
-    header: "失败原因和缺失子字段",
-    render: (row) => row.result?.invoicingIssues?.length ? (
-      <details className="sync-logistics__issues">
-        <summary>查看 {row.result.invoicingFailed} 份开票资料问题</summary>
-        <ul>
-          {row.result.invoicingIssues.map((issue, index) => (
-            <li key={`${issue.declarationNo}:${issue.customsTitle}:${index}`}>
-              <strong>第 {issue.pageNo} 页 · {issue.declarationNo} · {issue.customsTitle}</strong>
-              <span>柜号 {issue.containerNo}；已保存来源快照，开票任务未放行。</span>
-              <ul>{issue.fields.map((field, fieldIndex) => <li key={`${field}:${fieldIndex}`}>{field}</li>)}</ul>
-              {issue.omittedFields > 0 && <span>另有 {issue.omittedFields} 个字段问题未在此展开。</span>}
-            </li>
-          ))}
-        </ul>
-        {(row.result.omittedDeclarations ?? 0) > 0 && <p>另有 {row.result.omittedDeclarations} 份资料未在此展开。</p>}
-      </details>
-    ) : "—",
+    header: "开票资料问题",
+    render: (row) =>
+      row.result?.invoicingFailed ? (
+        <LogisticsInvoicingIssues requestId={row.requestId} count={row.result.invoicingFailed} />
+      ) : (
+        "—"
+      ),
   },
 ];
 

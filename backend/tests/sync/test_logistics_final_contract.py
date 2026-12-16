@@ -348,6 +348,34 @@ def test_empty_sources_are_saved_as_no_rows_and_do_not_break_idempotency(flow):
     assert repeated["invoicingFailed"] == 1
 
 
+def test_historical_issue_rows_use_the_job_snapshot_for_product_and_sequence(flow):
+    raw = record()
+    raw["rows"][0]["sequence"] = "006"
+    raw["rows"][0]["declarationName"] = "当时的申报品名"
+    first = run(flow, [raw], "CN-001")
+    # 历史诊断只保存显示范围与原始字段，没有资料 ID。
+    with flow.context.engine.begin() as connection:
+        original = connection.scalar(
+            select(logistics_jobs.c.result).where(logistics_jobs.c.request_id == first["requestId"])
+        )
+        original["invoicingIssues"][0].pop("declarationId")
+        connection.execute(
+            update(logistics_jobs).where(logistics_jobs.c.request_id == first["requestId"]).values(result=original)
+        )
+    raw["rows"][0]["declarationName"] = "后续的新申报品名"
+    run(flow, [raw], "CN-001")
+
+    result = flow.jobs.read("admin", first["requestId"])["result"]
+    assert result["invoicingIssues"][0]["rows"] == [
+        {
+            "rowNumber": 1,
+            "sequence": "006",
+            "productName": "当时的申报品名",
+            "reasons": ["缺少采购订单或箱单来源行"],
+        }
+    ]
+
+
 def test_missing_source_subfields_are_reported_without_losing_snapshot(flow):
     raw = record()
     raw["rows"][0]["sources"] = [{"poLineId": "po-1", "packingLineId": "pack-1"}]
@@ -356,6 +384,11 @@ def test_missing_source_subfields_are_reported_without_losing_snapshot(flow):
     fields = result["invoicingIssues"][0]["fields"]
     assert any("purchaseOrderNo" in field for field in fields)
     assert any("taxIncludedAmount" in field for field in fields)
+    rows = result["invoicingIssues"][0]["rows"]
+    assert len(rows) == 1
+    assert rows[0]["productName"] == raw["rows"][0]["declarationName"]
+    assert "来源第 1 行缺少采购订单号" in rows[0]["reasons"]
+    assert "来源第 1 行缺少含税金额" in rows[0]["reasons"]
     with flow.context.engine.connect() as connection:
         saved = connection.execute(select(logistics_declarations.c.snapshot)).scalar_one()
     assert saved["rows"][0]["sources"][0]["poLineId"] == "po-1"

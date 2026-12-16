@@ -46,8 +46,14 @@ export type LogisticsJob = {
       containerNo: string;
       declarationNo: string;
       customsTitle: string;
-      fields: string[];
       omittedFields: number;
+      unlocatedFields?: number;
+      rows?: {
+        rowNumber: number;
+        sequence: string | null;
+        productName: string | null;
+        reasons: string[];
+      }[];
     }[];
     omittedDeclarations?: number;
   } | null;
@@ -125,6 +131,8 @@ export const startLogisticsJob = (requestId: string, containerNo: string, startD
   });
 export const logisticsJobs = (page: number, signal?: AbortSignal) =>
   http<LogisticsList<LogisticsJob>>(`/sync/logistics/jobs?page=${page}`, "GET", undefined, signal);
+export const logisticsJobDetail = (requestId: string, signal?: AbortSignal) =>
+  http<LogisticsJob>(`/sync/logistics/jobs/${encodeURIComponent(requestId)}`, "GET", undefined, signal);
 export const logisticsSources = (page: number, containerNo: string, signal?: AbortSignal) =>
   http<LogisticsList<LogisticsSource>>(
     `/source/logistics/declarations?page=${page}&containerNo=${encodeURIComponent(containerNo)}`,

@@ -56,6 +56,14 @@ def payloads(connection, job_id):
         ).scalar_one()
 
 
+def selected_payloads(connection, job_id, page_numbers):
+    query = select(pages.c.page_no, pages.c.payload).where(
+        pages.c.job_id == job_id, pages.c.page_no.in_(page_numbers)
+    )
+    with connection.execute(query.execution_options(yield_per=1)) as result:
+        yield from result
+
+
 def listing(connection, scope, page, size):
     where = jobs.c.scope_key == scope
     total = connection.execute(select(func.count()).select_from(jobs).where(where)).scalar_one()

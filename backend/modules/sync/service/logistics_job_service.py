@@ -1,6 +1,7 @@
 """持久物流作业：事务外读取一页，完整轮次在同一事务保存来源及对账。"""
 
 import hashlib
+from collections import defaultdict
 from datetime import UTC, datetime
 
 from pydantic import ValidationError
@@ -15,6 +16,7 @@ from ..dao import logistics_job_dao as dao
 from ..dto.logistics_response_dto import LogisticsPage
 from ..policy.logistics_policy import job_view
 from ..public import LogisticsDeclarationsFetched, LogisticsSnapshotCompleted
+from ..vo.logistics_issue_vo import invoicing_issue_view
 from .logistics_cutover_service import LogisticsCutoverService
 
 
@@ -124,9 +126,26 @@ class LogisticsJobService:
             raise ApiError(503, "尚未配置业务数据库")
         with self.engine.connect() as connection:
             row = dao.get(connection, self.scope, request_id)
-        if not row:
-            raise ApiError(404, "物流作业不存在")
-        return job_view(row)
+            if not row:
+                raise ApiError(404, "物流作业不存在")
+            view = job_view(row)
+            result = view["result"] or {}
+            if issues := result.get("invoicingIssues"):
+                by_page = defaultdict(list)
+                for index, issue in enumerate(issues):
+                    by_page[issue["pageNo"] - 1].append(index)
+                details = {}
+                for page_no, payload in dao.selected_payloads(connection, row["id"], list(by_page)):
+                    for index in by_page[page_no]:
+                        details[index] = invoicing_issue_view(issues[index], payload["data"])
+                view["result"] = {
+                    **result,
+                    "invoicingIssues": [
+                        details[index] if index in details else invoicing_issue_view(issue)
+                        for index, issue in enumerate(issues)
+                    ],
+                }
+            return view
 
     def _validated_page(self, row):
         try:
@@ -217,6 +236,7 @@ class LogisticsJobService:
                                 if len(invoicing_issues) < 100:
                                     invoicing_issues.append(
                                         {
+                                            "declarationId": record["declarationId"],
                                             "containerNo": record["containerNo"],
                                             "pageNo": page_no,
                                             "declarationNo": record["declarationNo"],
