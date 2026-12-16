@@ -306,18 +306,6 @@ export function MatchingQueuePage() {
               </p>
               {data?.notice && <Alert tone="info">{data.notice}</Alert>}
               {feedback && <Alert tone={feedback.error ? "danger" : "success"}>{feedback.text}</Alert>}
-              {selected.length > 0 && (
-                <div className="matching-selection" role="status">
-                  <span>
-                    <strong>当前页已选 {selected.length} 张</strong> · 将审核所选发票的全部待审核建议
-                  </span>
-                  <span className="matching-row">
-                    <Button disabled={busy} onClick={() => setSelected([])}>
-                      取消选择
-                    </Button>
-                  </span>
-                </div>
-              )}
               {state.kind === "loading" && <Skeleton label="正在读取待审核建议" rows={2} />}
               {state.kind === "error" && (
                 <ErrorState

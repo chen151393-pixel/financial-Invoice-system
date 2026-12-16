@@ -64,7 +64,7 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 
 ## 页面使用情况（2026-10-27）
 
-页面外壳（`AppFrame`）为固定格式白色页头：面包屑、标题、一句说明 `description`，右侧放只读信息 `meta`（如数据来源）及通过 `PageHeaderControls` 提供的页面级筛选；业务执行按钮一律放在页面内容里。
+页面外壳（`AppFrame`）为固定格式白色页头：面包屑、标题、一句说明 `description`，右侧依次放必要的只读业务说明 `meta`、页面级筛选 `PageHeaderControls` 和业务端切换。业务端切换位于最右侧。公共页头不展示独立的「数据来源」字段，业务执行按钮放在页面内容里。
 
 已从组件库组合：开票跟进（`StatCard compact` 节点卡、列表卡片内嵌 `FilterBar embedded`、任务卡片）、任务详情（概览 + 当前节点卡片 + 应开明细 + 右侧资料与记录）、财务核对（`StatCard` 概况、列表卡片 + `Segmented` 状态切换 + 内嵌查询栏、紧凑来源对照表）、进项发票（指标卡、`TrendChart`/`DonutChart`/`Progress` 分布图、列表卡片）、比对审核队列、供应商档案、总体工作台（待办标签）、NS 回写列表、发票比对详情（2026-10-28：`Card` 票面 + 紧凑 `DataTable` 商品明细 + `Badge`，下方左右分栏核对）。外部群导入页面已移除；其余旧页面在修改时逐步迁移。
 

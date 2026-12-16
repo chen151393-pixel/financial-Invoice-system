@@ -498,7 +498,10 @@ test("单端展示当前端，双端可切换，未授权不渲染业务入口",
     activeLine: "trade",
     accessLines: ["trade", "ecommerce"],
   });
-  assert.match(both, /当前业务端/);
+  assert.match(
+    both,
+    /<div class="platform-frame__header-controls" role="group" aria-label="页面筛选"><\/div><div class="ui-segmented" role="group" aria-label="当前业务端">/,
+  );
   assert.match(both, /外贸端/);
   assert.match(both, /电商端/);
   assert.doesNotMatch(withUser([], frame, { accessLines: [] }), /电商端|外贸端|NS 回写/);

@@ -292,14 +292,6 @@ export function TaskBoardPage({
           }
           onRefresh={reload}
         />
-        {board?.businessLine === "all" && board.availability && (
-          <div className="tb-scope">
-            <Alert tone="info" title="业务范围">
-              {board.availability.reason}
-            </Alert>
-          </div>
-        )}
-
         {scoped && (
           <div className="tb-scope">
             <Alert tone="info" title="已应用筛选范围">

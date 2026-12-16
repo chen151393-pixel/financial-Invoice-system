@@ -1,4 +1,4 @@
-/* 发票比对页共用的页签、选择条、标签与数字列样式。 */
+/* 发票比对页共用的页签、标签与数字列样式。 */
 /* 比对队列卡片：置信度标签（组件库 Tabs）置于卡片顶部 */
 /* 列表卡片：标题、内嵌筛选、置信度标签、表格与分页 */
 .matching-queue {
@@ -21,17 +21,6 @@
   flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 4px;
-}
-/* 比对队列筛选：供应商与开票日期 */
-.matching-selection {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-small);
-  padding: 10px 14px;
-  border-radius: var(--radius-control);
-  background: var(--color-table-purchase);
 }
 .matching-table .matching-number {
   text-align: right;

@@ -32,7 +32,7 @@ export function AppFrame<Id extends string>({
   onNavigateChild?: (id: string) => void;
   title: string;
   description?: ReactNode;
-  /** 只读信息，如数据来源；不得放按钮 */
+  /** 与当前页面有关的只读业务说明。 */
   meta?: readonly { label: string; value: ReactNode }[];
   breadcrumb?: ReactNode;
   children: ReactNode;
@@ -66,7 +66,6 @@ export function AppFrame<Id extends string>({
                 {description && <p>{description}</p>}
               </div>
               <div className="platform-frame__header-side">
-                {workspaceControl}
                 {meta && meta.length > 0 && (
                   <dl className="platform-frame__meta">
                     {meta.map((item) => (
@@ -83,6 +82,7 @@ export function AppFrame<Id extends string>({
                   aria-label="页面筛选"
                   ref={setControlsHost}
                 />
+                {workspaceControl}
               </div>
             </div>
           </header>
