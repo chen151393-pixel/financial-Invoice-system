@@ -61,7 +61,7 @@ export function PasswordLoginForm({
         />
       </div>
       <div className="identity-login__field">
-        <label htmlFor="identity-password">{changing ? "临时密码或当前密码" : "密码"}</label>
+        <label htmlFor="identity-password">{changing ? "当前密码" : "密码"}</label>
         <div className="identity-login__password">
           <input
             id="identity-password"
@@ -95,7 +95,7 @@ export function PasswordLoginForm({
             checked={changing}
             onChange={(event) => setChanging(event.target.checked)}
           />
-          首次登录或修改密码
+          修改密码
         </label>
       )}
       {local && changing && (
@@ -125,7 +125,7 @@ export function PasswordLoginForm({
         </>
       )}
       <Button className="identity-login__submit" type="submit" variant="primary" disabled={busy}>
-        {busy ? "正在登录…" : changing ? "设置密码并登录" : "登录工作台"}
+        {busy ? "正在登录…" : changing ? "修改密码并登录" : "登录工作台"}
       </Button>
     </form>
   );

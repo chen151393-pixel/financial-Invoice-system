@@ -26,11 +26,11 @@ def matches(password, encoded):
     return hmac.compare_digest(candidate.encode(), (encoded or "").encode())
 
 
-def replacement(password, new_password, confirmation):
+def password_digest(new_password, confirmation, *, current_password=None):
     if not new_password or len(new_password.strip()) < 12 or len(new_password) > 128:
         raise ApiError(400, "新密码请使用 12 至 128 个字符")
     if new_password != confirmation:
         raise ApiError(400, "两次输入的新密码不一致")
-    if new_password == password:
+    if new_password == current_password:
         raise ApiError(400, "新密码不能与当前密码相同")
     return digest(new_password)

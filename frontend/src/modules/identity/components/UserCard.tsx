@@ -193,7 +193,7 @@ export function UserCard({
                     <Badge tone={row.active ? "success" : "neutral"}>
                       {row.active
                         ? row.temporaryUntil
-                          ? "待设置密码"
+                          ? "待更换旧凭证"
                           : "已启用 · 可登录"
                         : (row.inactiveReason ?? "不可登录")}
                     </Badge>

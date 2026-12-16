@@ -176,8 +176,13 @@ def register_error_handlers(app):
                 {"error": "；".join(amount_errors.values()), "fieldErrors": amount_errors}, status_code=400
             )
         for error in _error.errors():
-            if error["type"] in {"ns_query_scope", "sync_date_range", "lemon_dates"}:
-                # 此专用类型仅由查询DTO生成固定中文说明，不插入用户输入。
+            if error["type"] in {
+                "ns_query_scope",
+                "sync_date_range",
+                "lemon_dates",
+                "local_account_username",
+            }:
+                # 只返回 DTO 生成的中文说明，不回显请求输入。
                 return JSONResponse({"error": error["msg"]}, status_code=400)
         return JSONResponse({"error": "请求字段缺失、类型错误或包含多余字段"}, status_code=400)
 

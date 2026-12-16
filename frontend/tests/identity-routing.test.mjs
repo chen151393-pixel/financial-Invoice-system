@@ -491,7 +491,7 @@ test("单端展示当前端，双端可切换，未授权不渲染业务入口",
   assert.doesNotMatch(withUser([], frame, { accessLines: [] }), /电商端|外贸端|NS 回写/);
 });
 
-test("仅系统管理员显示建号入口，账号密码支持首次设置", () => {
+test("仅系统管理员显示建号入口，账号支持修改密码", () => {
   const render = (canCreateAccount) =>
     renderToStaticMarkup(
       createElement(
@@ -517,10 +517,10 @@ test("仅系统管理员显示建号入口，账号密码支持首次设置", ()
     renderToStaticMarkup(
       createElement(PasswordLoginForm, { local: true, busy: false, error: "", onSubmit() {} }),
     ),
-    /首次登录或修改密码/,
+    /修改密码/,
   );
   assert.doesNotMatch(
     renderToStaticMarkup(createElement(PasswordLoginForm, { busy: false, error: "", onSubmit() {} })),
-    /首次登录或修改密码/,
+    /修改密码/,
   );
 });

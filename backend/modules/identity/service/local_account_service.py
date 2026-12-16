@@ -1,7 +1,6 @@
 """管理独立密码身份。密码派生放在事务外，写入前复核管理员和凭证版本。"""
 
-import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -14,17 +13,11 @@ from ..dao import local_account_dao as accounts
 from ..policy import password_policy
 from ..policy.login_policy import login_denial, member_actor
 from ..policy.role_policy import ROLES
-from ..vo.local_account_vo import TemporaryCredential
+from ..vo.local_account_vo import LocalAccountSaved
 
 
 def now_utc():
     return datetime.now(UTC).replace(tzinfo=None)
-
-
-def temporary(pk, username, password, expires):
-    return TemporaryCredential(
-        id=pk, username=username, temporaryPassword=password, expiresAt=expires.isoformat() + "Z"
-    )
 
 
 class LocalAccountService:
@@ -54,15 +47,13 @@ class LocalAccountService:
         if len(set(body.accessLines)) != len(body.accessLines):
             raise ApiError(400, "业务范围不能重复")
         lines = sorted(body.accessLines)
-        password = secrets.token_urlsafe(18)
-        digest = password_policy.digest(password)
+        digest = password_policy.password_digest(body.password, body.confirmation)
         now = now_utc()
-        expires = now + timedelta(hours=24)
         try:
             with transaction(self.engine, "identity") as connection:
                 self._admin(actor)
                 pk = accounts.create(
-                    connection, "local:" + uuid4().hex, username, body.name, lines, digest, expires, now
+                    connection, "local:" + uuid4().hex, username, body.name, lines, digest, now
                 )
                 user_dao.replace_roles(connection, pk, [body.role], True, actor, now)
                 audit_dao.add(
@@ -77,14 +68,12 @@ class LocalAccountService:
             raise ApiError(409, "用户名已使用，已删除账号的名称也不能重复使用") from None
         except SQLAlchemyError:
             raise ApiError(503, "创建结果待核实，请刷新账号列表，必要时重置密码") from None
-        return temporary(pk, username, password, expires)
+        return LocalAccountSaved(id=pk, username=username)
 
-    def reset(self, pk, revision, actor):
+    def reset(self, pk, body, actor):
         self._admin(actor)
-        password = secrets.token_urlsafe(18)
-        digest = password_policy.digest(password)
+        digest = password_policy.password_digest(body.password, body.confirmation)
         now = now_utc()
-        expires = now + timedelta(hours=24)
         try:
             with transaction(self.engine, "identity") as connection:
                 self._admin(actor)
@@ -93,14 +82,14 @@ class LocalAccountService:
                     raise ApiError(404, "本地账号不存在")
                 if member_actor(user) == actor:
                     raise ApiError(403, "请在登录页使用当前密码修改自己的密码")
-                if user["credential_revision"] != revision:
+                if user["credential_revision"] != body.revision:
                     raise ApiError(409, "密码状态已变化，请刷新列表再确认")
-                accounts.change_password(connection, pk, digest, expires, now)
-                audit_dao.add(connection, actor, "local_reset", str(pk), {"revision": revision + 1}, now)
+                accounts.change_password(connection, pk, digest, now)
+                audit_dao.add(connection, actor, "local_reset", str(pk), {"revision": body.revision + 1}, now)
         except SQLAlchemyError:
             raise ApiError(503, "密码重置结果待核实，请刷新列表") from None
         self.identity.revoke_sessions(member_actor(user))
-        return temporary(pk, user["local_username"], password, expires)
+        return LocalAccountSaved(id=pk, username=user["local_username"])
 
     def authenticate(self, username, password, new_password, confirmation):
         if self.engine is None:
@@ -126,8 +115,12 @@ class LocalAccountService:
                 if record["temporary_until"] <= now_utc():
                     raise ApiError(401, "临时密码已过期，请联系管理员重置")
                 if not changing:
-                    raise ApiError(400, "请勾选“首次登录或修改密码”，输入临时密码并设置新密码")
-            digest = password_policy.replacement(password, new_password, confirmation) if changing else None
+                    raise ApiError(400, "此账号仍使用旧版临时凭证，请选择“修改密码”设置新密码")
+            digest = (
+                password_policy.password_digest(new_password, confirmation, current_password=password)
+                if changing
+                else None
+            )
             with transaction(self.engine, "identity") as connection:
                 now = now_utc()
                 user = user_dao.get(connection, record["id"], lock=True)
@@ -143,7 +136,7 @@ class LocalAccountService:
                 actor = member_actor(user)
                 revision = record["credential_revision"]
                 if digest:
-                    accounts.change_password(connection, user["id"], digest, None, now)
+                    accounts.change_password(connection, user["id"], digest, now)
                     revision += 1
                     audit_dao.add(
                         connection, actor, "password_change", str(user["id"]), {"revision": revision}, now

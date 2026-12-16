@@ -36,7 +36,7 @@ def credentials(connection, username):
     )
 
 
-def create(connection, identifier, username, name, lines, digest, expires, now):
+def create(connection, identifier, username, name, lines, digest, now):
     result = connection.execute(
         insert(users).values(
             user_id=identifier,
@@ -44,7 +44,6 @@ def create(connection, identifier, username, name, lines, digest, expires, now):
             local_username=username,
             credential_revision=1,
             password_digest=digest,
-            temporary_until=expires,
             custom_roles=True,
             active=True,
             enabled=True,
@@ -58,14 +57,14 @@ def create(connection, identifier, username, name, lines, digest, expires, now):
     return result.inserted_primary_key[0]
 
 
-def change_password(connection, pk, digest, expires, now):
+def change_password(connection, pk, digest, now):
     connection.execute(
         update(users)
         .where(users.c.id == pk, users.c.local_username.is_not(None))
         .values(
             password_digest=digest,
             credential_revision=users.c.credential_revision + 1,
-            temporary_until=expires,
+            temporary_until=None,
             updated_at=now,
         )
     )

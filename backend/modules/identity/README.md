@@ -4,7 +4,7 @@
 
 ## 本地账号
 
-系统管理员通过 `POST /api/identity/local-accounts` 创建独立身份，通过 `POST /api/identity/local-accounts/{id}/reset-password` 重置凭证。详见[操作与接口](../../../docs/local-accounts.md)。本地身份操作者为 `user:local:<随机标识>`。人员 DAO 默认不读取密码摘要，飞书同步和负责人目录排除独立账号。未使用的临时密码 24 小时过期，使用后作废。密码更新、重置和账号停用会更新凭证版本，原会话不能继续使用。
+系统管理员通过 `POST /api/identity/local-accounts` 创建独立身份，通过 `POST /api/identity/local-accounts/{id}/reset-password` 重置凭证。详见[操作与接口](../../../docs/local-accounts.md)。本地身份操作者为 `user:local:<随机标识>`。人员 DAO 默认不读取密码摘要，飞书同步和负责人目录排除独立账号。建号和重置时由管理员设置可直接登录的密码。旧版临时凭证按原有效期处理，仍可通过改密或管理员重置换成登录密码。密码更新、重置和账号停用会更新凭证版本，原会话不能继续使用。
 
 ## 导航身份读取优化（2026-11-26）
 

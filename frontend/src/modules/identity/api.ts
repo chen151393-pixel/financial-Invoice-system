@@ -95,18 +95,23 @@ export const saveUserAccess = (
     accessRevision,
   });
 
-export interface TemporaryCredential {
+interface LocalAccountSaved {
   id: number;
   username: string;
-  temporaryPassword: string;
-  expiresAt: string;
 }
 
-export const createLocalAccount = (body: {
-  name: string;
-  username: string;
-  role: string;
-  accessLines: string[];
-}) => http<TemporaryCredential>("/identity/local-accounts", "POST", body);
-export const resetLocalPassword = (id: number, revision: number) =>
-  http<TemporaryCredential>(`/identity/local-accounts/${id}/reset-password`, "POST", { revision });
+interface LocalAccountPassword {
+  password: string;
+  confirmation: string;
+}
+
+export const createLocalAccount = (
+  body: LocalAccountPassword & {
+    name: string;
+    username: string;
+    role: string;
+    accessLines: string[];
+  },
+) => http<LocalAccountSaved>("/identity/local-accounts", "POST", body);
+export const resetLocalPassword = (id: number, body: LocalAccountPassword & { revision: number }) =>
+  http<LocalAccountSaved>(`/identity/local-accounts/${id}/reset-password`, "POST", body);
