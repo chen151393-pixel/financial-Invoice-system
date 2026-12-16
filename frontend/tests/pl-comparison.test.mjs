@@ -214,13 +214,21 @@ test("电商概况卡提交独立状态并保留柜号和实际装柜日期", as
     return Response.json({ items: [] });
   });
   const query = readEcommerceFilters(
-    new URLSearchParams({ documentNo: "1836", createdFrom: "2026-12-01", status: selected }),
+    new URLSearchParams({
+      documentNo: "223120260005227144",
+      containerNo: "1836,1895",
+      purchaseOrderNo: "EC-1-2",
+      createdFrom: "2026-12-01",
+      status: selected,
+    }),
   );
   await queryEcommerceReview(query, new AbortController().signal);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "/api/review/ecommerce/query");
   assert.equal(calls[0][1].status, "auto");
-  assert.equal(calls[0][1].documentNo, "1836");
+  assert.equal(calls[0][1].documentNo, "223120260005227144");
+  assert.equal(calls[0][1].containerNo, "1836,1895");
+  assert.ok(!Object.hasOwn(calls[0][1], "purchaseOrderNo"));
   assert.equal(calls[0][1].startDate, "2026-12-01");
 });
 
@@ -232,11 +240,13 @@ test("电商列表显示三个审核筛选项并回显细分状态", async () =>
     renderToStaticMarkup(
       createElement(
         MemoryRouter,
-        { initialEntries: [`/review/ecommerce?status=${status}`] },
+        { initialEntries: [`/review/ecommerce?status=${status}&containerNo=1836`] },
         createElement(EcommerceReviewPage),
       ),
     );
   const approved = renderPage("finance_approved");
+  assert.match(approved, /<span>货柜号<\/span><input[^>]*name="containerNo"[^>]*value="1836"/);
+  assert.doesNotMatch(approved, /name="purchaseOrderNo"/);
   const group = approved.match(/aria-label="按审核状态筛选">(.*?)<\/div>/)?.[1] ?? "";
   assert.deepEqual(
     [...group.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map(

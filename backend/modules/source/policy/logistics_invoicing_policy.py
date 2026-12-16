@@ -17,12 +17,15 @@ def _positive(value):
 def invoicing_issues(record):
     """返回缺失或无效的来源子字段；不把申报单价当成含税采购单价。"""
     issues = []
+    unlinked = []
+    has_sources = False
     for row_index, row in enumerate(record.get("rows") or [], 1):
         prefix = f"rows[{row_index - 1}].sources"
         sources = row.get("sources") or []
         if not sources:
-            issues.append(f"{prefix}（报关项 {row.get('sequence') or row_index} 缺少 PO/箱单来源行）")
+            unlinked.append(f"{prefix}（报关项 {row.get('sequence') or row_index} 缺少 PO/箱单来源行）")
             continue
+        has_sources = True
         for source_index, source in enumerate(sources):
             path = f"{prefix}[{source_index}]"
             # PO 行 ID 由上游可选提供；来源行的稳定身份为 箱单行 ID + 采购订单号，
@@ -39,4 +42,5 @@ def invoicing_issues(record):
             if _positive(source.get("quantity")) and _positive(source.get("allocatedQuantity")):
                 if Decimal(str(source["allocatedQuantity"])) > Decimal(str(source["quantity"])):
                     issues.append(f"{path}.allocatedQuantity 超过 quantity")
-    return issues
+    # 同单存在采购来源时，未关联报关项只参与海关比对。整单无来源仍须提示。
+    return issues if has_sources else unlinked

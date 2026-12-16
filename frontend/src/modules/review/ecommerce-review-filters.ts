@@ -27,7 +27,7 @@ export function readEcommerceFilters(params: URLSearchParams): EcommerceReviewQu
     supplierName: params.get("supplierName") || "",
     declarantName: params.get("declarantName") || "",
     documentNo: params.get("documentNo") || "",
-    purchaseOrderNo: params.get("purchaseOrderNo") || "",
+    containerNo: params.get("containerNo") || "",
     createdFrom: params.get("createdFrom") || "",
     createdTo: params.get("createdTo") || "",
     status: ecommerceReviewStatus(params.get("status")),

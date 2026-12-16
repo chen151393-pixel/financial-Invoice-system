@@ -32,6 +32,7 @@ class EcommerceFinanceRequest(StrictModel):
 
 class EcommerceReviewQuery(StrictModel):
     documentNo: SearchText = ""
+    containerNo: SearchText = ""
     declarantName: SearchText = ""
     supplierName: SearchText = ""
     purchaseOrderNo: SearchText = ""

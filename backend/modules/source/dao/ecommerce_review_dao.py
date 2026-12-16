@@ -31,7 +31,7 @@ def _contains(column, terms):
     return [column.contains(term, autoescape=True) for term in terms]
 
 
-def listing(connection, scope, protocol, *, document, title, supplier, order_no, start, end):
+def listing(connection, scope, protocol, *, document, container, title, supplier, order_no, start, end):
     """只返回匹配搜索条件的报关单头及采购数量，审核状态由 review 统一筛选。"""
     loading_date = heads.c.snapshot["actualLoadingDate"].as_string()
     filters = list(_current(scope, protocol))
@@ -39,6 +39,8 @@ def listing(connection, scope, protocol, *, document, title, supplier, order_no,
         filters.append(
             or_(*_contains(heads.c.declaration_no, document), *_contains(heads.c.container_no, document))
         )
+    if container:
+        filters.append(or_(*_contains(heads.c.container_no, container)))
     if title:
         filters.append(or_(*_contains(heads.c.customs_title, title)))
     if start:

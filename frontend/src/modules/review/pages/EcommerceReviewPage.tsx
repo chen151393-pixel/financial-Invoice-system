@@ -95,6 +95,7 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
   function change(patch: Partial<EcommerceReviewQuery>) {
     setExpanded(new Set());
     const next = new URLSearchParams(params);
+    next.delete("purchaseOrderNo");
     const values = { ...query, page: 1, ...patch };
     for (const [key, value] of Object.entries(values)) {
       if (!value || (key === "page" && value === 1) || (key === "status" && value === "all")) {
@@ -216,7 +217,7 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
             supplierName: query.supplierName,
             declarantName: query.declarantName,
             documentNo: query.documentNo,
-            purchaseOrderNo: query.purchaseOrderNo,
+            containerNo: query.containerNo,
             createdFrom: query.createdFrom,
             createdTo: query.createdTo,
           }}

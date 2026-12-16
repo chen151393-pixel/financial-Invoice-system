@@ -19,7 +19,7 @@
 
 发票侧新增 `source_logistics_declaration_sources` 表（迁移 `0076`）保存当前版本来源行，`public.logistics_declaration_sources_by_ids` 提供只读读取；拆分金额按 `allocatedQuantity / quantity` 计算，历史版本来源保留在 `source_logistics_versions.snapshot`。端到端用例、字段口径与验收标准以物流侧《发票系统报关明细链条测试方案》为准。
 
-完整轮次逐份检查 `sources` 的箱单行 ID、PO 号、供应商、数量、单位、分配数量、含税单价和含税金额，PO 行 ID 可空。未变资料也保留开票诊断。作业结果记录 `invoicingFailed` 和最多 100 份逐单诊断。资料不齐仍留证并可申报比对，海关审核时拦截生成电商开票任务。
+完整轮次逐份检查 `sources` 的箱单行 ID、PO 号、供应商、数量、单位、分配数量、含税单价和含税金额，PO 行 ID 可空。同单有采购来源时，空 `sources` 的报关项只保留在原始快照和海关比对中，开票诊断、子采购明细及开票任务均跳过该项。整单无来源，或已有来源行的必需字段缺失或无效，仍记入 `invoicingFailed` 并在海关审核时拦截。未变资料也检查，作业保留最多 100 份逐单诊断。
 
 `GET /api/sync/logistics/jobs/{request_id}` 在 `invoicingIssues[].rows` 返回问题行号、报关项号、品名与中文原因。行号从 1 开始，项号保留前导零。明细使用该轮保存的分页快照，历史快照无法唯一定位资料或未返回品名时，页面显示「品名未记录」。列表轮询沿用作业结果，展开明细时才读取快照。
 

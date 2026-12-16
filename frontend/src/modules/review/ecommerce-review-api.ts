@@ -16,7 +16,8 @@ export type EcommerceReviewStatus =
   | "finance_approved"
   | "approved_this_month"
   | "task_created";
-export type EcommerceReviewQuery = SearchCriteria & {
+export type EcommerceReviewQuery = Omit<SearchCriteria, "purchaseOrderNo"> & {
+  containerNo: string;
   status: EcommerceReviewStatus;
   page: number;
   pageSize: number;

@@ -69,11 +69,12 @@ def _purchase_fields(row):
 
 def _compare(snapshot, purchases, *, current_approval, contracts, finance):
     rows = snapshot.get("rows") or []
+    sourced_rows = [(index, row) for index, row in enumerate(rows) if row.get("sources")]
     # 同一箱单行只允许落到一个报关项，并且项号必须与生成时记录一致。
     by_packing = defaultdict(set)
     snapshot_pos = defaultdict(set)
-    for index, row in enumerate(rows):
-        for source in row.get("sources") or []:
+    for index, row in sourced_rows:
+        for source in row["sources"]:
             if packing := source.get("packingLineId"):
                 packing = str(packing)
                 by_packing[packing].add(index)
@@ -145,10 +146,8 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
             if current_approval
             else "当前报关版本缺少有效海关审核，已有子采购行单独列出，待核实后再对照。"
         )
-    if finance.allowed and (
-        unlinked or not contracts or any(not linked[index] for index in range(len(rows)))
-    ):
-        finance = EcommerceFinanceReview(allowed=False, reason="请先核实所有报关项与子采购的对应关系")
+    if finance.allowed and (unlinked or not contracts or any(not linked[index] for index, _ in sourced_rows)):
+        finance = EcommerceFinanceReview(allowed=False, reason="请先核实有采购来源的报关项与子采购的对应关系")
     return EcommerceReviewDetail(
         finance=finance,
         lines=[
@@ -166,7 +165,7 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
                 currency=row.get("currency") or "",
                 purchases=list(display_rows(index)),
             )
-            for index, row in enumerate(rows)
+            for index, row in sourced_rows
         ],
         unlinked=unlinked,
         notice=notice,
@@ -196,6 +195,7 @@ class EcommerceReviewService:
                     connection,
                     self.logistics_scope,
                     document=search_terms(query.documentNo),
+                    container=search_terms(query.containerNo),
                     title=search_terms(query.declarantName),
                     supplier=search_terms(query.supplierName),
                     order_no=search_terms(query.purchaseOrderNo),

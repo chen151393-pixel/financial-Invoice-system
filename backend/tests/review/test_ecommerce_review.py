@@ -12,6 +12,7 @@ from backend.modules.review.policy.purchase_display_policy import group_ecommerc
 from backend.modules.review.service.review_query_service import month_bounds_utc
 from backend.modules.source.entity import logistics_declarations, purchase_order_lines
 from backend.modules.task.dto.ecommerce_contract_dto import ContractScope
+from backend.modules.task.entity import task_lines
 from backend.modules.task.service.ecommerce_contract_service import EcommerceContractService
 from backend.tests.review.test_ecommerce_task_recovery import (
     NUMBER,
@@ -77,11 +78,66 @@ def test_read_generated_purchases_and_pending_declarations(schema_engine):
     assert all(line.contract.filename.endswith(".xlsx") for line in declaration.purchases)
     assert [line.purchaseOrderNos for line in declaration.purchases] == [["PO20261211"], ["PO20261211"]]
     assert not detail.unlinked and not detail.notice
-    assert not reader.detail(2).lines[0].purchases
+    assert not reader.detail(2).lines
+    with schema_engine.begin() as connection:
+        connection.execute(
+            update(logistics_declarations).where(logistics_declarations.c.id == 2).values(container_no="1895")
+        )
+    assert [row.id for row in reader.listing(EcommerceReviewQuery(containerNo="895")).items] == ["2"]
+    assert reader.listing(EcommerceReviewQuery(containerNo="1836，1895")).total == 2
+    assert reader.listing(EcommerceReviewQuery(containerNo=NUMBER)).total == 0
+    assert reader.listing(EcommerceReviewQuery(containerNo="1895", documentNo=NUMBER)).total == 0
     for hidden in (3, 4, 99):
         with pytest.raises(ApiError) as err:
             reader.detail(hidden)
         assert err.value.status == 404
+
+
+def test_unlinked_declaration_item_is_skipped_in_purchase_review_and_tasks(schema_engine):
+    sourced = row("02", "哑铃", "套", "3", "30")
+    sourced["sources"] = [
+        {
+            "packingLineId": "pack-2",
+            "purchaseOrderNo": "PO20261211",
+            "supplier": "电商供应商",
+            "unit": "套",
+            "quantity": "3",
+            "allocatedQuantity": "3",
+            "taxIncludedUnitPrice": "12",
+            "taxIncludedAmount": "36",
+        }
+    ]
+    with schema_engine.begin() as connection:
+        insert_source(connection, 1, rows=[row("01", "纸箱", "个", "1", "5"), sourced])
+    _, approvals, request = approval_case(
+        schema_engine,
+        [
+            receipt_row(NUMBER, "01", "纸箱", "个", 1, total="5"),
+            receipt_row(NUMBER, "02", "哑铃", "套", 3, total="30"),
+        ],
+    )
+    reader = finance_service(approvals)
+    assert reader.listing(EcommerceReviewQuery(status="auto")).total == 1
+    request = request.model_copy(update={"method": "auto"})
+    assert approvals.approve_batch(request, "admin").approved
+    (line,) = reader.detail(1).lines
+    assert (line.id, line.lineNo) == ("2", "02")
+    (purchase,) = line.purchases
+    assert (purchase.packingLineId, purchase.purchaseOrderNos, purchase.amount) == (
+        "pack-2",
+        ["PO20261211"],
+        "36.00",
+    )
+    approve_finance(approvals)
+    (summary,) = reader.listing(EcommerceReviewQuery(status="task_created")).items
+    assert len(summary.approvalProgress.taskIds) == 1
+    with schema_engine.connect() as connection:
+        saved = connection.scalar(select(logistics_declarations.c.snapshot))
+        assert [line["sequence"] for line in saved["rows"]] == ["01", "02"]
+        frozen = connection.execute(
+            select(task_lines.c.expected_quantity, task_lines.c.expected_amount)
+        ).one()
+        assert frozen == (Decimal("3"), Decimal("36"))
 
 
 def test_review_status_counts_and_filters_follow_customs_then_finance(schema_engine):

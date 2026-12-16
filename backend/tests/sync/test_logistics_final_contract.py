@@ -304,7 +304,8 @@ def test_source_rows_are_validated_and_saved_with_stable_ids(flow):
         ]
 
 
-def test_source_without_po_line_id_is_valid_and_saved(flow):
+@pytest.mark.parametrize("unlinked", [None, []])
+def test_source_without_po_line_id_is_valid_and_saved(flow, unlinked):
     """上游只给箱单行 ID + PO 号时，来源行完整、开票资料齐全。"""
     raw = record()
     raw["rows"][0]["sources"] = [
@@ -322,7 +323,10 @@ def test_source_without_po_line_id_is_valid_and_saved(flow):
             "allocatedQuantity": "300.0000000000",
         }
     ]
-    result = run(flow, [raw], "CN-001")["result"]
+    raw["rows"].insert(0, {**raw["rows"][0], "sequence": "00", "sources": unlinked})
+    job = run(flow, [raw], "CN-001")
+    assert job["statusLabel"] == "完整完成"
+    result = job["result"]
     assert result.get("invoicingFailed", 0) == 0
     assert result.get("invoicingIssues", []) == []
     with flow.context.engine.connect() as connection:
@@ -333,6 +337,8 @@ def test_source_without_po_line_id_is_valid_and_saved(flow):
     assert sources[0]["packing_line_id"] == "local:1836:20261127:01"
     assert sources[0]["purchase_order_no"] == "1731938969"
     assert sources[0]["sku_code"] == "CBC005-051"
+    assert [line["sequence"] for line in head["snapshot"]["rows"]] == ["00", "01"]
+    assert head["snapshot"]["rows"][0]["sources"] == unlinked
 
 
 def test_empty_sources_are_saved_as_no_rows_and_do_not_break_idempotency(flow):
@@ -360,7 +366,9 @@ def test_historical_issue_rows_use_the_job_snapshot_for_product_and_sequence(flo
         )
         original["invoicingIssues"][0].pop("declarationId")
         connection.execute(
-            update(logistics_jobs).where(logistics_jobs.c.request_id == first["requestId"]).values(result=original)
+            update(logistics_jobs)
+            .where(logistics_jobs.c.request_id == first["requestId"])
+            .values(result=original)
         )
     raw["rows"][0]["declarationName"] = "后续的新申报品名"
     run(flow, [raw], "CN-001")
@@ -379,6 +387,7 @@ def test_historical_issue_rows_use_the_job_snapshot_for_product_and_sequence(flo
 def test_missing_source_subfields_are_reported_without_losing_snapshot(flow):
     raw = record()
     raw["rows"][0]["sources"] = [{"poLineId": "po-1", "packingLineId": "pack-1"}]
+    raw["rows"].append({**raw["rows"][0], "sequence": "02", "sources": []})
     result = run(flow, [raw], "CN-001")["result"]
     assert result["invoicingFailed"] == 1
     fields = result["invoicingIssues"][0]["fields"]
