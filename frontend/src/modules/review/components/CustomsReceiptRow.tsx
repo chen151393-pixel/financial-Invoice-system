@@ -50,6 +50,8 @@ export function CustomsReceiptRow({
   onApprove: () => void;
   links?: ReviewLinks;
 }) {
+  const pageLinks =
+    receipt.businessLine === "ecommerce" ? { ...links, finance: links?.ecommerceFinance } : links;
   const needsAction = STATUS_TONE[receipt.status] === "warning";
   const total = receipt.nsLineCount === null ? undefined : TOTAL_COMPARISON[receipt.totalComparison];
   const detailId = `customs-receipt-${receipt.id}`;
@@ -117,7 +119,7 @@ export function CustomsReceiptRow({
           page="customs"
           progress={receipt.approvalProgress}
           declarationNo={receipt.declarationNo}
-          links={links}
+          links={pageLinks}
           canReview={!busy && receipt.approval.allowed && !receipt.approval.approved}
           onReview={onApprove}
           onDetails={onToggle}
@@ -165,7 +167,7 @@ export function CustomsReceiptRow({
             <div className="cm-detail">
               <ApprovalProgressDetail
                 progress={receipt.approvalProgress}
-                links={links}
+                links={pageLinks}
                 page="customs"
                 declarationNo={receipt.declarationNo}
                 showRelatedLink={false}

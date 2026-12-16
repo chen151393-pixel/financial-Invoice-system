@@ -6,11 +6,15 @@ from threading import Barrier
 
 import pytest
 from backend.app import create_events
+from backend.core.errors import ApiError
 from backend.modules.review.dto.customs_receipt_dto import CustomsApproveRequest, CustomsReceiptQuery
+from backend.modules.review.dto.ecommerce_review_dto import EcommerceFinanceRequest, EcommerceReviewQuery
 from backend.modules.review.entity.customs_approval import customs_approvals
+from backend.modules.review.entity.ecommerce_finance import finance_approvals
 from backend.modules.review.entity.purchase_basis import bases
 from backend.modules.review.service.customs_approval_service import CustomsApprovalService
 from backend.modules.review.service.customs_receipt_service import CustomsReceiptService
+from backend.modules.review.service.ecommerce_review_service import EcommerceReviewService
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
 from backend.modules.source.entity.logistics_declaration_source import logistics_declaration_sources
 from backend.modules.source.entity.purchase_order import purchase_orders
@@ -70,6 +74,19 @@ def approval_case(engine, receipt_rows=None):
     return receipts, approvals, request
 
 
+def finance_service(approvals):
+    return EcommerceReviewService(approvals.engine, SCOPE, review_task_outcomes, approvals.events)
+
+
+def approve_finance(approvals, declaration_id=1, owner="finance"):
+    service = finance_service(approvals)
+    detail = service.detail(declaration_id)
+    assert detail.finance.allowed, detail.finance.reason
+    return service.approve(
+        declaration_id, EcommerceFinanceRequest(token=detail.finance.token, note="已核对"), owner
+    )
+
+
 def count(connection, table):
     return connection.scalar(select(func.count()).select_from(table))
 
@@ -77,6 +94,7 @@ def count(connection, table):
 def test_empty_projection_is_restored_and_repeat_preserves_tasks(schema_engine):
     receipts, approvals, request = setup_case(schema_engine)
     assert approvals.approve_batch(request, "admin").approved
+    approve_finance(approvals)
     with schema_engine.connect() as connection:
         assert count(connection, logistics_declaration_sources) == 2
         assert count(connection, purchase_orders) == count(connection, tasks) == 2
@@ -105,6 +123,7 @@ def test_empty_projection_is_restored_and_repeat_preserves_tasks(schema_engine):
 def test_approved_without_tasks_can_recover_without_new_approval(schema_engine):
     receipts, approvals, request = setup_case(schema_engine)
     assert approvals.approve_batch(request, "admin").approved
+    approve_finance(approvals)
     with schema_engine.begin() as connection:
         # 模拟已有采购单、任务缺失的历史断点；不删除带事件/通知的真实业务记录。
         connection.execute(delete(task_events))
@@ -126,22 +145,23 @@ def test_approved_without_tasks_can_recover_without_new_approval(schema_engine):
         )
 
 
-def test_task_failure_rolls_back_approval_projection_and_orders(schema_engine, monkeypatch):
+def test_task_failure_rolls_back_finance_only(schema_engine, monkeypatch):
     receipts, approvals, request = setup_case(schema_engine)
     from backend.modules.task.dao import task_dao
 
     def fail(*_):
         raise RuntimeError("isolated failure")
 
+    assert approvals.approve_batch(request, "admin").approved
     monkeypatch.setattr(task_dao, "insert_task", fail)
     with pytest.raises(RuntimeError, match="isolated failure"):
-        approvals.approve_batch(request, "admin")
+        approve_finance(approvals)
     with schema_engine.connect() as connection:
-        assert count(connection, customs_approvals) == 0
-        assert count(connection, logistics_declaration_sources) == 0
-        assert count(connection, purchase_orders) == 0
+        assert count(connection, customs_approvals) == 1
+        assert count(connection, finance_approvals) == count(connection, tasks) == 0
+        assert count(connection, logistics_declaration_sources) == count(connection, purchase_orders) == 2
         assert count(connection, bases) == 0
-    assert not receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0].approval.approved
+    assert receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0].approval.approved
 
 
 def test_source_change_refuses_overwriting_existing_purchase(schema_engine):
@@ -157,6 +177,8 @@ def test_concurrent_recovery_generates_once(schema_engine):
     if schema_engine.dialect.name != "mysql":
         pytest.skip("并发恢复仅在隔离 MySQL 验证")
     _, approvals, request = setup_case(schema_engine)
+    assert approvals.approve_batch(request, "admin").approved
+    approve_finance(approvals)
     barrier = Barrier(2)
 
     def approve():
@@ -170,3 +192,103 @@ def test_concurrent_recovery_generates_once(schema_engine):
         assert count(connection, customs_approvals) == 1
         assert count(connection, bases) == 2
         assert count(connection, purchase_orders) == count(connection, tasks) == 2
+
+
+def test_sequential_approvals_and_replay_guard(schema_engine):
+    receipts, customs, request = setup_case(schema_engine)
+    reader = finance_service(customs)
+
+    def progress():
+        return reader.listing(EcommerceReviewQuery()).items[0].approvalProgress
+
+    assert progress().status == "waiting_customs" and not reader.detail(1).finance.allowed
+    with pytest.raises(ApiError, match="海关审核"):
+        reader.approve(1, EcommerceFinanceRequest(token="a" * 64), "finance")
+    for _ in range(2):
+        assert customs.approve_batch(request, "customs").approved
+    assert progress().status == "waiting_finance"
+    view = receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0]
+    assert view.approvalProgress.nextStep == "finance" and not view.approval.allowed
+    with schema_engine.connect() as connection:
+        assert count(connection, purchase_orders) == 2
+        assert (
+            count(connection, bases) == count(connection, tasks) == count(connection, finance_approvals) == 0
+        )
+    detail = reader.detail(1)
+    assert detail.finance.allowed and all(p.contract for p in detail.lines[0].purchases)
+    body = EcommerceFinanceRequest(token=detail.finance.token, note="核对通过")
+    with pytest.raises(ApiError) as error:
+        reader.approve(1, body, "service:job")
+    assert error.value.status == 403
+    with pytest.raises(ApiError, match="版本"):
+        reader.approve(1, EcommerceFinanceRequest(token="b" * 64), "finance")
+    result = reader.approve(1, body, "finance")
+    assert (
+        not result.finance.allowed
+        and result.finance.approvedBy == "finance"
+        and result.finance.note == "核对通过"
+    )
+    with pytest.raises(ApiError, match="已通过"):
+        reader.approve(1, body, "finance")
+    assert progress().status == "created" and len(progress().taskIds) == 2
+    with schema_engine.connect() as connection:
+        assert count(connection, finance_approvals) == count(connection, customs_approvals) == 1
+        assert count(connection, bases) == count(connection, tasks) == 2
+        assert set(connection.scalars(select(bases.c.approved_by))) == {"finance"}
+
+
+def test_historical_tasks_do_not_create_finance_evidence(schema_engine):
+    _, customs, request = setup_case(schema_engine)
+    assert customs.approve_batch(request, "customs").approved
+    approve_finance(customs)
+    # 仅在隔离夹具中模拟升级前已有完整任务、没有财务记录的报关单。
+    with schema_engine.begin() as connection:
+        connection.execute(delete(finance_approvals))
+    reader = finance_service(customs)
+    progress = reader.listing(EcommerceReviewQuery()).items[0].approvalProgress
+    assert progress.finance.label == "历史单审" and progress.nextStep == "tasks"
+    assert not reader.detail(1).finance.allowed
+    with pytest.raises(ApiError, match="历史单审"):
+        reader.approve(1, EcommerceFinanceRequest(token="f" * 64), "finance")
+    service = TaskService(schema_engine, SourceDirectory(schema_engine), invoice_files_reader=lambda *_: [])
+    assert service.detail(int(progress.taskIds[0])).reviewRows[0].financeStatusLabel == "历史单审"
+    with schema_engine.connect() as connection:
+        assert count(connection, finance_approvals) == 0 and count(connection, tasks) == 2
+
+
+def test_changed_purchase_rejects_open_finance_dialog(schema_engine):
+    from backend.modules.source.entity import purchase_order_lines
+
+    _, customs, request = setup_case(schema_engine)
+    assert customs.approve_batch(request, "customs").approved
+    reader = finance_service(customs)
+    body = EcommerceFinanceRequest(token=reader.detail(1).finance.token)
+    with schema_engine.begin() as connection:
+        connection.execute(update(purchase_order_lines).values(amount=100))
+    with pytest.raises(ApiError, match="版本"):
+        reader.approve(1, body, "finance")
+    with schema_engine.connect() as connection:
+        assert count(connection, finance_approvals) == count(connection, tasks) == 0
+
+
+def test_concurrent_finance_creates_once(schema_engine):
+    if schema_engine.dialect.name != "mysql":
+        pytest.skip("并发审核仅在隔离 MySQL 验证")
+    _, customs, request = setup_case(schema_engine)
+    assert customs.approve_batch(request, "customs").approved
+    reader = finance_service(customs)
+    body = EcommerceFinanceRequest(token=reader.detail(1).finance.token)
+    barrier = Barrier(2)
+
+    def submit(actor):
+        barrier.wait(timeout=10)
+        try:
+            reader.approve(1, body, actor)
+        except ApiError as error:
+            return error.status
+        return 200
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, ["finance1", "finance2"])) == [200, 409]
+    with schema_engine.connect() as connection:
+        assert count(connection, finance_approvals) == 1 and count(connection, tasks) == 2

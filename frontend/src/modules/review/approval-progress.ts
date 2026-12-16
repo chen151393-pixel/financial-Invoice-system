@@ -25,7 +25,9 @@ export interface ApprovalProgress {
 }
 
 export interface ReviewLinks {
+  canImportCustoms?: boolean;
+  ecommerceFinance?: (declarationNo: string) => string;
   finance?: (declarationNo: string) => string;
-  customs?: (declarationNo: string, importing?: boolean) => string;
+  customs?: (declarationNo: string, importing?: boolean, businessLine?: string) => string;
   task?: (taskId: string) => string;
 }

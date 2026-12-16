@@ -1,6 +1,10 @@
 """电商核对列表及明细的只读响应。"""
 
+from pydantic import Field
+
 from backend.core.dto import StrictModel
+
+from .approval_progress_vo import ApprovalProgress
 
 
 class EcommerceReviewSummary(StrictModel):
@@ -12,12 +16,24 @@ class EcommerceReviewSummary(StrictModel):
     loadingDate: str | None
     orderCount: int
     purchaseLineCount: int
+    approvalProgress: ApprovalProgress
+    anomalyReason: str = ""
 
 
 class EcommerceReviewCounts(StrictModel):
     all: int
     generated: int
     pending: int
+    waiting_review: int
+    waiting_customs: int
+    waiting_finance: int
+    anomaly: int
+    unit_mismatch: int
+    auto: int
+    customs_approved: int
+    finance_approved: int
+    approved_this_month: int
+    task_created: int
 
 
 class EcommerceReviewPage(StrictModel):
@@ -43,13 +59,13 @@ class EcommerceReviewLine(StrictModel):
 
 class EcommerceReviewPurchaseLine(EcommerceReviewLine):
     orderNo: str
+    purchaseOrderNos: list[str] = Field(default_factory=list)
     supplier: str
     packingLineId: str
 
 
 class EcommerceContractRef(StrictModel):
     orderId: str
-    taskId: str
     filename: str
     number: str
     lineNos: list[str]
@@ -62,10 +78,21 @@ class EcommerceReviewPurchaseGroup(EcommerceReviewPurchaseLine):
 
 class EcommerceReviewDeclarationLine(EcommerceReviewLine):
     lineNo: str
+    sku: str
     purchases: list[EcommerceReviewPurchaseGroup]
 
 
+class EcommerceFinanceReview(StrictModel):
+    allowed: bool
+    reason: str
+    token: str = ""
+    approvedBy: str = ""
+    approvedAt: str = ""
+    note: str = ""
+
+
 class EcommerceReviewDetail(StrictModel):
+    finance: EcommerceFinanceReview
     lines: list[EcommerceReviewDeclarationLine]
     unlinked: list[EcommerceReviewPurchaseLine]
     notice: str | None = None

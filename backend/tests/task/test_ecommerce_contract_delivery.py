@@ -13,7 +13,7 @@ from backend.modules.task.service import basis_guard, delivery_snapshot
 from backend.modules.task.service.ecommerce_contract_context_reader import generate_contracts
 from backend.modules.task.service.notification_service import NotificationService
 from backend.modules.task.service.task_service import TaskService
-from backend.tests.review.test_ecommerce_task_recovery import approval_case
+from backend.tests.review.test_ecommerce_task_recovery import approval_case, approve_finance
 from backend.tests.review.test_logistics_customs_match import SCOPE, insert_source
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from backend.tests.test_task import USER, draft
@@ -68,6 +68,7 @@ def _approve(engine, head_id):
         _prepare(connection, head_id)
     _, approvals, request = approval_case(engine)
     assert approvals.approve_batch(request, "user:admin").approved
+    approve_finance(approvals, head_id)
 
 
 def _order_id(connection, head_id):
@@ -139,6 +140,7 @@ def test_notification_attachment_uses_generated_contract(schema_engine):
         )
     tasks = TaskService(schema_engine, SourceDirectory(schema_engine), invoice_files_reader=lambda *_: [])
     detail = tasks.detail(task_id)
+    assert detail.reviewRows[0].financeStatusLabel == "已通过"
     assert f"子采购合同文件名：{files[0]['filename']}" in detail.notification.message
     assert detail.task.orderNumbers[0] not in detail.notification.message
     saved = NotificationService(schema_engine, tasks).save_draft(

@@ -33,7 +33,12 @@ from backend.modules.task.service.task_board_service import TaskBoardService
 from backend.modules.task.service.task_service import TaskService
 from backend.tests.delivery_fixtures import Channel
 from backend.tests.invoice_files import invoice
-from backend.tests.review.test_ecommerce_task_recovery import NUMBER, approval_case, setup_case
+from backend.tests.review.test_ecommerce_task_recovery import (
+    NUMBER,
+    approval_case,
+    approve_finance,
+    setup_case,
+)
 from backend.tests.review.test_logistics_customs_match import SCOPE, insert_source
 from backend.tests.review.test_logistics_customs_match import row as logistics_row
 from backend.tests.test_customs_receipts import _import, row
@@ -109,6 +114,7 @@ def test_seven_declaration_lines_create_three_contracts(engine):
         insert_source(connection, 1, rows=declarations)
     _, approvals, request = approval_case(engine, receipts)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1)
     service = TaskService(engine, SourceDirectory(engine), invoice_files_reader=lambda *_: [])
     details = [service.detail(r["id"]) for r in rows(engine, "SELECT id FROM task_tasks")]
     assert len(details) == 3
@@ -133,11 +139,13 @@ def approve_two(engine, other_title=False, same_container=False):
             update(logistics_declarations).where(logistics_declarations.c.id == 2).values(**values)
         )
     assert approvals.approve_batch(first, USER).approved
+    approve_finance(approvals, 1)
     _import(receipts, [row(second, "01", "哑铃", "套", 300, total="2832.90")])
     result = receipts.browse(CustomsReceiptQuery(businessLine="ecommerce"))
     item = next(r for r in result.items if r.declarationNo == second)
     request = CustomsApproveRequest(items=[{"id": item.id, "token": item.approval.token}])
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 2)
     service = TaskService(engine, SourceDirectory(engine), invoice_files_reader=lambda *_: [])
     return TaskBoardService(engine, service.directory, service), SupplierTaskService(service)
 
@@ -262,6 +270,7 @@ def test_legacy_po_recovery_keeps_both_original_orders_and_sends_one_notice(engi
         connection.execute(update(logistics_declarations).values(snapshot=snapshot))
     for _ in range(2):
         assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals)
     assert [
         r["order_no"] for r in rows(engine, "SELECT order_no FROM source_purchase_orders ORDER BY id")
     ] == ["PO1", "PO2"]

@@ -23,6 +23,10 @@ def display_unit_price(amount, quantity):
     return format((amount / quantity).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP), ".3f")
 
 
+def format_skus(codes):
+    return "、".join(dict.fromkeys(code for value in codes if (code := (value or "").strip())))
+
+
 def group_ecommerce_purchases(rows):
     """仅接收一个已核实报关项的原行。按供应商主键归组，历史多张采购单保留各自来源。"""
     groups = defaultdict(list)
@@ -49,9 +53,7 @@ def group_ecommerce_purchases(rows):
                 "id": f"group-{first['id']}",
                 "order_no": "、".join(dict.fromkeys(row["order_no"] for row in members)),
                 "source_line_key": "",
-                "item_code": first["item_code"]
-                if len({row["item_code"] for row in members}) == 1
-                else "多种",
+                "item_code": format_skus(row["item_code"] for row in members),
                 "specification": first["specification"]
                 if len({row["specification"] for row in members}) == 1
                 else "多种",

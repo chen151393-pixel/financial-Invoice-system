@@ -1,6 +1,8 @@
 """电商核对读取物流最终版，以及同一环境生成的有效子采购。"""
 
-from sqlalchemy import case, distinct, func, or_, select
+from collections import defaultdict
+
+from sqlalchemy import distinct, func, or_, select
 
 from ..entity import logistics_declarations as heads
 from ..entity import purchase_order_lines as lines
@@ -29,9 +31,8 @@ def _contains(column, terms):
     return [column.contains(term, autoescape=True) for term in terms]
 
 
-def listing(
-    connection, scope, protocol, *, document, title, supplier, order_no, start, end, status, page, size
-):
+def listing(connection, scope, protocol, *, document, title, supplier, order_no, start, end):
+    """只返回匹配搜索条件的报关单头及采购数量，审核状态由 review 统一筛选。"""
     loading_date = heads.c.snapshot["actualLoadingDate"].as_string()
     filters = list(_current(scope, protocol))
     if document:
@@ -51,7 +52,6 @@ def listing(
         .where(*_purchases(scope), orders.c.logistics_declaration_id == heads.c.id)
         .correlate(heads)
     )
-    generated = purchase.exists()
     matched_purchase = purchase
     if order_no:
         matched_purchase = matched_purchase.where(or_(*_contains(orders.c.order_no, order_no)))
@@ -62,14 +62,6 @@ def listing(
     if supplier or order_no:
         filters.append(matched_purchase.exists())
 
-    total, ready = connection.execute(
-        select(func.count(), func.count(case((generated, 1)))).select_from(heads).where(*filters)
-    ).one()
-    counts = {"all": int(total), "generated": int(ready), "pending": int(total - ready)}
-    if status != "all":
-        filters.append(generated if status == "generated" else ~generated)
-    pages = max(1, (counts[status] + size - 1) // size)
-    page = min(page, pages)
     metrics = (
         select(
             orders.c.logistics_declaration_id.label("declaration_id"),
@@ -84,6 +76,7 @@ def listing(
     query = (
         select(
             heads.c.id,
+            heads.c.scope_key,
             heads.c.container_no,
             heads.c.declaration_no,
             heads.c.customs_title,
@@ -95,10 +88,22 @@ def listing(
         .outerjoin(metrics, metrics.c.declaration_id == heads.c.id)
         .where(*filters)
         .order_by(heads.c.id.desc())
-        .offset((page - 1) * size)
-        .limit(size)
     )
-    return connection.execute(query).mappings().all(), counts, page, pages
+    return connection.execute(query).mappings().all()
+
+
+def active_purchase_line_ids(connection, scope, declaration_ids):
+    if not declaration_ids:
+        return {}
+    query = (
+        select(orders.c.logistics_declaration_id, lines.c.id)
+        .join(lines, lines.c.purchase_order_id == orders.c.id)
+        .where(*_purchases(scope), orders.c.logistics_declaration_id.in_(declaration_ids))
+    )
+    result = defaultdict(list)
+    for declaration_id, line_id in connection.execute(query):
+        result[declaration_id].append(line_id)
+    return dict(result)
 
 
 def detail(connection, scope, protocol, declaration_id):
@@ -113,6 +118,7 @@ def detail(connection, scope, protocol, declaration_id):
         select(
             lines,
             orders.c.order_no,
+            orders.c.ns_internal_id.label("order_identity"),
             orders.c.supplier_id,
             orders.c.currency,
             func.coalesce(suppliers.c.display_name, suppliers.c.name).label("supplier_name"),

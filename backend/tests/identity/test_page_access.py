@@ -481,19 +481,23 @@ def test_ecommerce_review_permission_does_not_grant_trade_review(system, context
     query = "/api/review/ecommerce/query"
     detail = "/api/review/ecommerce/declarations/1"
     assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.post(detail + "/approve", json={"token": "0" * 64}, headers=headers).status_code == 403
     assert user.get(detail).status_code == 403
     assert grant(admin, headers, "finance", ["ecommerce-finance"]).status_code == 200
     assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.post(detail + "/approve", json={"token": "0" * 64}, headers=headers).status_code == 403
     assert user.get(detail).status_code == 403
     set_access_lines(admin, headers, member(admin), lines=["ecommerce"])
     assert user.get("/api/session").json()["user"]["pages"] == ["ecommerce-finance"]
     assert user.post(query, json={}, headers=headers).json()["items"] == []
     assert user.get(detail).status_code == 404
+    assert user.post(detail + "/approve", json={"token": "0" * 64}, headers=headers).status_code == 404
     invalid = user.post(query, json={"startDate": "2026-12-14", "endDate": "2026-12-01"}, headers=headers)
     assert invalid.status_code == 400 and "开始日期不能晚于结束日期" in invalid.json()["error"]
     assert user.post("/api/review/declarations/query", json={}, headers=headers).status_code == 403
     assert grant(admin, headers, "finance", ["finance"], 1).status_code == 200
     assert user.post(query, json={}, headers=headers).status_code == 403
+    assert user.post(detail + "/approve", json={"token": "0" * 64}, headers=headers).status_code == 403
     assert user.get(detail).status_code == 403
 
 

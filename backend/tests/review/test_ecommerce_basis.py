@@ -1,4 +1,4 @@
-"""海关单审冻结、整单匹配与既有电商任务复核，使用隔离测试库。"""
+"""电商双审冻结、整单匹配与既有电商任务复核，使用隔离测试库。"""
 
 import pytest
 from alembic import command
@@ -7,6 +7,7 @@ from backend.manage import SCHEMA_INI, _config
 from backend.modules.matching.dto.matching_dto import CancelBody, GroupConfirmBody
 from backend.modules.review.dto.customs_receipt_dto import CustomsReceiptQuery
 from backend.modules.review.entity.customs_approval import customs_approvals
+from backend.modules.review.entity.ecommerce_finance import finance_approvals
 from backend.modules.review.entity.purchase_basis import bases
 from backend.modules.review.public import current_bases
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
@@ -15,7 +16,7 @@ from backend.modules.sync.public import LogisticsSnapshotCompleted
 from backend.modules.task.entity import task_lines, tasks
 from backend.modules.task.service import basis_guard
 from backend.tests.invoice_files import invoice
-from backend.tests.review.test_ecommerce_task_recovery import NUMBER, count, setup_case
+from backend.tests.review.test_ecommerce_task_recovery import NUMBER, approve_finance, count, setup_case
 from backend.tests.review.test_logistics_customs_match import SCOPE
 from backend.tests.test_customs_receipts import _import, row
 from backend.tests.test_matching import confirm_group, group, import_invoices, invoice_id
@@ -70,6 +71,7 @@ def test_one_invoice_covers_two_po_sources_in_one_order(engine, world):
         ],
     )
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1, USER)
     target = invoice_id(engine, number)
     assert len(group(world, target).orders) == 1
     assert len(group(world, target).allocationIds) == 2
@@ -80,11 +82,12 @@ def test_one_invoice_covers_two_po_sources_in_one_order(engine, world):
 
 
 @pytest.mark.parametrize("invoice_first", [True, False])
-def test_single_approval_matching_and_cancel(engine, world, invoice_first):
+def test_double_approval_matching_and_cancel(engine, world, invoice_first):
     _, approvals, request = setup_case(engine)
     if invoice_first:
         target = import_ticket(engine, world)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1, USER)
     if not invoice_first:
         target = import_ticket(engine, world)
     found = group(world, target)
@@ -93,6 +96,7 @@ def test_single_approval_matching_and_cancel(engine, world, invoice_first):
     assert group(world, target).id == found.id
     with engine.connect() as connection:
         approval = connection.execute(select(customs_approvals)).mappings().one()
+        finance = connection.execute(select(finance_approvals)).mappings().one()
         saved = connection.execute(select(bases)).mappings().all()
         assert len(saved) == 2
         assert all(connection.scalars(select(task_lines.c.ledger_sha256)))
@@ -100,7 +104,7 @@ def test_single_approval_matching_and_cancel(engine, world, invoice_first):
         for b in saved:
             assert b["ns_account"] is b["origin_review_id"] is None
             assert b["customs_approval_id"] == approval["id"]
-            assert b["approved_by"] == USER and b["approved_at"] == approval["approved_at"]
+            assert b["approved_by"] == USER and b["approved_at"] == finance["approved_at"]
             assert b["source_refs"]["version_id"] == "v1"
             assert (b["quantity"], b["unit"], b["unit_price"], b["amount"], b["currency"]) == (
                 150,
@@ -125,6 +129,7 @@ def test_single_approval_matching_and_cancel(engine, world, invoice_first):
 def test_historical_task_repair_is_idempotent_and_keeps_approval(engine):
     receipts, approvals, request = setup_case(engine)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1, USER)
     with engine.begin() as connection:
         original = list(connection.scalars(select(tasks.c.id).order_by(tasks.c.id)))
         connection.execute(update(task_lines).values(purchase_basis_id=None, ledger_sha256=None))
@@ -142,7 +147,8 @@ def test_historical_task_repair_is_idempotent_and_keeps_approval(engine):
         assert all(connection.scalars(select(task_lines.c.ledger_sha256)))
     with pytest.raises(RuntimeError, match="不可丢弃"):
         command.downgrade(
-            _config(SCHEMA_INI, engine.url.render_as_string(hide_password=False)), "0080_task_ecommerce_origins"
+            _config(SCHEMA_INI, engine.url.render_as_string(hide_password=False)),
+            "0080_task_ecommerce_origins",
         )
     with engine.connect() as connection:
         assert count(connection, bases) == 2
@@ -152,6 +158,7 @@ def test_historical_task_repair_is_idempotent_and_keeps_approval(engine):
 def test_changed_source_blocks_confirmation(engine, world, change):
     receipts, approvals, request = setup_case(engine)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1, USER)
     target = import_ticket(engine, world)
     proposal = group(world, target)
     assert proposal.confirm.allowed
@@ -178,6 +185,7 @@ def test_changed_source_blocks_confirmation(engine, world, change):
 def test_correction_marks_confirmed_receipt_pending(engine, world, change):
     receipts, approvals, request = setup_case(engine)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1, USER)
     confirm_group(world, import_ticket(engine, world), "已核实")
     if change == "receipt":
         _import(receipts, [row(NUMBER, "01", "哑铃", "套", 301, total="2832.90")])

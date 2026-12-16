@@ -343,7 +343,7 @@ class TaskService:
             if superseded
             else block
             or (
-                "任务按海关审核通过时冻结的应开数量与金额跟进，合同随通知生成。"
+                "任务按生成时冻结的应开数量与金额跟进，合同随通知生成。"
                 if ecommerce
                 else "任务按财务审核通过时冻结的应开数量和金额跟进。"
             ),
@@ -395,7 +395,7 @@ class TaskService:
                 scopes=data["scopes"],
             ),
         )
-        return task_detail_mapper.sections(detail)
+        return task_detail_mapper.sections(detail, data["historical"])
 
     def _declaration_unavailable(self):
         if self.archive is None or self.archive.root is None:

@@ -1,5 +1,4 @@
 import { EcommerceReviewPage } from "../modules/review/pages/EcommerceReviewPage";
-import { ReviewContractButton } from "../modules/task/components/EcommerceContracts";
 import { AppFrame } from "./WorkspaceFrame";
 import { navigation } from "./navigation";
 import { useViewNavigate } from "./useViewNavigate";
@@ -14,10 +13,10 @@ export default function EcommerceReviewWorkspacePage() {
       activeId="ecommerce-finance"
       onNavigate={navigateView}
       title="电商财务核对"
-      description="按物流报关项核对海关审核后生成的子采购合同及其采购来源。"
+      description="海关审核通过后，逐项核对子采购合同行。整单财务审核通过后生成开票任务。"
       meta={[{ label: "数据来源", value: "物流系统 · 电商子采购" }]}
     >
-      <EcommerceReviewPage contractButton={links.task ? ReviewContractButton : undefined} />
+      <EcommerceReviewPage links={links} />
     </AppFrame>
   );
 }

@@ -146,7 +146,7 @@ test("海关主行展示抬头与合同号，物流未接审核不显示外贸�
   assert.doesNotMatch(html, /等待财务审核|已生成任务/);
 });
 
-test("电商已审核但缺任务时显示恢复入口，办理中禁用操作", () => {
+test("电商双审后缺任务时显示恢复入口，办理中禁用操作", () => {
   const receipt = {
     id: 51,
     sourceSystem: "logistics",
@@ -170,7 +170,7 @@ test("电商已审核但缺任务时显示恢复入口，办理中禁用操作",
       reason: "恢复任务",
     },
     approvalProgress: {
-      finance: { status: "blocked", label: "不适用（电商单审）", reason: "" },
+      finance: { status: "approved", label: "财务已通过", reason: "" },
       customs: { status: "approved", label: "人工审核通过", reason: "" },
       status: "no_task",
       label: "待恢复开票任务",
@@ -198,7 +198,7 @@ test("电商已审核但缺任务时显示恢复入口，办理中禁用操作",
     );
   const html = render(false);
   assert.match(html, /人工审核通过/);
-  assert.match(html, /不适用（电商单审）/);
+  assert.match(html, /财务已通过/);
   assert.match(html, /恢复开票任务/);
   assert.doesNotMatch(html, /等待财务审核/);
   assert.match(render(true), /disabled=""[^>]*>恢复开票任务/);

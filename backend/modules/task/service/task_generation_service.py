@@ -155,7 +155,7 @@ def _create(connection, event, key, lines, now, predecessors):
 
 
 def on_ecommerce_invoicing_ready(connection, event):
-    """电商海关审核通过（单审）后生成电商开票任务。
+    """电商海关、财务依次通过后生成电商开票任务。
 
     电商使用明确的海关审核、物流来源及环境引用，不占用外贸审核与 NS 字段。
     """

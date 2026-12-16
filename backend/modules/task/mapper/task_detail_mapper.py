@@ -3,11 +3,11 @@
 from ..vo.task_vo import TaskDeclarationRow, TaskPreparation, TaskReviewRow
 
 
-def sections(detail):
+def sections(detail, historical):
     members = detail.memberTasks if detail.grouped else [detail.task]
     reviews, declarations = {}, {}
     for member in members:
-        key = (member.recordNumber, member.reviewRevision)
+        key = (member.recordNumber, member.reviewRevision, member.declarationNumber)
         if key not in reviews:
             # 展示生成时的审核依据，当前来源是否有效由任务服务另行复核。
             reviews[key] = (
@@ -17,10 +17,7 @@ def sections(detail):
                     declarationNumber=member.declarationNumber,
                     reviewRevision=member.reviewRevision,
                     customsStatusLabel="已通过",
-                    # 电商只做海关审核，没有财务审核环节
-                    financeStatusLabel="不适用（电商单审）"
-                    if member.businessLine == "ecommerce"
-                    else "已通过",
+                    financeStatusLabel="历史单审" if str(member.id) in historical else "已通过",
                     orderCount=0,
                 ),
                 set(),

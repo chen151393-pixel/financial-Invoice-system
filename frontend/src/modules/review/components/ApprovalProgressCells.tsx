@@ -10,19 +10,7 @@ const TONES: Record<ApprovalStatus["status"], Tone> = {
   blocked: "neutral",
 };
 
-export function ApprovalProgressCells({
-  progress,
-  declarationNo,
-  page,
-  links,
-  localAction,
-  canReview,
-  onReview,
-  onDetails,
-  expanded,
-  financeFallback,
-  customsFallback,
-}: {
+type ProgressProps = {
   progress?: ApprovalProgress | null;
   declarationNo: string;
   page: "finance" | "customs";
@@ -34,12 +22,45 @@ export function ApprovalProgressCells({
   expanded: boolean;
   financeFallback?: ReactNode;
   customsFallback?: ReactNode;
+};
+
+export function ApprovalStatusBadge({ value }: { value: ApprovalStatus }) {
+  return <Badge tone={TONES[value.status]}>{value.label}</Badge>;
+}
+
+export function InvoiceProgress({
+  progress,
+  showReason,
+}: {
+  progress: ApprovalProgress;
+  showReason: boolean;
 }) {
+  return (
+    <div className="fr-invoice-progress">
+      <strong>{progress.label}</strong>
+      {showReason && progress.reason && <small>{progress.reason}</small>}
+    </div>
+  );
+}
+
+export function ApprovalNextAction({
+  progress,
+  declarationNo,
+  page,
+  links,
+  localAction,
+  canReview,
+  onReview,
+  onDetails,
+  expanded,
+}: ProgressProps) {
   const step = progress?.nextStep;
   const localFirst = canReview && (step === page || step === "both");
   let cross: string | undefined;
   if (page === "finance" && (step === "customs" || step === "import" || (step === "both" && !localFirst))) {
-    cross = links?.customs?.(declarationNo, step === "import");
+    if (step !== "import" || links?.canImportCustoms !== false) {
+      cross = links?.customs?.(declarationNo, step === "import");
+    }
   }
   if (page === "customs" && (step === "finance" || (step === "both" && !localFirst))) {
     cross = links?.finance?.(declarationNo);
@@ -83,41 +104,27 @@ export function ApprovalProgressCells({
     );
   }
   return (
+    <div className="fr-next-action">
+      {related && (
+        <Link to={related} className="ui-button ui-button--ghost ui-button--sm">
+          {relatedLabel}
+        </Link>
+      )}
+      {action}
+      {!localFirst && localAction}
+    </div>
+  );
+}
+
+export function ApprovalProgressCells(props: ProgressProps) {
+  const { progress, financeFallback, customsFallback, page } = props;
+  return (
     <>
-      <td>
-        {progress ? (
-          <Badge tone={TONES[progress.finance.status]}>{progress.finance.label}</Badge>
-        ) : (
-          (financeFallback ?? "—")
-        )}
-      </td>
-      <td>
-        {progress ? (
-          <Badge tone={TONES[progress.customs.status]}>{progress.customs.label}</Badge>
-        ) : (
-          (customsFallback ?? "—")
-        )}
-      </td>
-      <td className="fr-invoice-progress">
-        {progress ? (
-          <>
-            <strong>{progress.label}</strong>
-            {page === "finance" && progress.reason && <small>{progress.reason}</small>}
-          </>
-        ) : (
-          "—"
-        )}
-      </td>
+      <td>{progress ? <ApprovalStatusBadge value={progress.finance} /> : (financeFallback ?? "—")}</td>
+      <td>{progress ? <ApprovalStatusBadge value={progress.customs} /> : (customsFallback ?? "—")}</td>
+      <td>{progress ? <InvoiceProgress progress={progress} showReason={page === "finance"} /> : "—"}</td>
       <td className="fr-declaration-action">
-        <div className="fr-next-action">
-          {related && (
-            <Link to={related} className="ui-button ui-button--ghost ui-button--sm">
-              {relatedLabel}
-            </Link>
-          )}
-          {action}
-          {!localFirst && localAction}
-        </div>
+        <ApprovalNextAction {...props} />
       </td>
     </>
   );

@@ -13,10 +13,16 @@ from ..dao import logistics_declaration_dao as dao
 from ..policy.logistics_invoicing_policy import invoicing_issues
 
 
-def declarations_by_ids(connection, ids, *, logistics_scope=""):
+def declarations_by_ids(connection, ids, *, logistics_scope="", include_invoicing_issues=False):
     """{来源主键: 比对用报关来源}；未找到或不属于当前环境的主键不会出现在结果中。"""
     wanted = sorted({int(value) for value in ids if value})
-    return {row["id"]: _declaration(row) for row in dao.snapshots_by_ids(connection, logistics_scope, wanted)}
+    result = {}
+    for row in dao.snapshots_by_ids(connection, logistics_scope, wanted):
+        source = _declaration(row)
+        if include_invoicing_issues:
+            source["invoicingIssues"] = invoicing_issues(row["snapshot"] or {})
+        result[row["id"]] = source
+    return result
 
 
 def sources_by_ids(connection, ids):
@@ -35,6 +41,10 @@ def invoicing_issues_by_ids(connection, ids):
 
 def ecommerce_review_listing(connection, scope, **filters):
     return ecommerce_review_dao.listing(connection, scope, FINAL_PROTOCOL, **filters)
+
+
+def ecommerce_review_purchase_line_ids(connection, scope, declaration_ids):
+    return ecommerce_review_dao.active_purchase_line_ids(connection, scope, declaration_ids)
 
 
 def ecommerce_review_detail(connection, scope, declaration_id):

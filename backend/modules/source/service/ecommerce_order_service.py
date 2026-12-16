@@ -1,4 +1,4 @@
-"""电商单审按物流报关单和供应商建单，保留箱单行作为逐行冻结及收票的依据。"""
+"""电商海关审核按物流报关单和供应商建单，保留箱单行作为逐行冻结及收票的依据。"""
 
 import hashlib
 from collections import defaultdict

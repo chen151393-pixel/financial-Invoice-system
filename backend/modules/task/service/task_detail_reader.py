@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from backend.modules.identity.public import actor_names
+from backend.modules.review.public import ecommerce_finance_ids
 
 from ..dao import (
     contract_job_dao,
@@ -48,8 +49,17 @@ def read_details(connection, rows, *, invoice_files_reader):
         + [file["uploaded_by"] for invoice in invoice_files for file in invoice["files"].values()],
     )
     bindings = groups_for_tasks(connection, rows)
+    approved = ecommerce_finance_ids(
+        connection, {row["customs_approval_id"] for row in rows if row["business_line"] == "ecommerce"}
+    )
+    historical = {
+        str(row["id"])
+        for row in rows
+        if row["business_line"] == "ecommerce" and row["customs_approval_id"] not in approved
+    }
     signed = signed_contract_dao.by_orders(connection, sorted({line["purchase_order_id"] for line in lines}))
     return {
+        "historical": historical,
         "lines": lines,
         "documents": documents,
         "latest": {task_id: values[0] for task_id, values in notifications.items()},
@@ -58,6 +68,7 @@ def read_details(connection, rows, *, invoice_files_reader):
         "tasks": {
             row["id"]: {
                 "task": row,
+                "historical": historical,
                 "lines": own_lines[row["id"]],
                 "documents": own_documents[row["id"]],
                 "basis_reason": "任务已被新审核版本替代"

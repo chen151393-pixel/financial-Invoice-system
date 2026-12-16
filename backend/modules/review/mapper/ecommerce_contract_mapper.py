@@ -2,7 +2,12 @@
 
 from collections import defaultdict
 
+from ..policy.purchase_display_policy import format_skus
 from ..vo.ecommerce_review_vo import EcommerceContractRef, EcommerceReviewPurchaseGroup
+
+
+def purchase_order_numbers(lines):
+    return list(dict.fromkeys(number for line in lines for number in line.purchaseOrderNos))
 
 
 def contract_groups(linked, contracts):
@@ -17,7 +22,6 @@ def contract_groups(linked, contracts):
             indices = sorted({positions[order_id, source["id"]] for source in sources})
             numbers = {positions[order_id, source["id"]]: source["lineNo"] for source in sources}
             ref = EcommerceContractRef(
-                taskId=contract["taskId"],
                 orderId=str(order_id),
                 filename=contract["filename"],
                 number=item["number"],
@@ -34,9 +38,10 @@ def contract_group(ref, item, primary, originals):
     return EcommerceReviewPurchaseGroup(
         id=first.id if len(members) == 1 else f"contract-{ref.orderId}-{ref.number}",
         orderNo=first.orderNo,
+        purchaseOrderNos=purchase_order_numbers(members),
         supplier=first.supplier,
         packingLineId=first.packingLineId if len(members) == 1 else "",
-        itemCode=first.itemCode if len({row.itemCode for row in members}) == 1 else "多种",
+        itemCode=format_skus(row.itemCode for row in members),
         name=item["declareName"],
         model=item["specification"],
         quantity=item["quantity"] if primary else None,

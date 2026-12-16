@@ -4,7 +4,12 @@ from collections import defaultdict
 
 from backend.modules.source.public import customs_origins_by_number, logistics_basis_versions, purchase_lines
 
-from ..dao import customs_approval_dao, purchase_basis_dao
+from ..dao import customs_approval_dao, ecommerce_finance_dao, purchase_basis_dao
+
+
+def ecommerce_finance_ids(connection, approval_ids):
+    """按任务生成时的海关版本查询财务审核证据，保留旧版及历史单审的区别。"""
+    return set(ecommerce_finance_dao.by_approvals(connection, approval_ids))
 
 
 def current_logistics(connection, approval_ids):

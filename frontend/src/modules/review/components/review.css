@@ -238,6 +238,11 @@
   justify-content: flex-end;
   gap: 4px;
 }
+.fr-invoice-progress small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+}
 .fr-invoice-progress strong {
   font-weight: 600;
 }

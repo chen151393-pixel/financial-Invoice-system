@@ -14,7 +14,7 @@ from backend.modules.source.public import SourceDirectory
 from backend.modules.task.service import delivery_snapshot
 from backend.modules.task.service.ecommerce_contract_context_reader import generate_contracts
 from backend.modules.task.service.task_service import TaskService
-from backend.tests.review.test_ecommerce_task_recovery import approval_case
+from backend.tests.review.test_ecommerce_task_recovery import approval_case, approve_finance
 from backend.tests.review.test_logistics_customs_match import insert_source
 from backend.tests.review.test_logistics_customs_match import row as logistics_row
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
@@ -120,6 +120,7 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
         )
     _, approvals, request = approval_case(schema_engine)
     assert approvals.approve_batch(request, "user:admin").approved
+    approve_finance(approvals, 22)
     with schema_engine.connect() as connection:
         orders = (
             connection.execute(

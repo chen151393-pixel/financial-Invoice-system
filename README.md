@@ -4,6 +4,8 @@
 
 **升级前请先核对[电商与外贸授权及上线步骤](docs/business-line-isolation.md)**。普通成员需要系统管理员显式授权，已有负责业务不自动开通。
 
+电商双审需升级至 `0088_review_ecommerce_finance`。海关审核后先生成子采购单，电商财务整单审核通过后生成开票任务，已有单审任务保留原记录。详见[电商财务核对](backend/modules/review/README.md#电商财务核对)。
+
 物流 BR 报关最终版支持按柜补拉和每日全量扫描。默认北京时间 02:00，回扫天数留空即可覆盖历史货柜补号。启用前升级至 `0084_source_logistics_checks` 并完成本环境联调，见[物流接入与部署说明](docs/logistics-customs-sync.md)。
 
 React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后端。系统围绕 NS 采购报关来源、财务审核、开票跟进、发票导入和本地匹配组织；正式运行由 FastAPI 提供 API 与构建后的前端页面。

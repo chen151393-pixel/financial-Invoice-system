@@ -2029,6 +2029,20 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 ## 海关审核与双审核放行（0044，2026-11-13）
 
+### review_ecommerce_finance_approvals｜电商财务审核不可变记录
+
+迁移 `0088_review_ecommerce_finance`。财务审核绑定唯一海关版本。历史单审不补记录。
+
+| 字段 | MySQL 类型 | 可空 | 说明 |
+| --- | --- | --- | --- |
+| customs_approval_id | BIGINT UNSIGNED | 否 | 主键，外键指向 review_customs_approvals.id |
+| purchase_sha256 | CHAR(64) | 否 | 海关审核 ID、物流版本与整单采购来源摘要 |
+| approved_by | VARCHAR(190) | 否 | 财务审核人认证身份 |
+| approved_at | DATETIME(6) | 否 | 财务审核时间，UTC |
+| note | VARCHAR(300) | 是 | 审核说明 |
+| created_at | DATETIME(6) | 否 | 本地记录创建时间，UTC |
+| updated_at | DATETIME(6) | 否 | 本地记录最后更新时间，UTC |
+
 ### review_customs_approvals｜海关审核不可变版本
 
 | 字段 | 类型 | 可空 | 说明 |

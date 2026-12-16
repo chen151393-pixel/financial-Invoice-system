@@ -400,7 +400,7 @@ class CustomsReceiptService:
                         None if origin["sourceSystem"] == "ambiguous" else progress.get(head["id"])
                     )
                     if ecommerce:
-                        # 业务线已知但来源未就绪时，保留电商单审进度，禁止提交。
+                        # 业务线已知但来源未就绪时，保留电商双审进度，禁止提交。
                         item.approvalProgress = task_progress(
                             connection,
                             head,

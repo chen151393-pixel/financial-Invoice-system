@@ -157,7 +157,7 @@ class SupplierTaskService:
             )
         base.compare = capability([detail.compare for detail in details])
         self._notification(base, rows, by_id, waiting, data)
-        return sections(base)
+        return sections(base, data["historical"])
 
     def _notification(self, base, rows, by_id, waiting, data):
         selected = waiting or rows

@@ -92,9 +92,9 @@ def test_same_title_can_contain_ns_trade_and_logistics_ecommerce(schema_engine, 
     assert items["REAL870"].titleName == items["LOG001"].titleName == "同一抬头"
     progress = items["LOG001"].approvalProgress
     assert progress.status == "waiting_customs" and progress.taskIds == []
-    assert progress.finance.label == "不适用（电商单审）"
+    assert progress.finance.label == "待审核"
     assert progress.customs.status == "pending"
-    # 电商明细比对与单审已接入：来源唯一且两侧一致时可审核。
+    # 电商明细比对与海关审核已接入：来源唯一且两侧一致时可审核。
     assert items["LOG001"].approval.allowed
     assert (items["LOG001"].status, items["LOG001"].statusLabel) == ("matched", "一致")
     with schema_engine.connect() as connection:

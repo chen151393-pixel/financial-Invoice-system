@@ -38,7 +38,7 @@ def test_ecommerce_title_waits_for_logistics_and_matches_after_sync(schema_engin
     assert item.sourceSystem == "unresolved" and item.sourceId is None and not item.nsRecordNo
     assert item.statusLabel == item.groups[0].label == "待匹配物流"
     assert "NS" not in item.groups[0].note + item.statusNote + item.approval.reason
-    assert item.approvalProgress.finance.label == "不适用（电商单审）"
+    assert item.approvalProgress.finance.label == "待海关审核"
     assert item.approvalProgress.status == "blocked"
     assert not item.approval.allowed and not item.approval.autoAllowed
     approvals = CustomsApprovalService(schema_engine, None, origin_reader=receipts.origin_reader)

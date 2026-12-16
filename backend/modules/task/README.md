@@ -24,7 +24,7 @@
 
 ### 开票依据
 
-电商海关单审后，source 生成子采购单，review 冻结开票依据并发布 `EcommerceBasesReady`，task 按子采购单生成任务。电商使用 `customs_approval_id`、`logistics_declaration_id`、`source_scope`，外贸专属字段保持为空。迁移 `0081_ecommerce_purchase_basis` 后，新任务逐行关联 `purchase_basis_id`；存量任务从海关回执「恢复开票任务」补齐，仅处理无收票、无待复核占用且明细与原审核一致的空依据行，追加证据记录，保留原通知。
+电商海关审核后，source 生成子采购单，财务审核通过后 review 冻结开票依据并发布 `EcommerceBasesReady`，task 按子采购单生成任务。电商使用 `customs_approval_id`、`logistics_declaration_id`、`source_scope`，外贸专属字段保持为空。迁移 `0081_ecommerce_purchase_basis` 后，新任务逐行关联 `purchase_basis_id`；存量任务缺少依据时先完成财务审核，已有财务记录时从海关回执「恢复开票任务」补齐，仅处理无收票、无待复核占用且明细与原审核一致的空依据行，追加证据记录，保留原通知。
 
 ### 审核已通过但任务缺失的恢复（2026-12-11）
 

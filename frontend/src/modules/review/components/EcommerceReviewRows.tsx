@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { Column } from "../../../shared/components/ui";
 import { Alert, Badge, Button, DataTable, Dialog, EmptyState } from "../../../shared/components/ui";
 import type {
-  ContractButton,
   EcommerceDeclarationLine,
   EcommercePurchaseGroup,
   EcommercePurchaseLine,
@@ -19,12 +18,17 @@ type Row =
 const detailColumns: Column<Row>[] = [
   {
     key: "order",
-    header: "子采购单号",
+    header: "采购单号",
+    width: "15%",
     render: (row) =>
       row.kind === "purchase" ? (
         <>
-          <span className="fr-order-no">{row.line.orderNo}</span>
-          {row.line.packingLineId && <small>箱单行 {row.line.packingLineId}</small>}
+          <span>{row.line.purchaseOrderNos?.join("、") || "—"}</span>
+          {row.line.packingLineId && (
+            <small className="fr-packing-line" title={`箱单行 ${row.line.packingLineId}`}>
+              箱单行 {row.line.packingLineId}
+            </small>
+          )}
         </>
       ) : (
         "—"
@@ -33,37 +37,58 @@ const detailColumns: Column<Row>[] = [
   {
     key: "supplier",
     header: "供应商",
+    width: "13%",
     render: (row) => (row.kind === "purchase" ? row.line.supplier || "—" : "—"),
   },
-  { key: "code", header: "商品编码 / SKU", render: ({ line }) => line.itemCode || "—" },
-  { key: "name", header: "品名", render: ({ line }) => line.name || "—" },
-  { key: "model", header: "规格型号", render: ({ line }) => line.model || "—" },
-  { key: "quantity", header: "数量", align: "right", render: ({ line }) => line.quantity ?? "—" },
-  { key: "unit", header: "单位", render: ({ line }) => line.unit || "—" },
-  { key: "price", header: "单价", align: "right", render: ({ line }) => line.unitPrice ?? "—" },
+  {
+    key: "sku",
+    header: "SKU",
+    width: "12%",
+    render: (row) => (row.kind === "declaration" ? row.line.sku : row.line.itemCode) || "—",
+  },
+  { key: "name", header: "品名", width: "9%", render: ({ line }) => line.name || "—" },
+  { key: "model", header: "规格型号", width: "8%", render: ({ line }) => line.model || "—" },
+  {
+    key: "quantity",
+    header: "数量",
+    width: "6%",
+    align: "right",
+    render: ({ line }) => line.quantity ?? "—",
+  },
+  { key: "unit", header: "单位", width: "4%", align: "center", render: ({ line }) => line.unit || "—" },
+  { key: "price", header: "单价", width: "8%", align: "right", render: ({ line }) => line.unitPrice ?? "—" },
   {
     key: "amount",
     header: "金额",
+    width: "11%",
     align: "right",
-    render: ({ line }) =>
-      line.amount === null ? "—" : [line.currency, line.amount].filter(Boolean).join(" "),
+    render: (row) => {
+      const { line } = row;
+      const lineNos = row.kind === "purchase" && row.linked ? row.line.contract?.lineNos : undefined;
+      return (
+        <>
+          <strong>{line.amount ?? "—"}</strong>
+          {line.amount !== null && line.currency && <small>{line.currency}</small>}
+          {lineNos && lineNos.length > 1 && (
+            <small>
+              报关项 {lineNos.join("、")} 共用，量价列于第 {lineNos[0]} 项
+            </small>
+          )}
+        </>
+      );
+    },
   },
 ];
 
-export function EcommerceReviewRows({
-  detail,
-  contractButton: ContractPreview,
-}: {
-  detail: EcommerceReviewDetail;
-  contractButton?: ContractButton;
-}) {
+export function EcommerceReviewRows({ detail }: { detail: EcommerceReviewDetail }) {
   const [selected, setSelected] = useState<EcommercePurchaseGroup | null>(null);
   const source: Column<Row> = {
     key: "source",
     header: "报关项 / 明细来源",
+    width: "14%",
     render: (row) =>
       row.kind === "declaration" ? (
-        <span className="fr-tree">
+        <span className="fr-tree fr-tree--customs">
           <strong>报关项 {row.line.lineNo}</strong>
           {!row.line.purchases.length && <small>暂无关联采购行</small>}
         </span>
@@ -85,26 +110,6 @@ export function EcommerceReviewRows({
       ) : (
         <Badge tone="warning">待核实关联</Badge>
       ),
-  };
-  const contract: Column<Row> = {
-    key: "contract",
-    header: "子采购合同",
-    render: (row) => {
-      if (row.kind === "declaration" || !row.linked) return "—";
-      const ref = row.line.contract;
-      if (!ref) return <small>暂无可核实合同</small>;
-      return (
-        <>
-          <span>{ref.filename}</span>
-          {ref.lineNos.length > 1 && (
-            <small>
-              报关项 {ref.lineNos.join("、")} 共用，量价列于第 {ref.lineNos[0]} 项
-            </small>
-          )}
-          {ContractPreview && <ContractPreview taskId={ref.taskId} orderId={ref.orderId} />}
-        </>
-      );
-    },
   };
   const rows: Row[] = detail.lines.flatMap((line): Row[] => [
     { kind: "declaration", line, key: `declaration-${line.id}` },
@@ -130,12 +135,12 @@ export function EcommerceReviewRows({
       {rows.length ? (
         <DataTable
           label="电商报关行与子采购合同行"
-          columns={[source, ...detailColumns, contract]}
+          columns={[source, ...detailColumns]}
           rows={rows}
           rowKey={(row) => row.key}
           rowTone={(row) => (row.kind === "purchase" ? "accent" : undefined)}
           density="compact"
-          minWidth={1200}
+          minWidth={1100}
         />
       ) : (
         <EmptyState title="暂无报关与采购明细" />

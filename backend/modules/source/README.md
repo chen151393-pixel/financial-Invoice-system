@@ -8,7 +8,7 @@
 
 电商合同由 `ecommerce_contracts` 按采购行实时生成。传入 `expected_lines` 时逐单核对有效采购行 ID 集合。`ecommerce_contract_rows` 按同一规则返回合同行及原采购单、SKU 和分配明细。`ecommerce_contract_preview` 仅从内部生成的 XLSX 读取文本、数值及合并区域，不接收用户上传文件。
 
-电商单审（2026-12-14）：同一回执的子采购单全部核实后发布一次 `EcommerceInvoicingReady`。比对上下文以物流采购抬头作为购买方名称，电商来源摘要增加物流单据 ID 和含税单价。外贸来源摘要口径不变。只读门面 `logistics_basis_versions` 返回有效物流单据的环境、版本、摘要与报关号。
+电商双审沿用同一建单和复核流程。同一回执的子采购单全部核实后发布一次 `EcommerceInvoicingReady`。比对上下文以物流采购抬头作为购买方名称，电商来源摘要增加物流单据 ID 和含税单价。外贸来源摘要口径不变。只读门面 `logistics_basis_versions` 返回有效物流单据的环境、版本、摘要与报关号。
 
 业务归属只读门面（2026-12-09）：`customs_origins_by_number(connection, numbers, logistics_scope=...)` 返回报关号对应的唯一来源系统、业务线和本地主键，NS 固定外贸、当前环境有效物流固定电商；无来源和多候选不猜测。抬头/供应商仅用于业务查询，不承担来源身份；物流不同分组不自动合并。`logistics_job_numbers` 返回本轮资料关联的当前及历史报关号，供 review 在整轮事务内刷新归属。均只读本模块表，不改变物流同步分页或版本规则。
 

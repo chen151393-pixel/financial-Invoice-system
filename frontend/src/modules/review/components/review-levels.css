@@ -47,6 +47,11 @@
 .fr-order-no {
   white-space: nowrap;
 }
+.fr-packing-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* 「订单口径」「合并 N 行」作为单号后的小标签，不另占一行 */
 .fr-comparison-lines .fr-order-tag {
   display: inline-block;

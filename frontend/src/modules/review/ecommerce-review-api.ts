@@ -1,8 +1,21 @@
-import type { ComponentType } from "react";
+import type { ApprovalProgress } from "./approval-progress";
 import { http } from "../../shared/api/http";
 import type { SearchCriteria } from "./components/FinanceSearchForm";
 
-export type EcommerceReviewStatus = "all" | "generated" | "pending";
+export type EcommerceReviewStatus =
+  | "all"
+  | "generated"
+  | "pending"
+  | "waiting_review"
+  | "waiting_customs"
+  | "waiting_finance"
+  | "anomaly"
+  | "unit_mismatch"
+  | "auto"
+  | "customs_approved"
+  | "finance_approved"
+  | "approved_this_month"
+  | "task_created";
 export type EcommerceReviewQuery = SearchCriteria & {
   status: EcommerceReviewStatus;
   page: number;
@@ -18,6 +31,8 @@ export interface EcommerceReviewSummary {
   loadingDate: string | null;
   orderCount: number;
   purchaseLineCount: number;
+  approvalProgress: ApprovalProgress;
+  anomalyReason?: string;
 }
 
 export interface EcommerceReviewResult {
@@ -43,16 +58,14 @@ interface EcommerceLine {
 
 export interface EcommercePurchaseLine extends EcommerceLine {
   orderNo: string;
+  purchaseOrderNos?: string[];
   supplier: string;
   packingLineId: string;
 }
 
-export type ContractButton = ComponentType<{ taskId: string; orderId: string }>;
-
 export interface EcommercePurchaseGroup extends EcommercePurchaseLine {
   contract: {
     orderId: string;
-    taskId: string;
     filename: string;
     number: string;
     lineNos: string[];
@@ -62,10 +75,19 @@ export interface EcommercePurchaseGroup extends EcommercePurchaseLine {
 
 export interface EcommerceDeclarationLine extends EcommerceLine {
   lineNo: string;
+  sku?: string;
   purchases: EcommercePurchaseGroup[];
 }
 
 export interface EcommerceReviewDetail {
+  finance: {
+    allowed: boolean;
+    reason: string;
+    token: string;
+    approvedBy: string;
+    approvedAt: string;
+    note: string;
+  };
   lines: EcommerceDeclarationLine[];
   unlinked: EcommercePurchaseLine[];
   notice: string | null;
@@ -78,6 +100,14 @@ export function queryEcommerceReview(query: EcommerceReviewQuery, signal: AbortS
     "POST",
     { ...criteria, startDate: createdFrom || null, endDate: createdTo || null },
     signal,
+  );
+}
+
+export function approveEcommerceFinance(id: string, token: string, note: string) {
+  return http<EcommerceReviewDetail>(
+    `/review/ecommerce/declarations/${encodeURIComponent(id)}/approve`,
+    "POST",
+    { token, note },
   );
 }
 

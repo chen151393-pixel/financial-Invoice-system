@@ -152,7 +152,13 @@ def ids_by_title(connection, title):
 def basis_versions(connection, ids):
     """只取当前版本身份和摘要，整单比对无需加载报关快照明细。"""
     query = select(
-        heads.c.id, heads.c.scope_key, heads.c.version_id, heads.c.content_sha256, heads.c.declaration_no
+        heads.c.id,
+        heads.c.scope_key,
+        heads.c.version_id,
+        heads.c.content_sha256,
+        heads.c.declaration_no,
+        heads.c.container_no,
+        heads.c.customs_title,
     ).where(heads.c.is_active.is_(True), heads.c.id.in_(ids))
     return {row["id"]: dict(row) for row in connection.execute(query).mappings()} if ids else {}
 

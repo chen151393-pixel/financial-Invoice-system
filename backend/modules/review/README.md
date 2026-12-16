@@ -2,21 +2,31 @@
 
 ## 电商财务核对
 
+迁移 `0088_review_ecommerce_finance` 新增 `review_ecommerce_finance_approvals`。每个有效海关审核版本最多一条财务通过记录。财务操作要求电商业务端和 `ecommerce-finance` 页面权限，拒绝服务身份。两步独立记录操作者，不限制同一账号持有两项权限。
+
+列表返回 `approvalProgress`，包含财务和海关状态、开票进度、下一步及任务 ID。明细的 `finance` 返回 `allowed/reason/token` 及已审核的人员、时间、说明。海关已通过且子采购映射完整时，可向 `POST /api/review/ecommerce/declarations/{declaration_id}/approve` 提交明细的 `token` 和选填的 `note`（限 300 字）。按整张报关单重新核实海关、物流与采购版本，保存财务审核并生成任务，成功返回最新明细。重复提交、版本变化或未完成海关审核返回 409。任务生成失败时回滚本次财务审核，已通过的海关审核和子采购单保留。
+
 `POST /api/review/ecommerce/query` 按当前物流环境的有效最终版报关单分页，支持柜号或报关单号、抬头、生成后的供应商与子采购单号、实际装柜日期及是否已生成子采购筛选。统计、列表与详情只读，排除停用数据、旧接口资料以及其他环境。
+
+状态筛选及 `counts` 支持待审核、待海关、待财务、异常、单位不一致、可自动审核、海关审核通过、财务审核通过、本月审核通过和已生成开票任务。原来的 `generated/pending` 继续表示是否已有子采购。海关审核通过即生成子采购，财务审核通过才生成开票任务。电商海关自动审核筛选复用逐行一致且每行总价一致的规则，并核实来源唯一及物流采购资料完整，仅查询资格。异常包含海关明细差异、总价无法比对、来源或采购资料异常、财务依据变化及任务待恢复，原因通过 `anomalyReason` 返回。本月按北京时间自然月统计当前有效的财务审核。搜索条件作用于所有计数，状态按同一口径筛选后再分页，分类允许重叠。
 
 `GET /api/review/ecommerce/declarations/{declaration_id}` 返回物流报关行与实际生成的电商子采购行。当前海关审核有效时，用同一报关单内的箱单行 ID 和生成时记录的报关项号核实关系。无法核实关联或当前报关版本未经有效审核时，已有采购行逐行进入 `unlinked`，不合并。页面独立使用 `ecommerce-finance` 权限，海关单审与外贸双审规则维持原样。
 
-每个报关项下的 `purchases` 优先展示实际子采购合同行。由应用注入 `task.public.review_contracts`，按当前海关审核、物流环境、报关单、有效任务和完整采购行集合核实。通过合同行来源的采购行 ID 定位报关项，不按品名猜测。数量、单位、两位小数含税单价及含税金额与任务预览共用 `ecommerce_contract_rows`。一个合同行跨多个报关项时只在第一项展示完整量价，其余项引用同一合同。`contract` 包含任务 ID、订单 ID、文件名、合同行号及关联报关项号。
+每个报关项下的 `purchases` 优先展示实际子采购合同行。按当前海关审核、物流环境、报关单和原始采购行核实。旧版按 PO 拆单且缺少报关项号时，必须唯一命中箱单行。通过合同行来源的采购行 ID 定位报关项，不按品名猜测。数量、单位、两位小数含税单价及含税金额与任务预览共用 `ecommerce_contract_rows`。一个合同行跨多个报关项时只在第一项展示完整量价，其余项引用同一合同。`contract` 包含订单 ID、文件名、合同行号及关联报关项号。
 
 无法确认有效合同的已关联采购行保留按供应商、品名、单位和币种的采购汇总，`contract` 为空。合并行的 `members` 保留原始采购行，单行的 `members` 为空数组。列表 `purchaseLineCount` 为原始行数。核对不会建单、改合同或发送通知。预览和下载仍由开票跟进接口复核权限、任务及来源。
 
+详情的 `purchaseOrderNos` 返回已核实采购行对应的物流 PO，取值与电商合同的订单编号一致。合并行按来源顺序去重，原始行只带自己的采购单号。缺少可核实的 PO 时返回空列表。`orderNo` 继续提供系统子采购单号。
+
+报关项的 `sku` 按已关联的原始采购行汇总 SKU。合并采购行的 `itemCode` 按来源顺序列出所有 SKU。多条 SKU 以顿号分隔并去重，无 SKU 时返回空字符串。
+
 ## 电商开票依据（2026-12-14）
 
-迁移 `0081_ecommerce_purchase_basis` 允许以海关审核代替财务审核作为冻结来源。每个有效子采购行只保留一条当前依据；电商保存原审核人和时间、物流环境与版本摘要、供应商、数量、单位、含税单价、金额和人民币币种。回执换版或物流整轮更新后，失效依据转待复核，已有分配保留占用。历史任务存在空依据时，回执显示「待补齐开票依据」，沿用「恢复开票任务」复核，不重做财务审核。
+迁移 `0081_ecommerce_purchase_basis` 以海关审核 ID 关联电商来源，0088 起在财务审核后冻结。每个有效子采购行只保留一条当前依据；电商保存原审核人和时间、物流环境与版本摘要、供应商、数量、单位、含税单价、金额和人民币币种。回执换版或物流整轮更新后，失效依据转待复核，已有分配保留占用。历史任务缺少开票依据时，须通过财务核对后补齐。
 
 ## 电商开票恢复与审核统计（2026-12-11）
 
-电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，财务审核显示“不适用（电商单审）”。已通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
+电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，已有完整任务且无财务记录时显示“历史单审”。双审通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
 
 采购应收日期只读门面（2026-12-09）：`customs_export_dates(connection, declaration_ids, logistics_scope=...)` 按 NS 报关本地 ID 批量读取当前真实海关回执 `export_date`，通过 source 门面核实当前环境唯一来源。缺日期、未匹配、NS 重号、物流来源或来源歧义不返回猜测日期，不回退 NS 申报或审核日期。task 用它计算应收月份与期限，不修改审核与回执。
 
@@ -30,9 +40,9 @@
 
 ## 电商海关审核与开票放行（2026-12-10 晚）
 
-电商海关审核已接入（单审，不做财务审核）。`policy.customs_origin_policy.approval_origin_reason` 不再因 `logistics` 来源拒绝审核；审核视图由 `customs_approval_service.logistics_approval_view()` 比对物流快照与回执明细，审核记录复用 `review_customs_approvals`（`customs_declaration_id` 存物流来源主键、`source_sha256` 存物流快照摘要），电商不写 `ns_declaration_id`。
+电商必须先通过海关审核。`policy.customs_origin_policy.approval_origin_reason` 不再因 `logistics` 来源拒绝审核；审核视图由 `customs_approval_service.logistics_approval_view()` 比对物流快照与回执明细，审核记录复用 `review_customs_approvals`（`customs_declaration_id` 存物流来源主键、`source_sha256` 存物流快照摘要），电商不写 `ns_declaration_id`。
 
-审核通过后发布 `EcommerceApproved`，由 source 生成电商子采购单，review 接收 `EcommerceInvoicingReady` 冻结整张回执的开票依据，再发布 `EcommerceBasesReady` 生成任务并重评已有发票。外贸 `release_if_ready` 双审链路保持不变。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
+审核通过后发布 `EcommerceApproved`，由 source 生成电商子采购单，review 接收 `EcommerceInvoicingReady` 校验明细。财务审核提交时复用该事件链核实已有子采购并比对审核摘要，仅在双审通过后冻结整张回执的开票依据，再发布 `EcommerceBasesReady` 生成任务并重评已有发票。外贸 `release_if_ready` 双审链路保持不变。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
 
 海关回执列表 `POST /api/review/customs-receipts/query` 新增 `businessLine: all | trade | ecommerce`，按实时来源归属（`customs_origins_by_number` 的 `businessLine`）过滤回执与计数；`all` 不过滤。前端海关回执页顶部新增业务归属切换。
 

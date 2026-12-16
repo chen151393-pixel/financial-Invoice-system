@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0087_identity_local_accounts`；共 87 个迁移、88 张实体表。
+当前最新迁移：`0088_review_ecommerce_finance`；共 88 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -38,6 +38,7 @@
 | `review_customs_receipt_lines` | 海关回执报关明细，按版本保留 | `0042` | — | [查看](current-data-dictionary.md#review_customs_receipt_lines) |
 | `review_customs_receipts` | 海关回执报关单头与比对结果 | `0042` | `0056`、`0059`、`0064` | [查看](current-data-dictionary.md#review_customs_receipts) |
 | `review_declaration_snapshots` | 财务报关单查询快照，后台计算后原子更新，列表只读取本表 | `0032` | — | [查看](current-data-dictionary.md#review_declaration_snapshots) |
+| `review_ecommerce_finance_approvals` | 电商财务审核不可变记录 | `0088` | — | [查看](current-data-dictionary.md#review_ecommerce_finance_approvals电商财务审核不可变记录) |
 | `review_lines` | 审核冻结的子采购行范围，不可修改 | `0001` | `0006`、`0011` | [查看](current-data-dictionary.md#review_lines) |
 | `review_purchase_bases` | 全局开票依据版本 | `0006` | `0011`、`0081` | [查看](current-data-dictionary.md#review_purchase_bases) |
 | `review_records` | 审核记录：一次审核通过一行，不可修改，全部行即审核历史 | `0001` | `0011`、`0044` | [查看](current-data-dictionary.md#review_records) |
@@ -235,3 +236,4 @@
 | [`0085_identity_access_lines`](../../backend/migrations/versions/0085_identity_access_lines.py) | — | `identity_users` | 仅新增业务访问范围，存量账号等待管理员确认。 |
 | [`0086_task_signed_upload_scope`](../../backend/migrations/versions/0086_task_signed_upload_scope.py) | — | `task_signed_upload_jobs` | 回签队列绑定业务端，不猜测历史批次。 |
 | [`0087_identity_local_accounts`](../../backend/migrations/versions/0087_identity_local_accounts.py) | — | `identity_users` | 本地密码账号与飞书成员共用授权。存量飞书成员不生成密码。 |
+| [`0088_review_ecommerce_finance`](../../backend/migrations/versions/0088_review_ecommerce_finance.py) | `review_ecommerce_finance_approvals` | — | 电商独立财务审核。历史海关单审任务保留原始证据，不补录财务通过。 |

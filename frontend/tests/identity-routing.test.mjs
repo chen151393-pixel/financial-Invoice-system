@@ -328,6 +328,19 @@ const withUser = (pages, child, workspace = {}) =>
     ),
   );
 
+test("电商财务核对入口可独立加载，开票跟进按页面授权显示", async () => {
+  const { default: Workspace } = await server.ssrLoadModule("/src/app/EcommerceReviewWorkspacePage.tsx");
+  const page = createElement(RequirePage, { view: "ecommerce-finance" }, createElement(Workspace));
+  const scope = { activeLine: "ecommerce", accessLines: ["ecommerce"] };
+  const financeOnly = withUser(["ecommerce-finance"], page, scope);
+  assert.match(financeOnly, /电商报关单/);
+  assert.doesNotMatch(financeOnly, /开票跟进/);
+  const withTasks = withUser(["ecommerce-finance", "invoice-followup"], page, scope);
+  assert.match(withTasks, /电商报关单/);
+  assert.match(withTasks, /开票跟进/);
+  assert.doesNotMatch(withUser(["invoice-followup"], page, scope), /电商报关单/);
+});
+
 test("页面守卫信任后端页面列表，不因角色名称或缺失字段放行", () => {
   const child = createElement(RequirePage, { view: "finance" }, createElement("p", null, "受保护的财务数据"));
   assert.match(withUser(["finance"], child), /受保护的财务数据/);

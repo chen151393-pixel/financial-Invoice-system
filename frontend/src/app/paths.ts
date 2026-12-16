@@ -75,10 +75,12 @@ export const settlementHkBatchPath = (id: number, remit = false) =>
 export const settlementDirectDocumentsPath = (consignee = "", declarationNo = "") =>
   withQuery(paths.settlementDirect, { tab: "documents", consignee, declarationNo });
 export const settlementLedgerPath = (consignee: string) => withQuery(paths.settlementDirect, { consignee });
+export const ecommerceDeclarationPath = (documentNo: string) =>
+  withQuery(paths.reviewEcommerce, { documentNo });
 export const financeDeclarationPath = (exactDeclarationNo: string) =>
   withQuery(paths.review, { exactDeclarationNo });
-export const customsDeclarationPath = (exactDeclarationNo: string, importing = false) =>
-  withQuery(paths.reviewCustoms, { exactDeclarationNo, importReceipt: importing ? "1" : "" });
+export const customsDeclarationPath = (exactDeclarationNo: string, importing = false, businessLine = "") =>
+  withQuery(paths.reviewCustoms, { exactDeclarationNo, businessLine, importReceipt: importing ? "1" : "" });
 export const taskListPath = (filters: {
   stage?: string;
   // 开票跟进节点（documents / notification / invoices / comparison / completion / done）

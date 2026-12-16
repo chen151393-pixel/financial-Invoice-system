@@ -1,61 +1,71 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
-  Badge,
   Button,
+  Badge,
   Card,
   CardFooter,
   CardHeader,
   DataTable,
   EmptyState,
   ErrorState,
+  Field,
   LiveRefreshNotice,
   Pagination,
-  Segmented,
   Skeleton,
-  StatCard,
-  StatGrid,
   type Column,
 } from "../../../shared/components/ui";
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { EcommerceReviewDetails } from "../components/EcommerceReviewDetails";
+import type { ReviewLinks } from "../approval-progress";
+import {
+  ApprovalNextAction,
+  ApprovalProgressDetail,
+  ApprovalStatusBadge,
+  InvoiceProgress,
+} from "../components/ApprovalProgressCells";
+import { EcommerceReviewDetails, EcommerceFinanceDialog } from "../components/EcommerceReviewDetails";
+import { EcommerceReviewStats } from "../components/EcommerceReviewStats";
 import { FinanceIcon } from "../components/FinanceIcon";
 import { FinanceSearchForm } from "../components/FinanceSearchForm";
 import { ReviewListToolbar } from "../components/ReviewListToolbar";
 import {
   queryEcommerceReview,
-  type ContractButton,
   type EcommerceReviewQuery,
   type EcommerceReviewResult,
   type EcommerceReviewStatus,
   type EcommerceReviewSummary,
 } from "../ecommerce-review-api";
+import {
+  ecommerceReviewLabels,
+  ecommerceReviewStatus,
+  readEcommerceFilters,
+} from "../ecommerce-review-filters";
 import "../components/review.css";
-
-const STATUSES = [
-  { key: "all", label: "全部报关单", glyph: "报" },
-  { key: "generated", label: "已生成子采购", glyph: "采" },
-  { key: "pending", label: "未生成子采购", glyph: "待" },
-] as const;
 
 type State =
   | { kind: "loading" }
   | { kind: "ready"; data: EcommerceReviewResult }
   | { kind: "error"; message: string };
 
-export function EcommerceReviewPage({ contractButton }: { contractButton?: ContractButton }) {
-  const [params] = useSearchParams();
-  const [query, setQuery] = useState<EcommerceReviewQuery>({
-    supplierName: params.get("supplierName") || "",
-    declarantName: params.get("declarantName") || "",
-    documentNo: params.get("documentNo") || "",
-    purchaseOrderNo: params.get("purchaseOrderNo") || "",
-    createdFrom: "",
-    createdTo: "",
-    status: "all",
-    page: 1,
-    pageSize: 20,
-  });
+export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
+  const [selected, setSelected] = useState<EcommerceReviewSummary | null>(null);
+  const customs = links?.customs;
+  const pageLinks = {
+    ...links,
+    customs: customs
+      ? (number: string, importing?: boolean) => customs(number, importing, "ecommerce")
+      : undefined,
+  };
+  function toggle(id: string) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const [params, setParams] = useSearchParams();
+  const query = readEcommerceFilters(params);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [counts, setCounts] = useState<EcommerceReviewResult["counts"]>();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -74,7 +84,16 @@ export function EcommerceReviewPage({ contractButton }: { contractButton?: Contr
 
   function change(patch: Partial<EcommerceReviewQuery>) {
     setExpanded(new Set());
-    setQuery((current) => ({ ...current, page: 1, ...patch }));
+    const next = new URLSearchParams(params);
+    const values = { ...query, page: 1, ...patch };
+    for (const [key, value] of Object.entries(values)) {
+      if (!value || (key === "page" && value === 1) || (key === "status" && value === "all")) {
+        next.delete(key);
+      } else {
+        next.set(key, String(value));
+      }
+    }
+    setParams(next, { replace: true, preventScrollReset: true });
   }
   const refresh = () => setReload((version) => version + 1);
   const select = (status: EcommerceReviewStatus) => change({ status });
@@ -90,14 +109,7 @@ export function EcommerceReviewPage({ contractButton }: { contractButton?: Contr
           aria-expanded={expanded.has(row.id)}
           aria-controls={expanded.has(row.id) ? `ecommerce-declaration-${row.id}` : undefined}
           aria-label={`柜号 ${row.containerNo}，报关单 ${row.declarationNo}`}
-          onClick={() =>
-            setExpanded((current) => {
-              const next = new Set(current);
-              if (next.has(row.id)) next.delete(row.id);
-              else next.add(row.id);
-              return next;
-            })
-          }
+          onClick={() => toggle(row.id)}
         >
           <span className={`fr-chevron${expanded.has(row.id) ? " open" : ""}`}>
             <FinanceIcon kind="chevron" />
@@ -116,43 +128,86 @@ export function EcommerceReviewPage({ contractButton }: { contractButton?: Contr
         row.orderCount ? `${row.orderCount} 张子采购单 · ${row.purchaseLineCount} 条原始采购行` : "—",
     },
     {
-      key: "status",
-      header: "子采购状态",
-      render: (row) =>
-        row.orderCount ? <Badge tone="success">已生成</Badge> : <Badge tone="neutral">未生成</Badge>,
+      key: "finance",
+      header: "财务审核",
+      width: "100px",
+      render: (row) => <ApprovalStatusBadge value={row.approvalProgress.finance} />,
+    },
+    {
+      key: "customs",
+      header: "海关审核",
+      width: "110px",
+      render: (row) => <ApprovalStatusBadge value={row.approvalProgress.customs} />,
+    },
+    {
+      key: "progress",
+      header: "开票进度",
+      width: "18%",
+      render: (row) => (
+        <>
+          <InvoiceProgress progress={row.approvalProgress} showReason />
+          {row.anomalyReason && (
+            <div className="fr-invoice-progress">
+              <Badge tone="warning">异常</Badge>
+              {row.anomalyReason !== row.approvalProgress.reason && <small>{row.anomalyReason}</small>}
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "next",
+      header: "下一步",
+      align: "right",
+      width: "208px",
+      render: (row) => (
+        <div className="fr-declaration-action">
+          <ApprovalNextAction
+            progress={row.approvalProgress}
+            page="finance"
+            declarationNo={row.declarationNo}
+            links={pageLinks}
+            canReview
+            onReview={() => setSelected(row)}
+            expanded={expanded.has(row.id)}
+            onDetails={() => toggle(row.id)}
+          />
+        </div>
+      ),
     },
   ];
 
   return (
     <div className="fr-page">
+      {selected && (
+        <EcommerceFinanceDialog row={selected} onClose={() => setSelected(null)} onRefresh={refresh} />
+      )}
       <LiveRefreshNotice error={live.error} />
       {counts && (
-        <StatGrid label="电商核对概况">
-          {STATUSES.map(({ key, label, glyph }) => (
-            <StatCard
-              key={key}
-              glyph={glyph}
-              label={label}
-              value={`${counts[key]} 张`}
-              tone={key === "all" ? "primary" : key === "generated" ? "success" : "neutral"}
-              selected={query.status === key}
-              disabled={busy}
-              onSelect={() => select(key)}
-            />
-          ))}
-        </StatGrid>
+        <EcommerceReviewStats counts={counts} selected={query.status} busy={busy} onSelect={select} />
       )}
       <Card className="fr-panel">
         <CardHeader
           title="电商报关单"
           actions={
-            <Segmented
-              label="按子采购状态筛选"
-              options={STATUSES.map(({ key, label }) => ({ value: key, label, count: counts?.[key] }))}
-              value={query.status}
-              onChange={select}
-              disabled={busy}
-            />
+            <Field label="状态筛选">
+              <select
+                value={query.status}
+                disabled={busy}
+                onChange={(event) => select(ecommerceReviewStatus(event.target.value))}
+              >
+                {Object.entries(ecommerceReviewLabels).map(([status, label]) => {
+                  const key = ecommerceReviewStatus(status);
+                  const count = counts?.[key];
+                  return (
+                    <option key={status} value={status}>
+                      {label}
+                      {count === undefined ? "" : `（${count}）`}
+                    </option>
+                  );
+                })}
+              </select>
+            </Field>
           }
         />
         <FinanceSearchForm
@@ -204,6 +259,7 @@ export function EcommerceReviewPage({ contractButton }: { contractButton?: Contr
             {state.data.items.length ? (
               <DataTable
                 label="电商报关单列表"
+                minWidth={1240}
                 columns={columns}
                 rows={state.data.items}
                 rowKey={(row) => row.id}
@@ -211,15 +267,19 @@ export function EcommerceReviewPage({ contractButton }: { contractButton?: Contr
                 renderDetails={(row) =>
                   expanded.has(row.id) ? (
                     <div id={`ecommerce-declaration-${row.id}`}>
+                      <ApprovalProgressDetail
+                        progress={row.approvalProgress}
+                        page="finance"
+                        declarationNo={row.declarationNo}
+                        links={pageLinks}
+                      />
                       <EcommerceReviewDetails
-                        key={`${row.sourceVersion}:${row.purchaseLineCount}`}
+                        key={`${row.sourceVersion}:${row.purchaseLineCount}:${row.approvalProgress.status}`}
                         id={row.id}
-                        contractButton={contractButton}
                       />
                     </div>
                   ) : null
                 }
-                minWidth={850}
               />
             ) : (
               <EmptyState title="没有符合条件的电商报关单" description="请调整查询条件或切换子采购状态。" />

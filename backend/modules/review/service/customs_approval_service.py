@@ -265,7 +265,7 @@ class CustomsApprovalService:
             raise ApiError(503, "海关审核结果暂无法确认，部分单据可能已通过，请刷新核实后再操作") from None
 
     def _commit_logistics(self, connection, item, body, owner, head, rows, origin):
-        """电商海关审核（单审）：比对物流快照与回执明细，通过后发布电商放行事件进入开票任务。"""
+        """电商海关审核通过后准备子采购单，待财务审核后放行。"""
         view, source_id, source_sha, status, result = logistics_approval_view(
             connection, head, rows, origin, self.logistics_reader
         )
@@ -307,25 +307,30 @@ class CustomsApprovalService:
             )
         else:
             approval_id = customs_approval_dao.current(connection, head, source_id, source_sha)["id"]
-        self.events.publish(
-            connection,
-            EcommerceApproved(
-                receipt_id=head["id"],
-                declaration_no=head["declaration_no"],
-                logistics_declaration_id=source_id,
-                approval_id=approval_id,
-                approved_by=owner,
-                lines=tuple(
-                    EcommerceReceiptLine(
-                        item_no=row["item_no"],
-                        name=row["name"],
-                        specification=row.get("specification"),
-                        deal_quantity=row.get("deal_quantity"),
-                        deal_unit=row["deal_unit"],
-                        currency=row.get("currency"),
-                    )
-                    for row in rows
-                ),
-            ),
-        )
+        publish_ecommerce(connection, self.events, head, rows, source_id, approval_id, owner)
         return head["declaration_no"]
+
+
+def publish_ecommerce(connection, events, head, rows, source_id, approval_id, owner):
+    """海关生成采购，财务沿同一链路锁定并复核本次采购范围。"""
+    events.publish(
+        connection,
+        EcommerceApproved(
+            receipt_id=head["id"],
+            declaration_no=head["declaration_no"],
+            logistics_declaration_id=source_id,
+            approval_id=approval_id,
+            approved_by=owner,
+            lines=tuple(
+                EcommerceReceiptLine(
+                    item_no=row["item_no"],
+                    name=row["name"],
+                    specification=row.get("specification"),
+                    deal_quantity=row.get("deal_quantity"),
+                    deal_unit=row["deal_unit"],
+                    currency=row.get("currency"),
+                )
+                for row in rows
+            ),
+        ),
+    )

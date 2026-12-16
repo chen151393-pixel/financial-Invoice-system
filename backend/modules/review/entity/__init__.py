@@ -1,5 +1,6 @@
 """review 模块拥有的表；导入本包即登记到 schema_metadata。"""
 
+from .ecommerce_finance import finance_approvals as finance_approvals
 from .line import lines
 from .record import records
 

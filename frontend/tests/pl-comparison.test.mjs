@@ -68,7 +68,9 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
   const base = { id: "1", itemCode: "", name: "纸箱", model: "", unit: "个", unitPrice: null };
   const purchase = {
     ...base,
+    itemCode: "SKU-001",
     orderNo: "EC-1-2",
+    purchaseOrderNos: ["PO2026121101"],
     supplier: "甲供应商",
     packingLineId: "pack-6",
     quantity: "10",
@@ -80,6 +82,8 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
       {
         ...base,
         lineNo: "06",
+        itemCode: "9506911900",
+        sku: "SKU-001、SKU-002",
         quantity: "25",
         amount: "29.32",
         currency: "USD",
@@ -87,15 +91,16 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
           {
             ...purchase,
             packingLineId: "",
+            itemCode: "SKU-001、SKU-002",
+            purchaseOrderNos: ["PO2026121101", "PO2026121102"],
             quantity: "20",
             amount: "100.00",
             unitPrice: "5.00",
             contract: {
-              taskId: "503",
               orderId: "2388",
               filename: "1836_甲供应商.xlsx",
               number: "1",
-              lineNos: ["06"],
+              lineNos: ["05", "06"],
             },
             members: [purchase, { ...purchase, id: "9", packingLineId: "pack-9" }],
           },
@@ -103,24 +108,27 @@ test("电商财务核对菜单单列，采购行紧随所属报关项并保留�
       },
       { ...base, id: "2", lineNo: "07", quantity: "2", amount: null, currency: "USD", purchases: [] },
     ],
-    unlinked: [{ ...purchase, id: "8", orderNo: "EC-1-8" }],
+    unlinked: [{ ...purchase, id: "8", orderNo: "EC-1-8", purchaseOrderNos: [] }],
     notice: "请核实箱单行与报关项号",
   };
   const html = renderToStaticMarkup(createElement(EcommerceReviewRows, { detail }));
   assert.match(
     html,
-    /USD 29\.32.*合同行 1.*合并 2 行.*5\.00.*CNY 100\.00.*1836_甲供应商.xlsx.*待核实关联.*CNY 50/,
+    /29\.32<\/strong><small>USD<\/small>.*合同行 1.*合并 2 行.*5\.00.*100\.00<\/strong><small>CNY<\/small>.*报关项 05、06 共用，量价列于第 05 项.*待核实关联.*50<\/strong><small>CNY<\/small>/,
   );
-  assert.doesNotMatch(html, /预览合同/);
-  const allowed = renderToStaticMarkup(
-    createElement(EcommerceReviewRows, {
-      detail,
-      contractButton: ({ taskId, orderId }) => createElement("button", null, `预览合同 ${taskId}/${orderId}`),
-    }),
-  );
-  assert.match(allowed, /预览合同 503\/2388/);
+  assert.match(html, /<table class="ui-table" data-density="compact"/);
+  assert.match(html, /<th scope="col">采购单号<\/th>/);
+  assert.match(html, /<th scope="col">SKU<\/th>/);
+  assert.equal((html.match(/SKU-001、SKU-002/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /9506911900/);
+  assert.match(html, /<th scope="col" data-align="right">数量<\/th>/);
+  assert.match(html, /<th scope="col" data-align="center">单位<\/th>/);
+  assert.match(html, /<th scope="col" data-align="right">单价<\/th>/);
+  assert.match(html, /<th scope="col" data-align="right">金额<\/th>/);
+  assert.doesNotMatch(html, />子采购合同<|1836_甲供应商\.xlsx|预览合同/);
   assert.doesNotMatch(html, /pack-9/);
-  assert.match(html, /报关项 06.*EC-1-2.*报关项 07.*待核实关联.*EC-1-8/);
+  assert.match(html, /报关项 06.*PO2026121101、PO2026121102.*报关项 07.*待核实关联.*<span>—<\/span>/);
+  assert.doesNotMatch(html, /EC-1-[28]/);
   assert.match(html, /请核实箱单行与报关项号/);
 });
 
@@ -161,6 +169,50 @@ test("单位不一致卡展示后端计数，选中并提交独立筛选", async
   await queryDeclarations({ status: selected, recordNo: "CD870", page: 1, pageSize: 20 });
   assert.equal(calls[0].status, "unit_mismatch");
   assert.equal(calls[0].recordNo, "CD870");
+});
+
+test("电商概况卡提交独立状态并保留柜号和实际装柜日期", async (t) => {
+  const { EcommerceReviewStats } = await server.ssrLoadModule(
+    "/src/modules/review/components/EcommerceReviewStats.tsx",
+  );
+  const { readEcommerceFilters } = await server.ssrLoadModule(
+    "/src/modules/review/ecommerce-review-filters.ts",
+  );
+  const { queryEcommerceReview } = await server.ssrLoadModule("/src/modules/review/ecommerce-review-api.ts");
+  let selected;
+  const tree = EcommerceReviewStats({
+    counts: {
+      waiting_review: 6,
+      anomaly: 2,
+      unit_mismatch: 1,
+      auto: 3,
+      customs_approved: 4,
+      approved_this_month: 2,
+    },
+    selected: "anomaly",
+    busy: false,
+    onSelect: (value) => {
+      selected = value;
+    },
+  });
+  const cards = tree.props.children;
+  assert.match(renderToStaticMarkup(tree), /aria-pressed="true"[^]*?异常报关单[^]*?2 张/);
+  assert.equal(cards[3].props.note, "符合海关自动审核条件");
+  cards[3].props.onSelect();
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([url, JSON.parse(options.body)]);
+    return Response.json({ items: [] });
+  });
+  const query = readEcommerceFilters(
+    new URLSearchParams({ documentNo: "1836", createdFrom: "2026-12-01", status: selected }),
+  );
+  await queryEcommerceReview(query, new AbortController().signal);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "/api/review/ecommerce/query");
+  assert.equal(calls[0][1].status, "auto");
+  assert.equal(calls[0][1].documentNo, "1836");
+  assert.equal(calls[0][1].startDate, "2026-12-01");
 });
 test("海关审核通过卡展示后端计数并提交独立筛选", async (t) => {
   let selected;
@@ -556,7 +608,6 @@ test("本地自动列表隐藏 NS 账户编号并保持单头收起，保留业�
   state.result.source = "database";
   state.result.groups[0].account = "production-test";
   const html = render(state);
-  // 数据来源改在页头只读信息中展示
   assert.doesNotMatch(html, /NS production-test/);
   assert.match(html, /合成申报公司/);
   assert.match(html, /PL-TEST/);
@@ -1134,23 +1185,26 @@ test("海关人工审核确认明确当前页范围与双审核开票门槛", as
   const { CustomsApproveDialog } = await server.ssrLoadModule(
     "/src/modules/review/components/CustomsApproveDialog.tsx",
   );
-  const html = renderToStaticMarkup(
-    createElement(CustomsApproveDialog, {
-      items: [
-        {
-          id: 17,
-          declarationNo: "REAL17",
-          statusLabel: "拆行一致",
-          businessLine: "trade",
-          approval: { approved: false },
-        },
-      ],
-      onClose() {},
-      onChanged() {},
-    }),
-  );
+  const renderApproval = (businessLine) =>
+    renderToStaticMarkup(
+      createElement(CustomsApproveDialog, {
+        items: [
+          {
+            id: 17,
+            declarationNo: "REAL17",
+            statusLabel: "拆行一致",
+            businessLine,
+            approval: { approved: false },
+          },
+        ],
+        onClose() {},
+        onChanged() {},
+      }),
+    );
+  const html = renderApproval("trade");
   assert.match(html, /当前页选定的 1 张回执/);
-  assert.match(html, /海关与财务两项当前版本均审核通过后/);
+  assert.match(html, /当前版本海关和财务双审通过后生成开票任务/);
+  assert.match(renderApproval("ecommerce"), /海关审核通过后生成子采购单，待电商财务审核通过后生成开票任务/);
   assert.match(html, /人工审核说明/);
   assert.doesNotMatch(html, /自动审核当前页|自动审核只通过/);
   assert.match(html, /确认审核通过/);
@@ -1207,6 +1261,34 @@ test("海关审核行复用财务勾选与主按钮样式，移除重新匹配�
   assert.match(html, /aria-label="审核通过：TEST-17"/);
   assert.doesNotMatch(html, /重新匹配|选本页/);
   const pending = { status: "pending", label: "待审核", reason: "" };
+  const { ecommerceDeclarationPath, financeDeclarationPath } =
+    await server.ssrLoadModule("/src/app/paths.ts");
+  const ecommerce = renderToStaticMarkup(
+    inRouter(
+      createElement(CustomsReceiptRow, {
+        ...props,
+        links: { finance: financeDeclarationPath, ecommerceFinance: ecommerceDeclarationPath },
+        receipt: {
+          ...receipt,
+          businessLine: "ecommerce",
+          approval: { approved: true, allowed: false },
+          approvalProgress: {
+            finance: pending,
+            customs: { status: "approved", label: "已通过", reason: "" },
+            status: "waiting_finance",
+            label: "等待财务审核",
+            reason: "",
+            nextStep: "finance",
+            linked: true,
+            taskIds: [],
+          },
+        },
+      }),
+    ),
+  );
+  assert.match(ecommerce, /等待财务审核/);
+  assert.ok(ecommerce.includes("/review/ecommerce?documentNo=TEST-17"));
+  assert.doesNotMatch(ecommerce, /恢复开票任务|review\?exactDeclarationNo/);
   const linked = renderToStaticMarkup(
     inRouter(
       createElement(CustomsReceiptRow, {

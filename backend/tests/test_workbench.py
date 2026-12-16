@@ -18,7 +18,7 @@ from backend.modules.matching.service.workbench_service import WorkbenchService
 from backend.tests.documents_ready import complete_documents
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups
-from backend.tests.review.test_ecommerce_task_recovery import approval_case, setup_case
+from backend.tests.review.test_ecommerce_task_recovery import approval_case, approve_finance, setup_case
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id, proposals
 from backend.tests.test_matching import engine as engine
 from backend.tests.test_matching import ns as ns
@@ -135,6 +135,7 @@ def test_workbench_ecommerce_and_trade_tasks_with_and_without_ns_account(engine,
     setup_case(engine)
     _, approvals, request = approval_case(engine)
     assert approvals.approve_batch(request, USER).approved
+    approve_finance(approvals, 1)
     app = create_app(load_settings(env), engine=engine)
     auth = {"Authorization": "Bearer " + env["SERVICE_API_KEY"]}
     with TestClient(app) as client:

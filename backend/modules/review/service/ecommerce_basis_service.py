@@ -1,11 +1,11 @@
-"""电商单审：按当前海关审核冻结整批子采购行，恢复时只复用完全一致的证据。"""
+"""电商双审：财务审核后冻结整批子采购行，恢复时只复用完全一致的证据。"""
 
 from datetime import UTC, datetime
 
 from backend.core.errors import ApiError
 from backend.modules.source.public import purchase_lines
 
-from ..dao import purchase_basis_dao
+from ..dao import ecommerce_finance_dao, purchase_basis_dao
 from ..public import EcommerceBasesReady, EcommerceBasisLine, PurchaseBasisInvalidated
 from .basis_reader import current_bases, current_logistics, logistics_refs
 from .purchase_basis_service import _digest
@@ -63,11 +63,17 @@ def _values(event, order, line, source, head):
     return values
 
 
+def finance_digest(approval_id, head, sources):
+    return _digest(
+        [approval_id, logistics_refs(head), sorted((key, row["digest"]) for key, row in sources.items())]
+    )
+
+
 def on_ecommerce_orders_ready(connection, event, *, events):
     pair = current_logistics(connection, [event.approval_id]).get(event.approval_id)
     if not pair:
         raise ApiError(409, "电商海关审核或物流来源已变化，请刷新核实")
-    approval, head = pair
+    _, head = pair
     if (
         head["id"] != event.logistics_declaration_id
         or head["scope_key"] != event.source_scope
@@ -79,12 +85,20 @@ def on_ecommerce_orders_ready(connection, event, *, events):
     if not ids or len(set(ids)) != len(ids) or any(not o.lines for o in event.orders):
         raise ApiError(409, "电商子采购明细为空或重复，不能冻结开票依据")
     sources = purchase_lines(connection, ids, lock=True)
+    # 首次海关审核仅校验并保留子采购。重复审核、恢复任务也必须通过财务版本校验。
+    validated = [
+        _values(event, order, line, sources.get(line.purchase_line_id), head) for order, line in rows
+    ]
+    finance = ecommerce_finance_dao.by_approvals(connection, [event.approval_id]).get(event.approval_id)
+    if not finance:
+        return
+    if finance["purchase_sha256"] != finance_digest(event.approval_id, head, sources):
+        raise ApiError(409, "财务审核后采购明细或物流版本已变化，未生成任务")
     current = purchase_basis_dao.current(connection, ids, lock=True)
     now = datetime.now(UTC).replace(tzinfo=None)
     frozen = []
-    for order, line in rows:
+    for (order, line), values in zip(rows, validated, strict=True):
         key = line.purchase_line_id
-        values = _values(event, order, line, sources.get(key), head)
         digest = _digest(values)
         old = current.get(key)
         if old:
@@ -100,8 +114,8 @@ def on_ecommerce_orders_ready(connection, event, *, events):
                 revision=purchase_basis_dao.next_revision(connection, key),
                 status="active",
                 basis_sha256=digest,
-                approved_by=approval["approved_by"],
-                approved_at=approval["approved_at"],
+                approved_by=finance["approved_by"],
+                approved_at=finance["approved_at"],
             )
             basis_id = purchase_basis_dao.insert_basis(connection, values, now)
         frozen.append(
