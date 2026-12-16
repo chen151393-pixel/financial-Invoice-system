@@ -22,6 +22,8 @@
 
 ## 电商开票任务
 
+回签合同与进项发票使用[电商共享盘归档](invoice-files.md#电商归档)，共用同一柜号、报关抬头、真实报关单号目录。仅发送给供应商的未回签 Excel 合同随通知生成。
+
 新单按每张报关单内的供应商生成，跟进按业务线、物流环境、供应商、采购公司 ID 和币种合并。单任务和供应商合并详情增加 `contractRows`，逐合同返回 `id/orderId/orderNumber/filename/name/unit/quantity/unitPrice/amount` 字符串。`filename` 复用单份合同文件名，常规格式为「货柜号_供应商简称.xlsx」。数量、加权含税单价、含税金额复用合同口径。依据失效的任务不展示现行合同预览，`lines` 继续逐来源行用于收票。合并通知只选择待通知成员，附件重名追加子采购单号。详见[电商开票规则](../../../docs/ecommerce-invoicing-design.md)。
 
 ### 电商合同预览与下载

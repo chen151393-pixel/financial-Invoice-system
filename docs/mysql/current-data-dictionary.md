@@ -130,7 +130,7 @@ flowchart LR
 | [invoice_items](#invoice_items)                                 | 发票逻辑商品行         |     17 |
 | [invoice_versions](#invoice_versions)                           | 发票不可变业务版本     |     13 |
 | [matching_allocations](#matching_allocations)                   | 发票与采购行分配台账   |     35 |
-| [matching_invoice_files](#matching_invoice_files) | 发票文件归档记录 | 11 |
+| [matching_invoice_files](#matching_invoice_files) | 发票文件归档记录 | 12 |
 | [sync_runs](#sync_runs)                                         | 同步运行记录           |     18 |
 | [sync_cursors](#sync_cursors)                                   | 增量同步水位           |      6 |
 | [sync_lemon_bindings](#sync_lemon_bindings) | 柠檬云已有账号绑定状态 | 8 |
@@ -1389,10 +1389,11 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | --- | --- | --- | --- | --- |
 | `id` | `BIGINT UNSIGNED` | 否 | 自增 | 回签合同记录主键 |
 | `purchase_order_id` | `BIGINT UNSIGNED` | 否 | — | 子采购单本地主键，指向 source_purchase_orders.id |
-| `customs_declaration_id` | `BIGINT UNSIGNED` | 否 | — | 所属报关单本地主键，决定归档文件夹 |
+| `customs_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 外贸 NS 报关单本地主键 |
+| `logistics_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 电商物流报关单本地主键，0091 起与外贸报关单二选一 |
 | `order_no` | `VARCHAR(150)` | 否 | — | 子采购单号 |
 | `original_filename` | `VARCHAR(255)` | 否 | — | 上传时的原文件名 |
-| `filename` | `VARCHAR(255)` | 否 | — | 归档文件名：回签合同_子采购单号 |
+| `filename` | `VARCHAR(255)` | 否 | — | 归档文件名，电商为柜号_供应商简称_子采购单号 |
 | `sha256` | `CHAR(64)` | 否 | — | 文件内容摘要，用于防止静默覆盖 |
 | `archive_path` | `VARCHAR(2048)` | 否 | — | 共享盘路径 |
 | `uploaded_by` | `VARCHAR(200)` | 否 | — | 上传的认证身份 |
@@ -1529,7 +1530,8 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | --- | --- | --- | --- | --- |
 | `id` | `BIGINT UNSIGNED` | 否 | 自增 | 发票文件记录主键 |
 | `invoice_id` | `BIGINT UNSIGNED` | 否 | — | 本地发票 ID，指向 invoice_headers.id |
-| `customs_declaration_id` | `BIGINT UNSIGNED` | 否 | — | 归档所在报关单本地主键，指向 source_customs_declarations.id |
+| `customs_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 外贸 NS 报关单本地主键 |
+| `logistics_declaration_id` | `BIGINT UNSIGNED` | 是 | — | 电商物流报关单本地主键，0091 起与外贸报关单二选一 |
 | `invoice_no` | `VARCHAR(100)` | 否 | — | 发票号码 |
 | `original_filename` | `VARCHAR(255)` | 否 | — | 上传时的原文件名 |
 | `filename` | `VARCHAR(255)` | 否 | — | 归档文件名：发票_发票号码 |

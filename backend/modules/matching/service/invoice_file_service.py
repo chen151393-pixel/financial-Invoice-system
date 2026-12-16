@@ -22,6 +22,7 @@ from backend.core.write_lock import transaction
 from backend.integrations.contract_archive import document_filename
 from backend.modules.invoice.public import invoices_by_number
 from backend.modules.source.public import line_declarations
+from backend.modules.task.public import ecommerce_archive_heads
 
 from ..dao import allocation_dao, invoice_file_dao
 from ..policy.invoice_file_policy import CANCELLED
@@ -63,17 +64,18 @@ def _inside_longer(text, match):
 
 
 class InvoiceFileService:
-    def __init__(self, engine, directory, archive):
+    def __init__(self, engine, directory, archive, *, logistics_scope=""):
+        self.logistics_scope = logistics_scope
         self.engine, self.directory, self.archive = engine, directory, archive
 
-    def upload(self, body, actor):
+    def upload(self, body, actor, *, line=None):
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传发票文件")
-        if self.archive is None or self.archive.root is None:
+        if self.archive is None or not self.archive.configured(line):
             raise ApiError(503, "合同共享盘路径尚未配置，发票文件未保存")
-        return InvoiceFileResult(items=[self._one(item, actor) for item in body.files])
+        return InvoiceFileResult(items=[self._one(item, actor, line) for item in body.files])
 
-    def _one(self, item, actor):
+    def _one(self, item, actor, line):
         result = {"filename": item.filename, "invoiceNumber": item.invoiceNo}
         content, extension, problem = _read(item.content)
         if problem:
@@ -84,6 +86,11 @@ class InvoiceFileService:
                 invoices = invoices_by_number(connection, numbers)
                 lines = allocation_dao.valid_confirmed_lines(connection, [row["id"] for row in invoices])
                 orders = line_declarations(connection, set().union(*lines.values()))
+                if line:
+                    lines = {
+                        key: [i for i in ids if i in orders and orders[i]["business_line"] == line]
+                        for key, ids in lines.items()
+                    }
         except SQLAlchemyError:
             raise ApiError(503, "发票或比对记录读取失败，请检查业务数据库") from None
         if not invoices:
@@ -119,10 +126,28 @@ class InvoiceFileService:
             )
         invoice = usable[0]
         targets = [orders[line_id] for line_id in sorted(lines[invoice["id"]]) if line_id in orders]
-        unlinked = sorted({o["order_no"] for o in targets if o["customs_declaration_id"] is None})
-        heads = self.directory.declarations(
-            {o["customs_declaration_id"] for o in targets if o["customs_declaration_id"] is not None}
+        trade = [o for o in targets if o["business_line"] == "trade"]
+        unlinked = sorted({o["order_no"] for o in trade if o["customs_declaration_id"] is None})
+        trade_ids = {o["customs_declaration_id"] for o in trade if o["customs_declaration_id"] is not None}
+        heads = (
+            {("trade", key): head for key, head in self.directory.declarations(trade_ids).items()}
+            if trade_ids
+            else {}
         )
+        ecommerce = {
+            o["order_id"]: o["logistics_declaration_id"] for o in targets if o["business_line"] == "ecommerce"
+        }
+        if ecommerce:
+            try:
+                with self.engine.connect() as connection:
+                    facts = ecommerce_archive_heads(
+                        connection, ecommerce, logistics_scope=self.logistics_scope
+                    )
+                heads.update({("ecommerce", ecommerce[key]): head for key, head in facts.items()})
+            except ApiError as error:
+                return InvoiceFileItem(**result, status="not_ready", reason=error.message)
+            except SQLAlchemyError:
+                raise ApiError(503, "电商发票归档来源读取失败，请检查业务数据库") from None
         if not heads:
             reason = f"子采购单{'、'.join(unlinked)}尚未关联报关单，无法确定归档文件夹"
             return InvoiceFileItem(**result, status="not_ready", reason=reason)
@@ -133,14 +158,13 @@ class InvoiceFileService:
         try:
             with self.engine.connect() as connection:
                 existing = {
-                    declaration_id: invoice_file_dao.get(connection, invoice["id"], declaration_id)
-                    for declaration_id in heads
+                    target: invoice_file_dao.get(connection, invoice["id"], target) for target in heads
                 }
         except SQLAlchemyError:
             raise ApiError(503, "发票文件记录读取失败，请检查业务数据库") from None
         paths, conflicts, written = [], [], {}
-        for declaration_id, head in sorted(heads.items()):
-            row = existing[declaration_id]
+        for target, head in sorted(heads.items()):
+            row = existing[target]
             if row:
                 if row["sha256"] == digest:
                     paths.append(row["archive_path"])
@@ -149,17 +173,18 @@ class InvoiceFileService:
                 continue
             try:
                 filename = document_filename("发票", invoice["invoice_no"], extension=extension)
-                written[declaration_id] = self.archive.save_file(head, filename, content)
+                save = self.archive.save_ecommerce if target[0] == "ecommerce" else self.archive.save_file
+                written[target] = save(head, filename, content)
             except ApiError as error:
                 return InvoiceFileItem(**result, status="failed", reason=error.message, archivePaths=paths)
         try:
             with transaction(self.engine, "matching") as connection:
                 now = _now()
-                for declaration_id, (path, name) in written.items():
-                    row = invoice_file_dao.get(connection, invoice["id"], declaration_id, lock=True)
+                for target, (path, name) in written.items():
+                    row = invoice_file_dao.get(connection, invoice["id"], target, lock=True)
                     if row:
                         if row["sha256"] != digest:
-                            conflicts.append(heads[declaration_id]["record_no"])
+                            conflicts.append(heads[target]["record_no"])
                         else:
                             paths.append(row["archive_path"])
                         continue
@@ -167,7 +192,8 @@ class InvoiceFileService:
                         connection,
                         {
                             "invoice_id": invoice["id"],
-                            "customs_declaration_id": declaration_id,
+                            "customs_declaration_id": target[1] if target[0] == "trade" else None,
+                            "logistics_declaration_id": target[1] if target[0] == "ecommerce" else None,
                             "invoice_no": invoice["invoice_no"],
                             "original_filename": original[:255],
                             "filename": name,

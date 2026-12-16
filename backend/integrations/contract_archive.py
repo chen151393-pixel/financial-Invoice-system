@@ -1,6 +1,6 @@
 """采购合同共享盘归档；先完整写临时文件，再无覆盖地发布。
 
-目录：<根目录>/<YYYY年MM月>/<CD号_真实报关单号>/<子采购单号>_<供应商>_<真实报关单号>.xlsx（兼容既有 PDF、XLS），
+外贸：<根目录>/<YYYY年MM月>/<CD号_真实报关单号>/<子采购单号>_<供应商>_<真实报关单号>.xlsx（兼容既有 PDF、XLS），
 月份取 NS 报关单创建时间（中国时间）。同一报关单的其他单据以后放入同一文件夹，文件名以单据类型开头区分。
 """
 
@@ -12,6 +12,7 @@ from datetime import timedelta, timezone
 from pathlib import Path
 
 from backend.core.errors import ApiError
+from backend.core.names import supplier_filename_name
 
 CHINA_TIME = timezone(timedelta(hours=8))
 
@@ -62,9 +63,32 @@ def month_folder(created_at):
     return f"{day.year}年{day.month:02d}月"
 
 
+def ecommerce_folder(head):
+    day = head.get("export_on")
+    parts = [_clean(head.get(key)) for key in ("container_no", "company", "record_no")]
+    if not day or not all(parts):
+        raise ApiError(409, "电商归档缺少出口日期、柜号、报关抬头或真实报关单号，请核对海关回执与物流资料")
+    name = _bounded("_".join(parts), "电商归档目录名称过长，请核对柜号、抬头及报关单号")
+    return Path("开票资料") / f"{day.year}年{day.month:02d}月" / name
+
+
+def ecommerce_signed_filename(head, order, extension):
+    parts = [head["container_no"], supplier_filename_name(order["supplier_name"]), order["order_no"]]
+    names = [_clean(part) for part in parts]
+    if not all(names):
+        raise ApiError(409, "电商回签合同缺少柜号、供应商或子采购单号")
+    return _bounded("_".join(names) + extension, "电商回签合同文件名过长")
+
+
 class ContractArchive:
-    def __init__(self, root):
+    def __init__(self, root, ecommerce_root=None):
+        self.ecommerce_root = Path(ecommerce_root) if ecommerce_root else None
         self.root = Path(root) if root else None
+
+    def configured(self, line=None):
+        if line == "ecommerce":
+            return self.ecommerce_root is not None
+        return self.root is not None or (line is None and self.ecommerce_root is not None)
 
     def save(self, declaration, order_number, supplier, content, extension=".pdf"):
         """子采购合同；返回 (完整路径, 文件名)。"""
@@ -78,9 +102,20 @@ class ContractArchive:
         """declaration：{record_no, declaration_no, created_at}；把一个文件存入该报关单文件夹，返回 (完整路径, 文件名)。"""
         if self.root is None:
             raise ApiError(503, "合同共享盘路径尚未配置，合同未归档")
-        relative = Path(month_folder(declaration.get("created_at"))) / declaration_folder(
-            declaration.get("record_no"), declaration.get("declaration_no")
+        relative = (
+            Path(month_folder(declaration.get("created_at")))
+            / declaration_folder(declaration.get("record_no"), declaration.get("declaration_no"))
         )
+        return self._write(self.root, relative, filename, content)
+
+    def save_ecommerce(self, head, filename, content):
+        if self.ecommerce_root is None:
+            raise ApiError(503, "电商共享盘路径尚未配置，文件未归档")
+        return self._write(
+            self.ecommerce_root, ecommerce_folder(head), filename, content
+        )
+
+    def _write(self, root, relative, filename, content):
         temporary = None
         digest = hashlib.sha256(content).hexdigest()
 
@@ -94,11 +129,12 @@ class ContractArchive:
                 )
 
         try:
-            root = self.root.resolve(strict=True)
+            root = root.resolve(strict=True)
             if not root.is_dir():
                 raise OSError("not a directory")
-            folder = root / relative
-            # 只在已存在的共享盘根目录下建月份与报关单两级文件夹，根目录本身不自动创建
+            folder = (root / relative).resolve()
+            if not folder.is_relative_to(root):
+                raise ApiError(409, "归档目录超出指定共享盘，未写入")
             folder.mkdir(parents=True, exist_ok=True)
             target = (folder / filename).resolve()
             if not target.is_relative_to(root) or target.parent != folder.resolve():

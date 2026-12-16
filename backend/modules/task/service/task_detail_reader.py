@@ -44,6 +44,7 @@ def read_details(connection, rows, *, invoice_files_reader):
         connection,
         sorted({line["purchase_line_id"] for line in lines}),
         sorted({row["customs_declaration_id"] for row in rows if row["business_line"] == "trade"}),
+        sorted({row["logistics_declaration_id"] for row in rows if row["business_line"] == "ecommerce"}),
     )
     people = actor_names(
         connection,

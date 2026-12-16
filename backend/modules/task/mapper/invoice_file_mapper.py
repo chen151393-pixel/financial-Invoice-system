@@ -5,18 +5,26 @@ from ..vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceFiles, TaskInvoiceO
 from .task_mapper import iso
 
 
+def _record_number(task, names):
+    if task.get("business_line") == "ecommerce":
+        origin = names.get("logistics", {}).get(task["logistics_declaration_id"]) or {}
+        return origin.get("declarationNo") or ""
+    return task["record_no"] or ""
+
+
 def items(rows, task, lines, names, people):
     result = []
     for invoice in rows:
         matched = [line for line in lines if line["purchase_line_id"] in invoice["purchase_line_ids"]]
         if not matched:
             continue
-        saved = invoice["files"].get(task["customs_declaration_id"])
+        key = task["customs_declaration_id"] or ("ecommerce", task["logistics_declaration_id"])
+        saved = invoice["files"].get(key)
         result.append(
             TaskInvoiceFile(
                 invoiceId=str(invoice["invoice_id"]),
                 invoiceNumber=invoice["invoice_no"],
-                recordNumber=task["record_no"] or "",
+                recordNumber=_record_number(task, names),
                 orderNumbers=sorted(
                     {names["orders"].get(line["purchase_order_id"], "") for line in matched} - {""}
                 ),
@@ -37,7 +45,7 @@ def orders(task, lines, names):
         TaskInvoiceOrder(
             orderId=str(order_id),
             orderNumber=names["orders"].get(order_id, ""),
-            recordNumber=task["record_no"] or "",
+            recordNumber=_record_number(task, names),
         )
         for order_id in sorted({line["purchase_order_id"] for line in lines})
     ]

@@ -386,7 +386,11 @@ class TaskService:
                 SUPERSEDED_REASON
                 if superseded
                 else block
-                or ("合同共享盘路径尚未配置" if self.archive is None or self.archive.root is None else ""),
+                or (
+                    ("电商共享盘路径尚未配置" if ecommerce else "合同共享盘路径尚未配置")
+                    if self.archive is None or not self.archive.configured(task["business_line"])
+                    else ""
+                ),
                 purchase_orders=invoice_file_mapper.orders(task, lines, names),
             ),
             completion=completion,

@@ -45,6 +45,7 @@ class Settings:
     declaration_doc_deploy: str = ""
     subpo_connection_file: Path | None = field(default=None, repr=False)
     subpo_archive_root: Path | None = None
+    ecommerce_archive_root: Path | None = None
     signed_upload_root: Path = ROOT / "data" / "signed-contract-uploads"
     customs_import_root: Path = ROOT / "data" / "customs-imports"
     origin: str = "http://localhost:3000"
@@ -247,6 +248,9 @@ def load_settings(source=None):
     contract_deploy = get("NETSUITE_SUBPO_CONTRACT_DEPLOY").strip()
     declaration_script = get("NETSUITE_DECLARATION_DOC_SCRIPT").strip()
     declaration_deploy = get("NETSUITE_DECLARATION_DOC_DEPLOY").strip()
+    ecommerce_root = Path(get("ECOMMERCE_ARCHIVE_ROOT")) if get("ECOMMERCE_ARCHIVE_ROOT") else None
+    if ecommerce_root and not ecommerce_root.is_absolute():
+        raise ValueError("ECOMMERCE_ARCHIVE_ROOT 必须为绝对路径或 UNC 共享路径")
     archive_root = Path(get("NETSUITE_SUBPO_ARCHIVE_ROOT")) if get("NETSUITE_SUBPO_ARCHIVE_ROOT") else None
     if archive_root and not archive_root.is_absolute():
         raise ValueError("NETSUITE_SUBPO_ARCHIVE_ROOT 必须为绝对路径或 UNC 共享路径")
@@ -330,6 +334,7 @@ def load_settings(source=None):
         declaration_doc_script=declaration_script,
         declaration_doc_deploy=declaration_deploy,
         subpo_archive_root=archive_root,
+        ecommerce_archive_root=ecommerce_root,
         signed_upload_root=(
             ROOT / get("SIGNED_CONTRACT_UPLOAD_ROOT", "data/signed-contract-uploads")
         ).resolve(),

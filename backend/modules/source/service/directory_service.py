@@ -75,6 +75,11 @@ class SourceDirectory:
         """NS 创建日期（中国日期）在 start—end（含）之间的报关单 ID。"""
         return self._read(lambda connection: declaration_ids_created(connection, start, end))
 
+    def ecommerce_container_orders(self, container):
+        return self._read(
+            lambda connection: purchase_order_dao.ecommerce_container_orders(connection, container)
+        )
+
     def orders_by_number(self, order_no):
         """按子采购单号精确查找有效子采购单：[{id, order_no, customs_declaration_id}]。"""
         return self._read(lambda connection: purchase_order_dao.with_declarations(connection, exact=order_no))

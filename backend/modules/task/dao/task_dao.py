@@ -63,6 +63,25 @@ def current_ids_by_declaration(connection, declaration_id):
     return sorted(connection.execute(query).scalars())
 
 
+def ecommerce_archive_origins(connection, order_ids):
+    query = (
+        select(
+            task_lines.c.purchase_order_id,
+            tasks.c.customs_approval_id,
+            tasks.c.logistics_declaration_id,
+            tasks.c.source_scope,
+        )
+        .distinct()
+        .join(tasks, task_lines.c.task_id == tasks.c.id)
+        .where(
+            task_lines.c.purchase_order_id.in_(order_ids),
+            tasks.c.business_line == "ecommerce",
+            tasks.c.status != "superseded",
+        )
+    )
+    return [dict(row) for row in connection.execute(query).mappings()]
+
+
 def current_ids_by_orders(connection, order_ids):
     """含这些子采购单任务行的未被替代任务 ID。"""
     if not order_ids:

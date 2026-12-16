@@ -150,6 +150,20 @@ def numbers(connection, ids):
     return {row.id: row.order_no for row in connection.execute(query)}
 
 
+def ecommerce_container_orders(connection, container):
+    query = (
+        select(purchase_orders.c.id)
+        .join(logistics, logistics.c.id == purchase_orders.c.logistics_declaration_id)
+        .where(
+            purchase_orders.c.is_active.is_(True),
+            purchase_orders.c.business_line == "ecommerce",
+            logistics.c.is_active.is_(True),
+            logistics.c.container_no == container,
+        )
+    )
+    return ecommerce_heads(connection, list(connection.scalars(query)))
+
+
 def with_declarations(connection, *, exact=None, within=None):
     """有效子采购单及其有效关联报关单：exact 按单号精确查找；within 查找单号出现在该文本中的子采购单。
 
@@ -167,6 +181,11 @@ def with_declarations(connection, *, exact=None, within=None):
         purchase_orders.c.id,
         purchase_orders.c.order_no,
         purchase_orders.c.business_line,
+        purchase_orders.c.logistics_declaration_id,
+        select(suppliers.c.name)
+        .where(suppliers.c.id == purchase_orders.c.supplier_id)
+        .scalar_subquery()
+        .label("supplier_name"),
         declaration.label("customs_declaration_id"),
     ).where(purchase_orders.c.is_active.is_(True), purchase_orders.c.order_no.is_not(None))
     if exact is not None:
@@ -331,6 +350,9 @@ def line_declarations(connection, line_ids):
         select(
             purchase_order_lines.c.id,
             purchase_orders.c.order_no,
+            purchase_orders.c.id.label("order_id"),
+            purchase_orders.c.business_line,
+            purchase_orders.c.logistics_declaration_id,
             declaration.label("customs_declaration_id"),
         )
         .select_from(
@@ -340,7 +362,4 @@ def line_declarations(connection, line_ids):
         )
         .where(purchase_order_lines.c.id.in_(sorted(set(line_ids))))
     )
-    return {
-        row["id"]: {"order_no": row["order_no"], "customs_declaration_id": row["customs_declaration_id"]}
-        for row in connection.execute(query).mappings()
-    }
+    return {row["id"]: dict(row) for row in connection.execute(query).mappings()}

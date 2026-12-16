@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner
 
 from ..dto.invoice_file_dto import InvoiceFileUpload
 from ..vo.invoice_file_vo import InvoiceFileResult
@@ -16,7 +16,7 @@ def create_router(service):
     router = APIRouter(prefix="/api/matching/invoice-files", tags=["发票文件"])
 
     @router.post("/upload", response_model=InvoiceFileResult)
-    def upload(body: InvoiceFileUpload, owner: Owner):
-        return service.upload(body, owner)
+    def upload(body: InvoiceFileUpload, owner: Owner, line: BusinessLine):
+        return service.upload(body, owner, line=line)
 
     return router

@@ -15,12 +15,14 @@ from pathlib import PurePath
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.core.errors import ApiError
+from backend.core.names import supplier_filename_name
 from backend.core.write_lock import transaction
-from backend.integrations.contract_archive import document_filename
+from backend.integrations.contract_archive import document_filename, ecommerce_signed_filename
 
 from ..dao import signed_contract_dao, task_dao
 from ..policy.signed_upload_policy import MAX_FILE_BYTES
 from ..vo.signed_contract_vo import SignedUploadItem, SignedUploadResult
+from .ecommerce_archive_reader import ecommerce_archive_heads
 from .progress_service import refresh_tasks
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -36,13 +38,14 @@ def _extension(content):
 
 
 class SignedContractService:
-    def __init__(self, engine, directory, archive):
+    def __init__(self, engine, directory, archive, *, logistics_scope=""):
+        self.logistics_scope = logistics_scope
         self.engine, self.directory, self.archive = engine, directory, archive
 
     def upload(self, body, actor, *, line=None):
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传回签合同")
-        if self.archive is None or self.archive.root is None:
+        if self.archive is None or not self.archive.configured(line):
             raise ApiError(503, "合同共享盘路径尚未配置，回签合同未保存")
         return SignedUploadResult(items=[self._one(item, actor, line) for item in body.files])
 
@@ -60,7 +63,7 @@ class SignedContractService:
         """后台队列与旧上传入口共用同一匹配、归档和完结规则。"""
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传回签合同")
-        if self.archive is None or self.archive.root is None:
+        if self.archive is None or not self.archive.configured(line):
             raise ApiError(503, "合同共享盘路径尚未配置，回签合同未保存")
         result = {"filename": filename, "orderNumber": order_no}
         extension = _extension(content)
@@ -75,6 +78,8 @@ class SignedContractService:
         )
         if line:
             orders = [row for row in orders if row.get("business_line") == line]
+        if not orders and not order_no and line in (None, "ecommerce") and self.archive.ecommerce_root:
+            orders = self._match_container(PurePath(filename).stem)
         if not orders:
             reason = (
                 "未找到该子采购单号，请核对后重试"
@@ -89,11 +94,23 @@ class SignedContractService:
             )
         order = orders[0]
         result["orderNumber"] = order["order_no"]
-        if order["customs_declaration_id"] is None:
+        if order.get("business_line") != "ecommerce" and order["customs_declaration_id"] is None:
             return SignedUploadItem(
                 **result, status="unmatched", reason="该子采购单尚未关联报关单，无法确定归档文件夹"
             )
         return self._save(order, content, extension, filename, actor, result)
+
+    def _match_container(self, stem):
+        # 只识别通知附件的“柜号_供应商”格式，不按相近名称猜测。
+        container, _, name = stem.partition("_")
+        if not container or not name:
+            return []
+        rows = self.directory.ecommerce_container_orders(container)
+        return [
+            row
+            for row in rows
+            if name in (row["supplier_name"], supplier_filename_name(row["supplier_name"]))
+        ]
 
     def _match(self, stem):
         """文件名中出现的子采购单号；一个单号包含另一个时取较长者（如 X-1 与 X-10）。"""
@@ -116,16 +133,29 @@ class SignedContractService:
             raise ApiError(503, "回签合同记录读取失败，请检查业务数据库") from None
         if existing:
             return self._existing(existing, digest, result)
-        head = self.directory.declarations([order["customs_declaration_id"]]).get(
-            order["customs_declaration_id"]
-        )
-        if head is None:
-            return SignedUploadItem(
-                **result, status="unmatched", reason="所属报关单不存在，无法确定归档文件夹"
-            )
+        ecommerce = order.get("business_line") == "ecommerce"
         try:
-            filename = document_filename("回签合同", order["order_no"], extension=extension)
-            path, name = self.archive.save_file(head, filename, content)
+            if ecommerce:
+                with self.engine.connect() as connection:
+                    head = ecommerce_archive_heads(
+                        connection,
+                        {order["id"]: order["logistics_declaration_id"]},
+                        logistics_scope=self.logistics_scope,
+                    )[order["id"]]
+                filename = ecommerce_signed_filename(head, order, extension)
+                path, name = self.archive.save_ecommerce(head, filename, content)
+            else:
+                head = self.directory.declarations([order["customs_declaration_id"]]).get(
+                    order["customs_declaration_id"]
+                )
+                if head is None:
+                    return SignedUploadItem(
+                        **result, status="unmatched", reason="所属报关单不存在，无法确定归档文件夹"
+                    )
+                filename = document_filename("回签合同", order["order_no"], extension=extension)
+                path, name = self.archive.save_file(head, filename, content)
+        except SQLAlchemyError:
+            raise ApiError(503, "电商回签合同来源读取失败，请检查业务数据库") from None
         except ApiError as error:
             return SignedUploadItem(**result, status="failed", reason=error.message)
         try:
@@ -138,7 +168,8 @@ class SignedContractService:
                     connection,
                     {
                         "purchase_order_id": order["id"],
-                        "customs_declaration_id": order["customs_declaration_id"],
+                        "customs_declaration_id": None if ecommerce else order["customs_declaration_id"],
+                        "logistics_declaration_id": order["logistics_declaration_id"] if ecommerce else None,
                         "order_no": order["order_no"],
                         "original_filename": original[:255],
                         "filename": name,

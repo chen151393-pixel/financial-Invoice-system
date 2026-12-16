@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0090_task_owner_title_changes`；共 90 个迁移、89 张实体表。
+当前最新迁移：`0091_ecommerce_archives`；共 91 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -58,7 +58,7 @@
 | `task_notification_deliveries` | 企微通知执行及恢复证据 | `0022` | `0073`、`0074` | [查看](current-data-dictionary.md#task_notification_deliveries) |
 | `task_notification_group_guards` | 同群跨任务发送互斥守卫 | `0022` | — | [查看](current-data-dictionary.md#task_notification_group_guards) |
 | `task_notifications` | 供应商开票通知：每次保存一个版本 | `0001` | `0003`、`0012`、`0022` | [查看](current-data-dictionary.md#task_notifications) |
-| `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | — | [查看](current-data-dictionary.md#task_signed_contracts) |
+| `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | `0091` | [查看](current-data-dictionary.md#task_signed_contracts) |
 | `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | `0086` | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
 | `task_supplier_company_configs` | （无实体定义，代码不读写；说明见字段字典） | `0073` | `0074` | **缺失** |
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
@@ -82,7 +82,7 @@
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
 | `matching_allocations` | 发票行与子采购行的比对与分配 | `0001` | `0009`、`0014` | [查看](current-data-dictionary.md#matching_allocations) |
-| `matching_invoice_files` | 发票文件归档记录，按发票×报关单一份，不保存文件正文 | `0031` | — | [查看](current-data-dictionary.md#matching_invoice_files) |
+| `matching_invoice_files` | 发票文件归档记录，按发票×报关单一份，不保存文件正文 | `0031` | `0091` | [查看](current-data-dictionary.md#matching_invoice_files) |
 
 ### sync
 
@@ -239,3 +239,4 @@
 | [`0088_review_ecommerce_finance`](../../backend/migrations/versions/0088_review_ecommerce_finance.py) | `review_ecommerce_finance_approvals` | — | 电商独立财务审核。历史海关单审任务保留原始证据，不补录财务通过。 |
 | [`0089_task_ecommerce_owners`](../../backend/migrations/versions/0089_task_ecommerce_owners.py) | — | `task_supplier_owners` | 电商供应商按采购抬头保存分工版本。 |
 | [`0090_task_owner_title_changes`](../../backend/migrations/versions/0090_task_owner_title_changes.py) | — | `task_supplier_owners` | 供应商采购抬头分工可追加取消版本，保留既有记录。 |
+| [`0091_ecommerce_archives`](../../backend/migrations/versions/0091_ecommerce_archives.py) | — | `matching_invoice_files`、`task_signed_contracts` | 回签与进项发票区分外贸报关单和电商物流来源，保留已有归档路径。 |
