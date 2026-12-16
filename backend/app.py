@@ -607,7 +607,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         )
     )
     directory = SourceDirectory(engine)
-    archive = ContractArchive(settings.subpo_archive_root, settings.ecommerce_archive_root)
+    archive = ContractArchive.from_settings(settings)
     contract_stamps = ContractStampService(engine, app.state.identity.require_admin)
     app.include_router(contract_stamp_controller.create_router(contract_stamps))
     contracts = SourceContracts(contract_ns, ContractContextReader(engine).read, contract_stamps.read)

@@ -11,6 +11,24 @@ from dotenv import dotenv_values
 from .database import business_database_url
 
 ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ECOMMERCE_SUBDIR = Path("开票资料")
+
+
+def _archive_subdir(key, raw):
+    """仅接受相对目录，两种系统使用同一套分隔符和 SMB 文件名约束。"""
+    if not raw:
+        return Path()
+    parts = raw.replace("\\", "/").split("/")
+    if any(
+        not part
+        or part != part.strip()
+        or part.endswith(".")
+        or re.search(r'[<>:"|?*\x00-\x1f]', part)
+        or re.fullmatch(r"CON|PRN|AUX|NUL|(?:COM|LPT)[0-9¹²³]", part.split(".")[0].rstrip(), re.I)
+        for part in parts
+    ):
+        raise ValueError(f"{key} 必须为共享盘内的相对目录，例如 采购部/退税合同，不能含盘符、空段或 .、..")
+    return Path(*parts)
 
 
 @dataclass
@@ -46,6 +64,9 @@ class Settings:
     subpo_connection_file: Path | None = field(default=None, repr=False)
     subpo_archive_root: Path | None = None
     ecommerce_archive_root: Path | None = None
+    subpo_archive_subdir: Path = Path()
+    ecommerce_archive_subdir: Path = DEFAULT_ECOMMERCE_SUBDIR
+    archive_require_cifs: bool = False
     signed_upload_root: Path = ROOT / "data" / "signed-contract-uploads"
     customs_import_root: Path = ROOT / "data" / "customs-imports"
     origin: str = "http://localhost:3000"
@@ -248,6 +269,9 @@ def load_settings(source=None):
     contract_deploy = get("NETSUITE_SUBPO_CONTRACT_DEPLOY").strip()
     declaration_script = get("NETSUITE_DECLARATION_DOC_SCRIPT").strip()
     declaration_deploy = get("NETSUITE_DECLARATION_DOC_DEPLOY").strip()
+    require_cifs = get("ARCHIVE_REQUIRE_CIFS", "false")
+    if require_cifs not in ("true", "false"):
+        raise ValueError("ARCHIVE_REQUIRE_CIFS 必须为 true 或 false")
     ecommerce_root = Path(get("ECOMMERCE_ARCHIVE_ROOT")) if get("ECOMMERCE_ARCHIVE_ROOT") else None
     if ecommerce_root and not ecommerce_root.is_absolute():
         raise ValueError("ECOMMERCE_ARCHIVE_ROOT 必须为绝对路径或 UNC 共享路径")
@@ -335,6 +359,13 @@ def load_settings(source=None):
         declaration_doc_deploy=declaration_deploy,
         subpo_archive_root=archive_root,
         ecommerce_archive_root=ecommerce_root,
+        subpo_archive_subdir=_archive_subdir(
+            "NETSUITE_SUBPO_ARCHIVE_SUBDIR", get("NETSUITE_SUBPO_ARCHIVE_SUBDIR")
+        ),
+        ecommerce_archive_subdir=_archive_subdir(
+            "ECOMMERCE_ARCHIVE_SUBDIR", env.get("ECOMMERCE_ARCHIVE_SUBDIR", str(DEFAULT_ECOMMERCE_SUBDIR))
+        ),
+        archive_require_cifs=require_cifs == "true",
         signed_upload_root=(
             ROOT / get("SIGNED_CONTRACT_UPLOAD_ROOT", "data/signed-contract-uploads")
         ).resolve(),

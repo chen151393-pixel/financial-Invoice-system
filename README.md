@@ -101,4 +101,6 @@ WEB_PORT=5173
 
 合同自动归档需先执行 `npm.cmd run db:upgrade` 升级至 `0021_task_contract_jobs`，再重启后端。新审核生成的任务自动进入持久队列；失败原因在开票资料中展示，可点击“保存到共享盘”重试。升级前已有任务不批量补下载，可在原任务页手动保存。Windows 直接运行必须将 `.env` 的 `NETSUITE_SUBPO_ARCHIVE_ROOT` 设置为实际可写的绝对目录或 UNC 路径；`/mnt/invoice-contracts` 仅适用于已挂载共享盘的 Linux 环境。
 
+共享盘根目录与业务子目录分别配置。外贸使用 `NETSUITE_SUBPO_ARCHIVE_SUBDIR`（默认空），电商使用 `ECOMMERCE_ARCHIVE_SUBDIR`（默认开票资料）。见[双盘部署与验收](docs/archive-mounts.md)。
+
 2026-12-02 起，[子采购合同](backend/modules/source/README.md#子采购合同本地-excel2026-12-02)通过现有 NS 只读接口取数，在本地生成 XLSX 并沿用归档和附件流程；无需修改 NS。历史已归档 PDF 保留。本次切换无数据库迁移，后端重启后生效。

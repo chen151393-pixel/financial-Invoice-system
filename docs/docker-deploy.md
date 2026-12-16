@@ -113,6 +113,8 @@ systemctl status nas-tunnel --no-pager
 
 ### ECS：挂载共享盘
 
+**已有外贸挂载、需要增加电商盘的服务器**请使用[双盘部署与验收](archive-mounts.md)及[Compose 双盘配置](../compose.archives.example.yaml)。以下单盘示例只适用于初次配置外贸盘。不要覆盖已有的凭据、覆盖文件或重复添加挂载项。
+
 **3. 准备挂载点并锁定为不可写**
 
 ```bash

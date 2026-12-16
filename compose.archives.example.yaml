@@ -1,0 +1,19 @@
+# 仅在两个 CIFS 共享盘都已挂载的 Linux 服务器使用。
+# 合并到服务器的 compose.override.yaml。保留已有的其他服务和配置。
+services:
+  app:
+    environment:
+      ARCHIVE_REQUIRE_CIFS: "true"
+    volumes:
+      - type: bind
+        source: /mnt/invoice-contracts
+        target: /mnt/invoice-contracts
+        bind:
+          create_host_path: false
+          propagation: rslave
+      - type: bind
+        source: /mnt/ecommerce
+        target: /mnt/ecommerce
+        bind:
+          create_host_path: false
+          propagation: rslave

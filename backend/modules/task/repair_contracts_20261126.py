@@ -13,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.config import load_settings
 from backend.core.database import make_business_engine
 from backend.core.errors import ApiError
-from backend.integrations.contract_archive import ContractArchive
+from backend.integrations.contract_archive import ContractArchive, require_cifs_mount
 from backend.integrations.netsuite.client import NetSuite
 from backend.integrations.netsuite.subpo_contract import connection_settings
 from backend.modules.source.public import SourceDirectory, SubpoContractSource
@@ -49,15 +49,7 @@ def ensure_archive(root):
     if root is None or not root.resolve(strict=True).is_dir():
         raise ApiError(503, "共享目录尚未配置或不可访问")
     if sys.platform == "linux":
-        # 生产共享盘通过 CIFS 挂载；避免未挂载时误写容器本地空目录。
-        mounted = []
-        for line in Path("/proc/self/mountinfo").read_text().splitlines():
-            before, after = line.split(" - ", 1)
-            mount = Path(before.split()[4].replace("\\040", " ").replace("\\134", "\\"))
-            if root.resolve().is_relative_to(mount):
-                mounted.append((len(mount.parts), after.split()[0]))
-        if not mounted or max(mounted)[1] not in {"cifs", "smb3"}:
-            raise ApiError(503, "当前共享目录不在 CIFS/SMB 挂载上，已停止；请先恢复共享盘挂载")
+        require_cifs_mount(root.resolve(strict=True))
 
 
 def identity(engine, settings):
@@ -65,7 +57,7 @@ def identity(engine, settings):
         "host": engine.url.host,
         "port": engine.url.port,
         "database": engine.url.database,
-        "archiveRoot": str(settings.subpo_archive_root.resolve()),
+        "archiveRoot": str((settings.subpo_archive_root / settings.subpo_archive_subdir).resolve()),
     }
 
 
@@ -172,7 +164,7 @@ def main():
         if reason := contracts.unavailable_reason():
             raise ApiError(503, reason)
         service = ContractRecoveryService(
-            engine, SourceDirectory(engine), contracts, ContractArchive(settings.subpo_archive_root)
+            engine, SourceDirectory(engine), contracts, ContractArchive.from_settings(settings)
         )
         # 同一运维计划互斥，同时保留每份合同与网页/后台共用的互斥锁。
         with contract_lock(engine, "recovery:" + str(run_dir)) as acquired:

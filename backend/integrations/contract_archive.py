@@ -1,6 +1,6 @@
 """采购合同共享盘归档；先完整写临时文件，再无覆盖地发布。
 
-外贸：<根目录>/<YYYY年MM月>/<CD号_真实报关单号>/<子采购单号>_<供应商>_<真实报关单号>.xlsx（兼容既有 PDF、XLS），
+外贸：<挂载根目录>/<可选业务目录>/<YYYY年MM月>/<CD号_真实报关单号>/<子采购单号>_<供应商>_<真实报关单号>.xlsx（兼容既有 PDF、XLS），
 月份取 NS 报关单创建时间（中国时间）。同一报关单的其他单据以后放入同一文件夹，文件名以单据类型开头区分。
 """
 
@@ -11,6 +11,7 @@ import uuid
 from datetime import timedelta, timezone
 from pathlib import Path
 
+from backend.core.config import DEFAULT_ECOMMERCE_SUBDIR
 from backend.core.errors import ApiError
 from backend.core.names import supplier_filename_name
 
@@ -63,13 +64,13 @@ def month_folder(created_at):
     return f"{day.year}年{day.month:02d}月"
 
 
-def ecommerce_folder(head):
+def ecommerce_folder(head, subdir=DEFAULT_ECOMMERCE_SUBDIR):
     day = head.get("export_on")
     parts = [_clean(head.get(key)) for key in ("container_no", "company", "record_no")]
     if not day or not all(parts):
         raise ApiError(409, "电商归档缺少出口日期、柜号、报关抬头或真实报关单号，请核对海关回执与物流资料")
     name = _bounded("_".join(parts), "电商归档目录名称过长，请核对柜号、抬头及报关单号")
-    return Path("开票资料") / f"{day.year}年{day.month:02d}月" / name
+    return subdir / f"{day.year}年{day.month:02d}月" / name
 
 
 def ecommerce_signed_filename(head, order, extension):
@@ -80,8 +81,41 @@ def ecommerce_signed_filename(head, order, extension):
     return _bounded("_".join(names) + extension, "电商回签合同文件名过长")
 
 
+def require_cifs_mount(path):
+    """取实际覆盖目标目录的最深挂载，防止隧道未恢复时误写本地磁盘。"""
+    mounts = []
+    for line in Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines():
+        before, after = line.split(" - ", 1)
+        mount = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), before.split()[4]))
+        if path.is_relative_to(mount):
+            mounts.append((len(mount.parts), after.split()[0]))
+    if not mounts or max(mounts, key=lambda row: row[0])[1] not in {"cifs", "smb3"}:
+        raise ApiError(503, "归档目录未挂载 CIFS/SMB 共享盘，未写入；请检查挂载后重试")
+
+
 class ContractArchive:
-    def __init__(self, root, ecommerce_root=None):
+    @classmethod
+    def from_settings(cls, settings):
+        return cls(
+            settings.subpo_archive_root,
+            settings.ecommerce_archive_root,
+            trade_subdir=settings.subpo_archive_subdir,
+            ecommerce_subdir=settings.ecommerce_archive_subdir,
+            require_cifs=settings.archive_require_cifs,
+        )
+
+    def __init__(
+        self,
+        root,
+        ecommerce_root=None,
+        *,
+        trade_subdir=Path(),
+        ecommerce_subdir=DEFAULT_ECOMMERCE_SUBDIR,
+        require_cifs=False,
+    ):
+        self.trade_subdir = Path(trade_subdir)
+        self.ecommerce_subdir = Path(ecommerce_subdir)
+        self.require_cifs = require_cifs
         self.ecommerce_root = Path(ecommerce_root) if ecommerce_root else None
         self.root = Path(root) if root else None
 
@@ -103,7 +137,8 @@ class ContractArchive:
         if self.root is None:
             raise ApiError(503, "合同共享盘路径尚未配置，合同未归档")
         relative = (
-            Path(month_folder(declaration.get("created_at")))
+            self.trade_subdir
+            / month_folder(declaration.get("created_at"))
             / declaration_folder(declaration.get("record_no"), declaration.get("declaration_no"))
         )
         return self._write(self.root, relative, filename, content)
@@ -112,7 +147,7 @@ class ContractArchive:
         if self.ecommerce_root is None:
             raise ApiError(503, "电商共享盘路径尚未配置，文件未归档")
         return self._write(
-            self.ecommerce_root, ecommerce_folder(head), filename, content
+            self.ecommerce_root, ecommerce_folder(head, self.ecommerce_subdir), filename, content
         )
 
     def _write(self, root, relative, filename, content):
@@ -135,6 +170,8 @@ class ContractArchive:
             folder = (root / relative).resolve()
             if not folder.is_relative_to(root):
                 raise ApiError(409, "归档目录超出指定共享盘，未写入")
+            if self.require_cifs:
+                require_cifs_mount(folder)
             folder.mkdir(parents=True, exist_ok=True)
             target = (folder / filename).resolve()
             if not target.is_relative_to(root) or target.parent != folder.resolve():
