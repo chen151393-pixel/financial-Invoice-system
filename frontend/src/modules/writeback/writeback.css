@@ -151,3 +151,16 @@
   align-items: center;
   cursor: pointer;
 }
+
+.wb-prepare .wb-po-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.wb-prepare .wb-po-error {
+  color: var(--color-danger-text);
+}
+.wb-prepare .wb-po-group .wb-check:has(input:disabled) {
+  cursor: default;
+}

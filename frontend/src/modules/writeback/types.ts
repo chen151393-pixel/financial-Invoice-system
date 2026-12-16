@@ -87,6 +87,21 @@ export interface BillSplit {
   billId: string;
   amount: string;
 }
+export interface AllocationProgress {
+  allowed: boolean;
+  reason: string;
+  groups: {
+    orderKey: string;
+    parentOrderNo: string;
+    amount: string;
+    automaticBillId: string | null;
+    assigned: string;
+    remaining: string;
+    status: string;
+    reason: string;
+  }[];
+}
+
 export interface Plan {
   allocations?: TargetLine[];
   billSplits?: BillSplit[];
@@ -100,6 +115,7 @@ export interface Plan {
 export interface TaskDetail extends TaskSummary {
   allocations: SourceAllocation[];
   orders: SourceOrder[];
+  allocationProgress?: AllocationProgress | null;
   candidates: {
     queryId: string;
     readCompletedAt: string;

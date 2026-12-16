@@ -89,7 +89,7 @@ class QueryService:
                                 require_capacity({**resolved, "candidates": result})
                                 state, reason = (
                                     "needs_confirmation",
-                                    "同一原 PO 有多张账单，请采购人员选择对应账单并分配金额",
+                                    "请按原 PO 分配金额，已自动匹配的账单无需操作",
                                 )
                             else:
                                 reason = "原 PO 及供应商账单已核实"

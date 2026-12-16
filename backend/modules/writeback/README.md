@@ -10,9 +10,11 @@
 
 - 只接受同一版本已完成海关及财务审核、整票匹配审核完成的电商来源。按物流环境、报关版本、报关项和箱单行取马帮采购单号与自定义单号，核实供应商和抬头。缺少映射的发票通过发票检查接口返回原因，不能入队。
 - `source` 在事务外用马帮自定义单号精确查 NS 母单，再按内部 ID 批查供应商账单。首次查询核实连接账套、供应商、单号、子公司，绑定真实账套和供应商。原始审核快照保留本地身份。回写详情的 `orders[].mabangId` 为马帮采购单号，`parentOrderNo` 为自定义单号，`parentOrderId` 仅在查到 NS 母单后显示。电商 `orders[].subPurchaseOrderId` 是页面分组键，不发送给 NS。
-- 一份合同可有多张原 PO，按合同与原 PO 分组保留逐条审核来源。母单缺失、重复或身份不一致时拦截，无账单等待重查。每张母单都仅有一张账单时沿用原校验和自动方案。有多张账单时，具备电商回写页面权限的采购员、采购主管或管理员可手动选择一张或多张。原先因多账单被拦截的任务需要重新查询账单。
-- 电商调用 `POST /api/writeback/tasks/{id}/confirm`，提交当前 `revision`、UUID `requestId`、`confirmScope: true`、选填的 `evidence` 和 `billSplits: [{orderKey, billId, amount}]`。分组键取 `orders[].subPurchaseOrderId`，账单 ID 取该组的 `eligibleBillIds`，金额为正十进制字符串，最多两位小数。不能同时提交外贸的 `orders` 或 `allocations`。
-- 服务端校验原 PO、供应商、抬头、币种、审批与作废状态、同号登记及可收金额。组内账单不能重复，每组分配合计须等于本次审核金额，整票最多 20 张不同账单。跨组合用同一账单时合并核算额度，预览和 NS 请求按账单汇总。分组金额不推断到 SKU 或发货批次。
+- 一份合同可有多张原 PO。每张子采购单按原 PO 汇总已审核的发票分配明细，固定该 PO 本次应分金额。原 PO 身份不明时拦截，缺账单时等待重查，某张原 PO 可用额度不足时不能借用其他 PO 的额度。不同合同使用相同账单时仍按账单合计校验余额。
+- 若所有原 PO 都只有一张账单且校验通过，沿用原自动方案。进入人工分配时，后端自动匹配每组唯一可用的账单并填入应分金额，采购专员、采购主管或管理员仅需对多选项分配。可用账单须属于该 PO、供应商及采购公司，且已批准、未作废、人民币、有余额、未指定其他 NS 子采购。查询不占用额度。
+- `GET /api/writeback/tasks/{id}` 对可确认的电商任务返回初始 `allocationProgress`。输入后调用 `POST /api/writeback/tasks/{id}/allocation-progress`，提交当前 `revision` 和 `billSplits: [{orderKey, billId, amount}]`。其中分组键取 `orders[].subPurchaseOrderId`，账单取对应 `eligibleBillIds`，金额为十进制字符串。草稿可留空，试算只读取本地候选，不写库、不访问 NS。
+- 试算响应含 `allowed/reason` 及 `groups[]`。每组返回 `orderKey/parentOrderNo`、自动账单 `automaticBillId`、应分 `amount`、已分 `assigned`、剩余 `remaining`（负数表示超分）及 `status/reason`。同组不能重复选账单，整票至多 20 张不同账单。
+- `POST /api/writeback/tasks/{id}/confirm` 额外要求 UUID `requestId`、`confirmScope: true`，可选 `evidence`。提交时每笔金额须为正数且至多两位小数。自动匹配项可随人工项提交，省略时由后端补齐。后端重新检查版本、来源、同号发票、逐 PO 金额、共享余额及整票合计。旧方案若曾跨原 PO 调剂，预览确认与执行会被拦截，须重新查询并分配，既有审计保留。
 - 手动分配只冻结方案，须另行确认预览。确认后沿用写入开关、白名单、目标锁、审计及未知结果处理。历史补扫仍需确认预览。
 - 隔离测试见 [电商回写](../../tests/test_ecommerce_writeback.py)。正式账套的可见性与真实写入须独立验收。
 

@@ -594,7 +594,7 @@ test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提�
   );
   const html = render(Form, { task: current, busy: false, ...handlers });
   assert.match(html, /按原 PO 分配账单/);
-  assert.match(html, /本次应分 100.50 元/);
+  assert.match(html, /应分 100.50 元/);
   assert.match(html, /选择 TEST-BILL/);
   assert.match(html, /选择 另一张账单/);
   assert.doesNotMatch(html, /不可选账单/);
@@ -621,4 +621,52 @@ test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提�
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("电商混合分配按原 PO 展示后端核算结果，唯一账单已勾选并锁定", async (t) => {
+  const current = task({ businessLine: "ecommerce" });
+  const first = current.orders[0];
+  first.eligibleBillIds = ["9", "10"];
+  current.orders.push({
+    ...first,
+    subPurchaseOrderId: "201",
+    parentOrderNo: "PO-2",
+    amount: "110044.00",
+    eligibleBillIds: ["11"],
+  });
+  const [bill] = current.candidates.purchaseOrders[0].bills;
+  current.candidates.purchaseOrders[0].bills.push({ ...bill, billId: "10", billNumber: "手动二" });
+  current.candidates.purchaseOrders.push({
+    id: "101",
+    bills: [
+      { ...bill, billId: "11", billNumber: "唯一账单", purchaseOrderId: "101", purchaseOrderNo: "PO-2" },
+    ],
+  });
+  current.allocationProgress = {
+    allowed: false,
+    reason: "金额不足",
+    groups: [
+      { orderKey: "200", automaticBillId: null, assigned: "50.00", remaining: "50.50", status: "待分配" },
+      {
+        orderKey: "201",
+        automaticBillId: "11",
+        assigned: "110044.00",
+        remaining: "0.00",
+        status: "自动匹配",
+      },
+    ],
+  };
+  const html = render(Form, { task: current, busy: false, ...handlers });
+  assert.match(html, /已分 50.00 元/);
+  assert.match(html, /剩余 50.50 元/);
+  assert.match(html, /自动匹配/);
+  assert.match(html, /<input[^>]*选择 唯一账单[^>]*disabled[^>]*checked/);
+  assert.match(html, /<input[^>]*唯一账单 分配金额[^>]*disabled[^>]*value="110044.00"/);
+  const lines = [{ orderKey: "200", billId: "9", amount: "50.00" }];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "/api/writeback/tasks/1/allocation-progress");
+    assert.deepEqual(JSON.parse(options.body), { revision: 3, billSplits: lines });
+    return Response.json(current.allocationProgress);
+  });
+  assert.deepEqual(await api.allocationProgress("1", 3, lines), current.allocationProgress);
 });

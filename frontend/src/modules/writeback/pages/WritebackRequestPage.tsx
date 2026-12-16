@@ -149,7 +149,7 @@ export function TaskContent({
             task.candidates
               ? `读取完成：${task.candidates.readCompletedAt}；该额度仅为查询结果，尚未预留。`
               : task.businessLine === "ecommerce"
-                ? "按马帮自定义单号查询 NS 母采购单。同一原 PO 有多张账单时，由采购人员选择并分配金额。"
+                ? "按马帮自定义单号查询 NS 母采购单。唯一可用账单自动匹配，其他账单由采购人员按原 PO 分配。"
                 : "先查询账单，再确认归属和金额。"
           }
         />
@@ -194,7 +194,13 @@ export function TaskContent({
         )}
       </Card>
       {task.actions.confirm && (
-        <PlanForm key={task.revision} task={task} busy={busy} error={assignmentError} onConfirm={onConfirm} />
+        <PlanForm
+          key={task.id + "-" + task.revision}
+          task={task}
+          busy={busy}
+          error={assignmentError}
+          onConfirm={onConfirm}
+        />
       )}
       {task.plan && (
         <Card>

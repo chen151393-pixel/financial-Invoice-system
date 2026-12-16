@@ -9,7 +9,8 @@ from backend.modules.identity.public import actor_names
 from backend.modules.matching.public import read_writeback_snapshot, writeback_invoice_ids
 
 from ..dao import audit_dao, plan_dao, request_dao, task_dao
-from ..policy.ecommerce_assignment import can_assign, validate_splits
+from ..policy.ecommerce_assignment import allocation_progress, can_assign, validate_splits
+from ..policy.ecommerce_policy import require_account
 from ..policy.list_policy import GROUP_STATES, group_counts
 from ..policy.order_policy import expand_orders
 from ..policy.plan_policy import validate_plan
@@ -116,6 +117,21 @@ class TaskService:
             for invoice_id in ids:
                 enqueue(connection, invoice_id, "system", historical=True)
         return ids[-1] if ids else 0
+
+    def allocation_progress(self, task_id, body, actor, *, roles=()):
+        """仅计算草稿。点击确认时重新核实审核快照、版本、归属及金额。"""
+        require_user(actor)
+        if not can_assign(roles):
+            raise ApiError(403, "仅已授权的采购人员或管理员可分配电商账单")
+        with self.engine.connect() as connection:
+            task = self.require_task(connection, task_id)
+        if task["business_line"] != "ecommerce":
+            raise ApiError(409, "只有电商回写支持按原 PO 试算")
+        if task["state"] != "needs_confirmation" or task["revision"] != body.revision:
+            raise ApiError(409, "任务或候选版本已变化，请刷新后重试")
+        require_account(task, self.account)
+        progress, _ = allocation_progress(task, [item.model_dump() for item in body.billSplits])
+        return progress
 
     def confirm(self, task_id, body, actor, *, roles=()):
         require_user(actor)

@@ -1,5 +1,14 @@
 import { http } from "../../shared/api/http";
-import type { ConfirmBody, InvoiceReadiness, ResolveBody, TaskDetail, TaskList, TaskQuery } from "./types";
+import type {
+  AllocationProgress,
+  BillSplit,
+  ConfirmBody,
+  InvoiceReadiness,
+  ResolveBody,
+  TaskDetail,
+  TaskList,
+  TaskQuery,
+} from "./types";
 
 export const listTasks = (query: TaskQuery, signal?: AbortSignal) =>
   http<TaskList>(
@@ -11,6 +20,18 @@ export const listTasks = (query: TaskQuery, signal?: AbortSignal) =>
 export const getTask = (id: string) => http<TaskDetail>(`/writeback/tasks/${encodeURIComponent(id)}`);
 export const refreshTask = (id: string, revision: number) =>
   http<TaskDetail>(`/writeback/tasks/${encodeURIComponent(id)}/refresh`, "POST", { revision });
+export const allocationProgress = (
+  id: string,
+  revision: number,
+  billSplits: BillSplit[],
+  signal?: AbortSignal,
+) =>
+  http<AllocationProgress>(
+    `/writeback/tasks/${encodeURIComponent(id)}/allocation-progress`,
+    "POST",
+    { revision, billSplits },
+    signal,
+  );
 export const confirmPlan = (id: string, body: ConfirmBody) =>
   http<TaskDetail>(`/writeback/tasks/${encodeURIComponent(id)}/confirm`, "POST", body);
 export const confirmPreview = (id: string, revision: number) =>

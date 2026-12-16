@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, CardHeader, Field } from "../../../shared/components/ui";
 import { subsidiaryLabel } from "../bill-labels";
+import { useAllocationProgress } from "../hooks/useAllocationProgress";
 import { EcommerceBillFields } from "./EcommerceBillFields";
 import type { BillSplit, ConfirmBody, TaskDetail } from "../types";
 
@@ -17,9 +18,12 @@ export function PlanForm({
 }) {
   const ecommerce = task.businessLine === "ecommerce";
   const [splits, setSplits] = useState<BillSplit[]>([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const progress = useAllocationProgress(task, splits);
+  const canSubmit =
+    confirmed && !busy && task.actions.confirm && (!ecommerce || progress.result?.allowed === true);
   const [selectedBills, setSelectedBills] = useState<Record<string, string>>({});
   const [evidence, setEvidence] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const requestId = useRef("");
   const bills = task.candidates?.purchaseOrders.flatMap((order) => order.bills) ?? [];
   return (
@@ -28,7 +32,7 @@ export function PlanForm({
         title={ecommerce ? "按原 PO 分配账单" : "确认账单分配"}
         description={
           ecommerce
-            ? "每组可勾选一张或多张账单。首张默认填入本组应分金额，分摊时请调整各张金额，最多保留两位小数。合计须等于本组应分金额。"
+            ? "唯一可用账单已自动匹配。其余原 PO 可选一张或多张账单，各自分配金额须与应分金额一致。"
             : "每张子采购单选择一张账单；同一账单的金额汇总回写。"
         }
       />
@@ -37,7 +41,7 @@ export function PlanForm({
           className="wb-plan-fields"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!confirmed || busy) return;
+            if (!canSubmit) return;
             requestId.current ||= crypto.randomUUID();
             onConfirm({
               requestId: requestId.current,
@@ -45,7 +49,22 @@ export function PlanForm({
               confirmScope: true,
               evidence,
               ...(ecommerce
-                ? { billSplits: splits }
+                ? {
+                    billSplits: [
+                      ...splits,
+                      ...(progress.result?.groups.flatMap((group) =>
+                        group.automaticBillId
+                          ? [
+                              {
+                                orderKey: group.orderKey,
+                                billId: group.automaticBillId,
+                                amount: group.amount,
+                              },
+                            ]
+                          : [],
+                      ) ?? []),
+                    ],
+                  }
                 : {
                     orders: task.orders.map(({ subPurchaseOrderId }) => ({
                       subPurchaseOrderId,
@@ -61,6 +80,7 @@ export function PlanForm({
               <EcommerceBillFields
                 task={task}
                 selections={splits}
+                progress={progress.result}
                 onChange={(next) => {
                   requestId.current = "";
                   setConfirmed(false);
@@ -125,12 +145,21 @@ export function PlanForm({
                 ? "已核对采购抬头、原 PO、对应账单和各张分配金额"
                 : "已核实票面购买方对应的实际 NS 子公司，以及各账单和子采购的归属"}
             </label>
+            {ecommerce && progress.error && (
+              <Alert title="暂时无法核算金额" tone="warning">
+                {progress.error}{" "}
+                <Button type="button" onClick={progress.retry}>
+                  重新核算
+                </Button>
+              </Alert>
+            )}
+            {ecommerce && progress.result && !progress.result.allowed && (
+              <span role="status" className="wb-secondary">
+                {progress.result.reason}
+              </span>
+            )}
             {error && <Alert title="操作未完成">{error}</Alert>}
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={!confirmed || !task.actions.confirm || (ecommerce && !splits.length)}
-            >
+            <Button variant="primary" type="submit" disabled={!canSubmit}>
               {ecommerce ? "确认分配并生成预览" : "确认并冻结方案"}
             </Button>
           </fieldset>

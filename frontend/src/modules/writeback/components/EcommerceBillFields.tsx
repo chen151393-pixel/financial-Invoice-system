@@ -1,19 +1,25 @@
-import { DataTable } from "../../../shared/components/ui";
-import type { BillSplit, TaskDetail } from "../types";
+import { Badge, DataTable } from "../../../shared/components/ui";
+import type { AllocationProgress, BillSplit, TaskDetail } from "../types";
 
 interface Props {
   task: TaskDetail;
   selections: BillSplit[];
+  progress?: AllocationProgress | null;
   onChange: (items: BillSplit[]) => void;
 }
 
-export function EcommerceBillFields({ task, selections, onChange }: Props) {
+export function EcommerceBillFields({ task, selections, onChange, progress }: Props) {
   const bills = new Map(
     task.candidates?.purchaseOrders.flatMap((po) => po.bills.map((bill) => [bill.billId, bill] as const)),
   );
   return task.orders.map((order) => {
     const orderKey = order.subPurchaseOrderId;
-    const selected = selections.filter((line) => line.orderKey === orderKey);
+    const initial = task.allocationProgress?.groups.find((row) => row.orderKey === orderKey);
+    const automatic = initial?.automaticBillId;
+    const summary = automatic ? initial : progress?.groups.find((row) => row.orderKey === orderKey);
+    const selected = automatic
+      ? [{ orderKey, billId: automatic, amount: order.amount }]
+      : selections.filter((line) => line.orderKey === orderKey);
     const options = order.eligibleBillIds.flatMap((id) => bills.get(id) ?? []);
     const label = order.orderNo + " / " + order.parentOrderNo;
     function change(billId: string, amount: string | null) {
@@ -31,8 +37,26 @@ export function EcommerceBillFields({ task, selections, onChange }: Props) {
               {order.mabangId && <> · 马帮 {order.mabangId}</>}
             </span>
           </div>
-          <strong>本次应分 {order.amount} 元</strong>
+          <div className="wb-po-totals" aria-live="polite">
+            <strong>应分 {order.amount} 元</strong>
+            <span>已分 {summary ? summary.assigned + " 元" : "—"}</span>
+            <span>剩余 {summary ? summary.remaining + " 元" : "—"}</span>
+            <Badge
+              tone={
+                summary?.reason
+                  ? "danger"
+                  : automatic
+                    ? "info"
+                    : summary?.status === "已完成"
+                      ? "success"
+                      : "warning"
+              }
+            >
+              {summary?.status ?? "待核算"}
+            </Badge>
+          </div>
         </div>
+        {summary?.reason && <span className="wb-po-error">{summary.reason}</span>}
         <DataTable
           label={label + " 的可选账单"}
           rows={options}
@@ -47,6 +71,7 @@ export function EcommerceBillFields({ task, selections, onChange }: Props) {
                   <input
                     type="checkbox"
                     aria-label={label + " 选择 " + bill.billNumber}
+                    disabled={!!automatic}
                     checked={selected.some((line) => line.billId === bill.billId)}
                     onChange={(event) =>
                       change(bill.billId, event.target.checked ? (selected.length ? "" : order.amount) : null)
@@ -73,7 +98,7 @@ export function EcommerceBillFields({ task, selections, onChange }: Props) {
                     aria-label={label + " " + bill.billNumber + " 分配金额"}
                     type="text"
                     inputMode="decimal"
-                    disabled={!item}
+                    disabled={!item || !!automatic}
                     required
                     placeholder={item ? "请输入金额" : "未选择"}
                     value={item?.amount ?? ""}

@@ -10,7 +10,7 @@ import pytest
 from backend.core.errors import ApiError
 from backend.modules.source.entity import logistics_declarations
 from backend.modules.source.service.vendor_bill_query_service import VendorBillQueryService
-from backend.modules.writeback.dto.task_dto import ConfirmPlan, ConfirmPreview
+from backend.modules.writeback.dto.task_dto import AllocationDraft, ConfirmPlan, ConfirmPreview
 from backend.modules.writeback.policy.write_gate import WriteGate
 from backend.modules.writeback.service.execute_service import ExecuteService
 from backend.modules.writeback.service.query_service import QueryService
@@ -246,7 +246,8 @@ def test_purchase_bill_selection_guards(ecommerce):
         ([("100", "300", "700"), ("100", "300", "800"), other], "重复"),
         ([("100", "300", "0"), other], "正数"),
         ([("100", "300", "1499.99"), other], "应分"),
-        ([("100", "300", "1500")], "应分"),
+        ([("100", "300", "1900"), ("101", "301", "1100")], "应分"),
+        ([("100", "300", "1500"), ("101", "301", "1499")], "应分"),
         ([("100", "300", "2001"), other], "超过"),
     ]:
         with pytest.raises(ApiError, match=reason):
@@ -294,3 +295,47 @@ def test_mysql_competing_ecommerce_bill_selections(engine, ecommerce):
     selected = "300" if results[0] == "needs_preview" else "999"
     assert {item["billId"] for item in task["request"]["preview"]} == {selected, "301"}
     assert sum(event["action"] == "plan_confirmed" for event in task["audit"]) == 1
+
+
+def test_mixed_po_progress_and_confirmation(ecommerce):
+    case = ecommerce
+    task, selection = multi_bill(case)
+    manual, automatic = sorted(
+        task["allocationProgress"]["groups"], key=lambda row: row["parentOrderNo"], reverse=True
+    )
+    assert manual["automaticBillId"] is None and manual["remaining"] == "1500.00"
+    assert automatic["automaticBillId"] == "301" and automatic["assigned"] == "1500.00"
+    assert automatic["status"] == "自动匹配" and automatic["remaining"] == "0.00"
+
+    def progress(value, roles=("purchaser",), revision=task["revision"]):
+        body = AllocationDraft(
+            revision=revision,
+            billSplits=[
+                {"orderKey": manual["orderKey"], "billId": "300", "amount": "850"},
+                {"orderKey": manual["orderKey"], "billId": "999", "amount": value},
+            ],
+        )
+        return case.tasks.allocation_progress(case.task_id, body, USER, roles=roles)
+
+    for value, remaining in [("649.99", "0.01"), ("650.01", "-0.01"), ("", "650.00"), ("650.001", "650.00")]:
+        trial = progress(value)
+        assert not trial["allowed"]
+        row = next(r for r in trial["groups"] if r["orderKey"] == manual["orderKey"])
+        assert row["remaining"] == remaining
+    assert progress("650")["allowed"]
+    with pytest.raises(ApiError, match="采购人员"):
+        progress("650", roles=("viewer",))
+    with pytest.raises(ApiError, match="版本"):
+        progress("650", revision=task["revision"] + 1)
+    unchanged = case.tasks.get(case.task_id)
+    assert not unchanged["plan"] and not unchanged["request"] and unchanged["revision"] == task["revision"]
+    selected = selection(("100", "300", "850"), ("100", "999", "650"))
+    result = case.tasks.confirm(case.task_id, selected, USER, roles={"purchaser"})
+    assert result["state"] == "needs_preview" and result["actions"]["confirmPreview"]
+    assert {(r["billId"], r["amount"]) for r in result["request"]["preview"]} == {
+        ("300", "850.00"),
+        ("999", "650.00"),
+        ("301", "1500.00"),
+    }
+    with pytest.raises(ApiError, match="版本"):
+        progress("650")

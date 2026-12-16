@@ -5,7 +5,7 @@ from typing import Annotated
 from backend.core.dependencies import BusinessLine, Owner, check_line
 from fastapi import APIRouter, Path, Query, Request
 
-from ..dto.task_dto import ConfirmPlan, ConfirmPreview, ResolveWrite, RevisionBody, TaskQuery
+from ..dto.task_dto import AllocationDraft, ConfirmPlan, ConfirmPreview, ResolveWrite, RevisionBody, TaskQuery
 
 Id = Annotated[int, Path(ge=1, le=2**63 - 1)]
 
@@ -31,6 +31,13 @@ def create_router(tasks, queries, executor, repairs):
     def refresh(request: Request, task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
         tasks.check_task_line(task_id, line)
         return queries.refresh(task_id, body.revision, owner, roles=session_roles(request))
+
+    @router.post("/tasks/{task_id}/allocation-progress")
+    def allocation_progress(
+        request: Request, task_id: Id, body: AllocationDraft, owner: Owner, line: BusinessLine
+    ):
+        tasks.check_task_line(task_id, line)
+        return tasks.allocation_progress(task_id, body, owner, roles=session_roles(request))
 
     @router.post("/tasks/{task_id}/confirm")
     def confirm(request: Request, task_id: Id, body: ConfirmPlan, owner: Owner, line: BusinessLine):

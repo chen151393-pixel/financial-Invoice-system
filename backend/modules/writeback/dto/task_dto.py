@@ -49,9 +49,17 @@ class OrderTarget(StrictModel):
     billId: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,19}$")]
 
 
-class BillSplit(StrictModel):
+class DraftSplit(StrictModel):
     orderKey: Annotated[str, Field(min_length=1, max_length=500)]
     billId: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,19}$")]
+    amount: str = Field(max_length=64)
+
+
+class AllocationDraft(RevisionBody):
+    billSplits: list[DraftSplit] = Field(max_length=500)
+
+
+class BillSplit(DraftSplit):
     amount: Annotated[str, Field(pattern=r"^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,2})?$")]
 
 

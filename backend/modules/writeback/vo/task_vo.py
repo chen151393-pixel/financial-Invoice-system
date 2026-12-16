@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from backend.core.errors import ApiError
 
-from ..policy.ecommerce_assignment import can_assign, require_frozen_targets
+from ..policy.ecommerce_assignment import allocation_progress, can_assign, require_frozen_targets
 from ..policy.ecommerce_policy import require_account
 from ..policy.list_policy import GROUP_STATES
 from ..policy.registration_policy import require_clear_registration
@@ -133,6 +133,9 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None, *, roles=(
         "reason": plan_issue or task["reason"],
         "allocations": rows,
         "orders": orders(task),
+        "allocationProgress": allocation_progress(task, [])[0]
+        if confirm and task["business_line"] == "ecommerce"
+        else None,
         "invoice": snapshot["invoice"],
         "candidates": candidates_view(task),
         "plan": plan_view(task, plan, names),
