@@ -111,7 +111,7 @@ export function EcommerceFinanceDialog({
     >
       <div className="fr-purchase-dialog__body">
         {saved ? (
-          <Alert tone="success">{saved.finance.reason}，已生成开票任务。</Alert>
+          <Alert tone="success">{saved.finance.reason}</Alert>
         ) : (
           <>
             {finance && (

@@ -179,13 +179,13 @@ test("电商双审后缺任务时显示恢复入口，办理中禁用操作", ()
       reason: "任务缺失",
     },
   };
-  const render = (busy) =>
+  const render = (busy, row = receipt) =>
     renderToStaticMarkup(
       createElement(
         "table",
         null,
         createElement(ReceiptRow, {
-          receipt,
+          receipt: row,
           busy,
           open: false,
           batch: false,
@@ -202,6 +202,19 @@ test("电商双审后缺任务时显示恢复入口，办理中禁用操作", ()
   assert.match(html, /恢复开票任务/);
   assert.doesNotMatch(html, /等待财务审核/);
   assert.match(render(true), /disabled=""[^>]*>恢复开票任务/);
+  const exempt = render(false, {
+    ...receipt,
+    approval: { ...receipt.approval, allowed: false },
+    approvalProgress: {
+      ...receipt.approvalProgress,
+      status: "not_required",
+      label: "无需开票",
+      nextStep: "details",
+      reason: "该电商采购抬头无需开票",
+    },
+  });
+  assert.match(exempt, /无需开票/);
+  assert.doesNotMatch(exempt, /恢复开票任务|查看任务/);
 });
 
 const job = (status, extra = {}) => ({

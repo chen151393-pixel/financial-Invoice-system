@@ -12,6 +12,7 @@ from backend.modules.source.public import (
     declaration_refs_by_number,
     declarations_by_number,
     digest,
+    logistics_basis_versions,
     logistics_invoicing_issues_by_ids,
     snapshot,
     snapshots,
@@ -20,6 +21,7 @@ from backend.modules.source.public import (
 from ..dao import customs_approval_dao, customs_receipt_dao
 from ..policy.customs_match_policy import AUTO_RULE, auto_review, compare, compare_logistics
 from ..policy.customs_origin_policy import approval_origin_reason, receipt_origin
+from ..policy.ecommerce_invoicing_policy import ecommerce_invoicing_reason
 from ..public import EcommerceApproved, EcommerceReceiptLine
 from ..vo.customs_receipt_vo import CustomsApproval, CustomsApproveOutcome, CustomsApproveResult
 from .task_release_service import release_if_ready
@@ -307,6 +309,9 @@ class CustomsApprovalService:
             )
         else:
             approval_id = customs_approval_dao.current(connection, head, source_id, source_sha)["id"]
+            source = logistics_basis_versions(connection, [source_id]).get(source_id, {})
+            if reason := ecommerce_invoicing_reason(source.get("customs_title")):
+                raise ApiError(409, reason)
         publish_ecommerce(connection, self.events, head, rows, source_id, approval_id, owner)
         return head["declaration_no"]
 

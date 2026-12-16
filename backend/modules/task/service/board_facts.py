@@ -17,6 +17,7 @@ from ..dao import (
 from ..mapper import document_mapper, notification_mapper, task_mapper
 from ..policy.board_policy import current_node
 from .basis_guard import CHANGED, changed_task_ids
+from .notification_guard import title_blocks
 
 
 def board_facts(connection, rows, *, node_only=False, node_facts=None):
@@ -100,9 +101,10 @@ def _page_guards(connection, rows, lines, result):
         for member in event["details"]["members"]
     }
     changed = changed_task_ids(connection, lines)
+    notice_blocks = title_blocks(connection, rows)
     for task_id, fact in result.items():
         fact["blocked"] = CHANGED if task_id in changed else ""
-        fact["record_block"] = (
+        fact["record_block"] = notice_blocks.get(task_id) or (
             "该通知已按供应商合并，请从合并详情统一登记" if fact["notice_id"] in merged_notice_ids else ""
         )
     return result

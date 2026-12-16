@@ -17,6 +17,7 @@ from ..dao import (
 )
 from ..policy.delivery_policy import ACTIVE
 from .basis_guard import CHANGED, changed_task_ids
+from .notification_guard import title_blocks
 from .supplier_scope_reader import groups_for_tasks
 
 
@@ -30,6 +31,7 @@ def read_details(connection, rows, *, invoice_files_reader):
     for doc in documents:
         own_documents[doc["task_id"]].append(doc)
     changed = changed_task_ids(connection, lines)
+    notice_blocks = title_blocks(connection, rows)
     declarations = declaration_document_dao.by_declarations(
         connection, sorted({row["customs_declaration_id"] for row in rows if row["business_line"] == "trade"})
     )
@@ -76,6 +78,7 @@ def read_details(connection, rows, *, invoice_files_reader):
                 else CHANGED
                 if row["id"] in changed
                 else "",
+                "notice_block": notice_blocks.get(row["id"], ""),
                 "declaration_documents": declarations.get(row["customs_declaration_id"], {}),
                 "contract_jobs": jobs.get(row["id"], {}),
                 "notifications": notifications.get(row["id"], []),

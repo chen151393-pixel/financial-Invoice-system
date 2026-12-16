@@ -11,9 +11,9 @@ from ..dao import notification_dao, notification_delivery_dao, task_dao
 from ..dao.notification_scope_dao import find_scope
 from ..policy.delivery_policy import ACTIVE, BLOCK_REASON
 from ..policy.notification_policy import edit_block, record_block
-from .basis_guard import require_current
 from .notification_batch_service import record_batch
 from .notification_group_service import record_groups
+from .notification_guard import require_current
 from .notification_scope import MERGE_REQUIRED, current_pending
 from .supplier_scope_reader import group_for_task
 from .task_status_service import change_status

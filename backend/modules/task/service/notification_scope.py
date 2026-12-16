@@ -5,7 +5,7 @@ from backend.core.errors import ApiError
 from ..dao import notification_dao, supplier_task_dao, task_dao
 from ..dao.notification_scope_dao import find_scope as find_scope
 from ..policy.notification_policy import EDITABLE_STATUSES
-from .basis_guard import reason as basis_reason
+from .notification_guard import reason as notice_reason
 
 MERGE_REQUIRED = "该供应商有多笔待通知任务，请进入供应商合并详情统一通知"
 
@@ -33,7 +33,7 @@ def validate(connection, scope):
         latest = notification_dao.latest(connection, member["taskId"])
         if not latest or latest["id"] != member["notificationId"]:
             raise ApiError(409, "合并通知成员或版本已变化，请重新保存并预览")
-        if block := basis_reason(connection, member["taskId"]):
+        if block := notice_reason(connection, member["taskId"]):
             raise ApiError(409, block)
 
 

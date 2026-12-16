@@ -1,10 +1,16 @@
 # review 模块：财务核对
 
+## 电商采购抬头开票规则
+
+后端按当前物流来源的实际采购抬头全称匹配，统一空格、大小写和全半角。上海毅烁供应链管理有限公司、上海绎视数码科技有限公司、上海绎色数码科技有限公司、上海泽尔电子商务有限公司在双审后冻结开票依据并生成任务。
+
+HONGKONG C-B CONNECT LIMITED、YESION INTERNATIONAL TRADING(HK) LIMITED 保留海关审核、子采购和财务审核。财务通过后，电商财务核对、海关回执的 `approvalProgress.status` 为 `not_required`，显示「无需开票」。这类业务不冻结新的开票依据，不生成或恢复开票任务。名单外抬头完成财务审核后为 `rule_pending`，显示「待确认开票规则」，确认并纳入规则后可按当前审核证据恢复。两种状态都不计入已生成任务。
+
 ## 电商财务核对
 
 迁移 `0088_review_ecommerce_finance` 新增 `review_ecommerce_finance_approvals`。每个有效海关审核版本最多一条财务通过记录。财务操作要求电商业务端和 `ecommerce-finance` 页面权限，拒绝服务身份。两步独立记录操作者，不限制同一账号持有两项权限。
 
-列表返回 `approvalProgress`，包含财务和海关状态、开票进度、下一步及任务 ID。明细的 `finance` 返回 `allowed/reason/token` 及已审核的人员、时间、说明。海关已通过且子采购映射完整时，可向 `POST /api/review/ecommerce/declarations/{declaration_id}/approve` 提交明细的 `token` 和选填的 `note`（限 300 字）。按整张报关单重新核实海关、物流与采购版本，保存财务审核并生成任务，成功返回最新明细。重复提交、版本变化或未完成海关审核返回 409。任务生成失败时回滚本次财务审核，已通过的海关审核和子采购单保留。
+列表返回 `approvalProgress`，包含财务和海关状态、开票进度、下一步及任务 ID。明细的 `finance` 返回 `allowed/reason/token` 及已审核的人员、时间、说明。海关已通过且子采购映射完整时，可向 `POST /api/review/ecommerce/declarations/{declaration_id}/approve` 提交明细的 `token` 和选填的 `note`（限 300 字）。按整张报关单重新核实海关、物流与采购版本，保存财务审核，按抬头规则办理开票并返回最新明细。重复提交、版本变化或未完成海关审核返回 409。应生成的任务失败时回滚本次财务审核，已通过的海关审核和子采购单保留。
 
 `POST /api/review/ecommerce/query` 按当前物流环境的有效最终版报关单分页，支持柜号或报关单号、抬头、生成后的供应商与子采购单号、实际装柜日期及是否已生成子采购筛选。统计、列表与详情只读，排除停用数据、旧接口资料以及其他环境。
 

@@ -6,6 +6,7 @@ from backend.core.errors import ApiError
 from backend.modules.source.public import purchase_lines
 
 from ..dao import ecommerce_finance_dao, purchase_basis_dao
+from ..policy.ecommerce_invoicing_policy import ecommerce_invoicing_title
 from ..public import EcommerceBasesReady, EcommerceBasisLine, PurchaseBasisInvalidated
 from .basis_reader import current_bases, current_logistics, logistics_refs
 from .purchase_basis_service import _digest
@@ -94,6 +95,9 @@ def on_ecommerce_orders_ready(connection, event, *, events):
         return
     if finance["purchase_sha256"] != finance_digest(event.approval_id, head, sources):
         raise ApiError(409, "财务审核后采购明细或物流版本已变化，未生成任务")
+    purchase_title = ecommerce_invoicing_title(head["customs_title"])
+    if not purchase_title:
+        return
     current = purchase_basis_dao.current(connection, ids, lock=True)
     now = datetime.now(UTC).replace(tzinfo=None)
     frozen = []
@@ -140,5 +144,6 @@ def on_ecommerce_orders_ready(connection, event, *, events):
             source_scope=event.source_scope,
             approved_by=event.approved_by,
             lines=tuple(frozen),
+            purchase_title=purchase_title,
         ),
     )

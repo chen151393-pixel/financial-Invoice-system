@@ -91,6 +91,39 @@ def count(connection, table):
     return connection.scalar(select(func.count()).select_from(table))
 
 
+@pytest.mark.parametrize(
+    ("title", "status", "label"),
+    [
+        ("  hongkong  c-b connect limited ", "not_required", "无需开票"),
+        ("YESION INTERNATIONAL TRADING（HK） LIMITED", "not_required", "无需开票"),
+        ("尚未确认的采购主体", "rule_pending", "待确认开票规则"),
+    ],
+)
+def test_ecommerce_title_without_task_finishes_finance_and_cannot_recover(
+    schema_engine, title, status, label
+):
+    receipts, approvals, request = setup_case(schema_engine)
+    with schema_engine.begin() as connection:
+        connection.execute(update(logistics_declarations).values(customs_title=title))
+    assert approvals.approve_batch(request, "admin").approved
+    detail = approve_finance(approvals)
+    assert label in detail.finance.reason
+    before = receipts.browse(CustomsReceiptQuery(businessLine="ecommerce")).items[0]
+    assert before.approval.approved and not before.approval.allowed
+    for progress in (
+        before.approvalProgress,
+        finance_service(approvals).listing(EcommerceReviewQuery()).items[0].approvalProgress,
+    ):
+        assert (progress.status, progress.label, progress.finance.status) == (status, label, "approved")
+        assert not progress.taskIds and progress.nextStep == "details"
+    result = approvals.approve_batch(request, "admin")
+    assert not result.approved and label in result.skipped[0].reason
+    with schema_engine.connect() as connection:
+        assert count(connection, finance_approvals) == 1
+        assert count(connection, purchase_orders) == 2
+        assert count(connection, bases) == count(connection, tasks) == 0
+
+
 def test_empty_projection_is_restored_and_repeat_preserves_tasks(schema_engine):
     receipts, approvals, request = setup_case(schema_engine)
     assert approvals.approve_batch(request, "admin").approved

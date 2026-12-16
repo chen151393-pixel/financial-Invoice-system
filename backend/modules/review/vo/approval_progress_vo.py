@@ -25,6 +25,8 @@ class ApprovalProgress(StrictModel):
         "created",
         "reused",
         "no_task",
+        "not_required",
+        "rule_pending",
         "released",
     ]
     label: str

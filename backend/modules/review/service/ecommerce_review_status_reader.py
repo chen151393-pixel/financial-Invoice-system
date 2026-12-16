@@ -85,6 +85,7 @@ def _row_status(row, receipt, origin, source, lines, *, key, finance, finance_ch
         key,
         finance,
         outcome,
+        title=row["customs_title"],
         missing=not receipt,
         has_orders=generated,
     )
@@ -114,7 +115,7 @@ def _row_status(row, receipt, origin, source, lines, *, key, finance, finance_ch
         statuses.add("waiting_review")
 
     anomaly = _comparison_status(row, receipt, origin, source, lines, statuses, key)
-    if not anomaly and progress.status in ("blocked", "no_task"):
+    if not anomaly and progress.status in ("blocked", "no_task", "rule_pending"):
         anomaly = progress.reason
     if anomaly:
         statuses.add("anomaly")

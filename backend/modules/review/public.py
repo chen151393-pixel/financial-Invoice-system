@@ -4,6 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+from .policy.ecommerce_invoicing_policy import EXEMPT_REASON as ECOMMERCE_INVOICE_EXEMPT_REASON
+from .policy.ecommerce_invoicing_policy import INVOICING_TITLES as ECOMMERCE_INVOICING_TITLES
+from .policy.ecommerce_invoicing_policy import ecommerce_invoicing_reason as ecommerce_invoicing_reason
+from .policy.ecommerce_invoicing_policy import ecommerce_invoicing_title as ecommerce_invoicing_title
 from .service.basis_reader import basis_versions as basis_versions
 from .service.basis_reader import current_bases as current_bases
 from .service.basis_reader import ecommerce_finance_ids as ecommerce_finance_ids
@@ -59,6 +63,10 @@ __all__ = [
     "EcommerceBasesReady",
     "EcommerceBasisLine",
     "EcommerceReceiptLine",
+    "ECOMMERCE_INVOICE_EXEMPT_REASON",
+    "ECOMMERCE_INVOICING_TITLES",
+    "ecommerce_invoicing_reason",
+    "ecommerce_invoicing_title",
 ]
 
 
@@ -115,6 +123,7 @@ class EcommerceBasesReady:
     source_scope: str
     approved_by: str
     lines: tuple["EcommerceBasisLine", ...]
+    purchase_title: str
 
 
 @dataclass(frozen=True)

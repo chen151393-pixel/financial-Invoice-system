@@ -9,7 +9,9 @@ from zipfile import ZipFile
 import pytest
 from backend.core.config import Settings
 from backend.core.errors import ApiError
+from backend.core.names import normalize_name
 from backend.modules.review.dto.customs_receipt_dto import CustomsApproveRequest, CustomsReceiptQuery
+from backend.modules.review.policy import ecommerce_invoicing_policy
 from backend.modules.source.dao import purchase_order_dao, supplier_dao
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
 from backend.modules.source.policy.ecommerce_contract_policy import items
@@ -22,7 +24,7 @@ from backend.modules.task.dto.delivery_dto import (
 )
 from backend.modules.task.dto.notification_group_dto import NotificationGroupSelection
 from backend.modules.task.dto.task_dto import TaskBoardQuery
-from backend.modules.task.service import delivery_snapshot
+from backend.modules.task.service import basis_guard, delivery_snapshot
 from backend.modules.task.service.delivery_receipt_service import DeliveryReceiptService
 from backend.modules.task.service.delivery_submit_service import DeliverySubmitService
 from backend.modules.task.service.notification_group_service import _members
@@ -134,7 +136,7 @@ def approve_two(engine, other_title=False, same_container=False):
         insert_source(connection, 2, rows=snapshot["rows"], declaration_no=second)
         values = {"container_no": "1836" if same_container else "1837"}
         if other_title:
-            values["customs_title"] = "另一家采购公司"
+            values["customs_title"] = "上海绎视数码科技有限公司"
         connection.execute(
             update(logistics_declarations).where(logistics_declarations.c.id == 2).values(**values)
         )
@@ -218,13 +220,38 @@ def test_different_titles_stay_separate(engine):
     assert all(len(item.taskIds) == 1 for item in result.items)
     for mode in ("supplier", "declaration"):
         hit = board.browse(
-            TaskBoardQuery(businessLine="all", groupBy=mode, companyName="采购公司", containerNo="1837")
+            TaskBoardQuery(businessLine="all", groupBy=mode, companyName="绎视", containerNo="1837")
         )
         assert hit.total == (2 if mode == "supplier" else 1)
-        assert all(item.task.company == "另一家采购公司" for item in hit.items)
-    assert not board.browse(
-        TaskBoardQuery(businessLine="all", companyName="采购公司", containerNo="1836")
-    ).items
+        assert all(item.task.company == "上海绎视数码科技有限公司" for item in hit.items)
+    assert not board.browse(TaskBoardQuery(businessLine="all", companyName="绎视", containerNo="1836")).items
+
+
+def test_legacy_exempt_task_cannot_prepare_or_send_notifications(engine, monkeypatch):
+    _, approvals, request = setup_case(engine)
+    title = "HONGKONG C-B CONNECT LIMITED"
+    with engine.begin() as connection:
+        connection.execute(update(logistics_declarations).values(customs_title=title))
+    key = normalize_name(title)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(ecommerce_invoicing_policy, "_EXEMPT", ecommerce_invoicing_policy._EXEMPT - {key})
+        legacy.setitem(ecommerce_invoicing_policy._TITLES, key, title)
+        assert approvals.approve_batch(request, USER).approved
+        approve_finance(approvals)
+    service = TaskService(engine, SourceDirectory(engine), invoice_files_reader=lambda *_: [])
+    task_id = rows(engine, "SELECT id FROM task_tasks ORDER BY id")[0]["id"]
+    with engine.connect() as connection:
+        assert basis_guard.reason(connection, task_id) == ""
+    detail = service.detail(task_id)
+    assert not detail.notification.edit.allowed and "无需开票" in detail.notification.edit.reason
+    with pytest.raises(ApiError, match="无需开票"):
+        NotificationService(engine, service).save_draft(task_id, draft(message="旧待通知任务"), USER)
+    with pytest.raises(ApiError, match="无需开票"):
+        DeliverySubmitService(engine, Settings(), None, service).preview(
+            task_id, DeliveryPreviewRequest(revision=1, groupRevision=1), USER
+        )
+    assert not rows(engine, "SELECT id FROM task_notifications")
+    assert not rows(engine, "SELECT id FROM task_notification_deliveries")
 
 
 def test_legacy_po_recovery_keeps_both_original_orders_and_sends_one_notice(engine):

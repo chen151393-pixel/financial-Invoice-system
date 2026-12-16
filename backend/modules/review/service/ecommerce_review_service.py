@@ -19,6 +19,7 @@ from backend.modules.source.public import (
 
 from ..dao import customs_approval_dao, customs_receipt_dao, ecommerce_finance_dao
 from ..mapper.ecommerce_contract_mapper import contract_group, contract_groups, purchase_order_numbers
+from ..policy.ecommerce_invoicing_policy import EXEMPT_REASON, ecommerce_invoicing_reason
 from ..policy.purchase_display_policy import format_skus, group_ecommerce_purchases
 from ..vo.ecommerce_review_vo import (
     EcommerceFinanceReview,
@@ -219,6 +220,7 @@ class EcommerceReviewService:
         if head is None:
             raise ApiError(404, "当前物流环境中没有这张有效的电商报关单")
         number = head["declaration_no"]
+        invoice_block = ecommerce_invoicing_reason(head["customs_title"])
         receipt = customs_receipt_dao.heads_by_numbers(connection, [number], lock=lock).get(number)
         approval = receipt and customs_approval_dao.current(
             connection, receipt, declaration_id, head["content_sha256"]
@@ -242,11 +244,14 @@ class EcommerceReviewService:
             sources = purchase_lines(connection, [row["id"] for row in purchases], lock=lock)
             token = finance_digest(key, head, sources)
             if saved:
-                reason = (
-                    "财务审核已通过"
-                    if saved["purchase_sha256"] == token
-                    else "财务审核后采购来源已变化，请核实"
-                )
+                if saved["purchase_sha256"] != token:
+                    reason = "财务审核后采购来源已变化，请核实"
+                elif invoice_block:
+                    reason = f"财务审核已通过，{invoice_block}"
+                elif outcome.get("ids") and not outcome.get("missing_basis"):
+                    reason = "财务审核已通过，开票任务已生成"
+                else:
+                    reason = "财务审核已通过，开票任务待恢复"
                 finance = EcommerceFinanceReview(
                     allowed=False,
                     reason=reason,
@@ -254,20 +259,24 @@ class EcommerceReviewService:
                     approvedAt=saved["approved_at"].replace(tzinfo=UTC).isoformat(),
                     note=saved["note"] or "",
                 )
-            elif outcome.get("ids") and not outcome.get("missing_basis"):
+            elif invoice_block != EXEMPT_REASON and outcome.get("ids") and not outcome.get("missing_basis"):
                 finance = EcommerceFinanceReview(allowed=False, reason="历史单审已生成任务，保留原记录")
             elif len(sources) != len(purchases) or len(contracts) != len(order_ids):
                 finance = EcommerceFinanceReview(allowed=False, reason="子采购明细不完整，请先核实来源")
             else:
                 finance = EcommerceFinanceReview(
-                    allowed=True, token=token, reason="审核整张报关单，通过后生成开票任务"
+                    allowed=True,
+                    token=token,
+                    reason=f"审核整张报关单。{invoice_block}"
+                    if invoice_block
+                    else "审核整张报关单，通过后生成开票任务",
                 )
         elif approval:
             finance = EcommerceFinanceReview(allowed=False, reason="尚未生成子采购，请先核实物流来源")
         detail = _compare(
             head["snapshot"], purchases, current_approval=bool(approval), contracts=contracts, finance=finance
         )
-        return detail, receipt, approval
+        return detail, receipt, approval, invoice_block
 
     def detail(self, declaration_id):
         self._require_engine()
@@ -283,7 +292,7 @@ class EcommerceReviewService:
             raise ApiError(403, "服务身份不能进行财务审核")
         try:
             with write_lock.transaction(self.engine) as connection:
-                detail, receipt, approval = self._read(connection, declaration_id, lock=True)
+                detail, receipt, approval, invoice_block = self._read(connection, declaration_id, lock=True)
                 if not detail.finance.allowed or not approval:
                     raise ApiError(409, detail.finance.reason)
                 if detail.finance.token != body.token:
@@ -299,9 +308,10 @@ class EcommerceReviewService:
                 )
                 rows = customs_receipt_dao.current_lines(connection, [receipt["id"]])[receipt["id"]]
                 publish_ecommerce(connection, self.events, receipt, rows, declaration_id, key, owner)
-                outcome = self.task_reader(connection, [], customs_approval_ids=[key]).get(key, {})
-                if not outcome.get("ids") or outcome.get("missing_basis"):
-                    raise ApiError(409, "开票任务未完整生成，本次财务审核未保存")
+                if not invoice_block:
+                    outcome = self.task_reader(connection, [], customs_approval_ids=[key]).get(key, {})
+                    if not outcome.get("ids") or outcome.get("missing_basis"):
+                        raise ApiError(409, "开票任务未完整生成，本次财务审核未保存")
                 return self._read(connection, declaration_id)[0]
         except SQLAlchemyError:
             raise ApiError(503, "财务审核结果暂无法确认，请刷新核实后再操作") from None

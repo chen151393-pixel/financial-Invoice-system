@@ -299,6 +299,7 @@ class TaskService:
         )
         superseded = task["status"] == "superseded"
         block = data["basis_reason"]
+        notice_block = data["notice_block"]
         latest = data["notifications"][0] if data["notifications"] else None
         if (
             data["deliveries"]
@@ -330,6 +331,8 @@ class TaskService:
             notification.edit = Capability(reason=reason)
             notification.record = Capability(reason=reason)
             notification.send = Capability(reason=reason)
+        if notice_block and not superseded:
+            notification.edit = notification.record = notification.send = Capability(reason=notice_block)
         prepare_reason = next((doc.prepare.reason for doc in documents if not doc.prepare.allowed), "")
         completion = document_mapper.completion(
             order_ids, documents, data["declaration_documents"], signed, task["business_line"]

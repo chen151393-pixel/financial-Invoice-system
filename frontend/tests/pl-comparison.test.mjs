@@ -1241,7 +1241,10 @@ test("海关人工审核确认明确当前页范围与双审核开票门槛", as
   const html = renderApproval("trade");
   assert.match(html, /当前页选定的 1 张回执/);
   assert.match(html, /当前版本海关和财务双审通过后生成开票任务/);
-  assert.match(renderApproval("ecommerce"), /海关审核通过后生成子采购单，待电商财务审核通过后生成开票任务/);
+  assert.match(
+    renderApproval("ecommerce"),
+    /海关审核通过后生成子采购单，电商财务审核通过后按采购抬头规则办理开票/,
+  );
   assert.match(html, /人工审核说明/);
   assert.doesNotMatch(html, /自动审核当前页|自动审核只通过/);
   assert.match(html, /确认审核通过/);

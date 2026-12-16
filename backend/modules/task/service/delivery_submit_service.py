@@ -17,10 +17,10 @@ from ..policy.delivery_policy import ACTIVE, submit_reason
 from ..vo.capability import Capability
 from ..vo.delivery_vo import DeliveryPreview
 from . import notification_scope
-from .basis_guard import reason as basis_reason
-from .basis_guard import require_current
 from .delivery_snapshot import digest, evidence_warning, load, read_files, snapshot
 from .delivery_state import event, now, require_writer, transition
+from .notification_guard import reason as notice_reason
+from .notification_guard import require_current
 
 
 class DeliverySubmitService:
@@ -38,7 +38,7 @@ class DeliverySubmitService:
             data["binding"],
             self.settings,
             bool(active),
-            basis_reason(connection, data["task"]["id"]),
+            notice_reason(connection, data["task"]["id"]),
         )
         if reason:
             raise ApiError(409, reason)
@@ -49,7 +49,7 @@ class DeliverySubmitService:
                 data["binding"],
                 self.settings,
                 False,
-                basis_reason(connection, member["id"]),
+                notice_reason(connection, member["id"]),
             )
             if reason:
                 raise ApiError(409, reason)
