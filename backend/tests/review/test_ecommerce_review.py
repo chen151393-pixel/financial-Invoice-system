@@ -154,7 +154,7 @@ def test_unknown_packing_line_and_changed_version_are_not_paired(schema_engine):
     assert "当前报关版本缺少有效海关审核" in detail.notice
 
 
-def test_merge_generated_lines_preserves_source_amounts_and_packing_ids(schema_engine):
+def test_generated_lines_split_by_po_and_leave_contract_totals_unchanged(schema_engine, monkeypatch):
     item = row(1, "哑铃", "套", "300", "2832.90")
     item["sources"] = [
         {
@@ -179,33 +179,37 @@ def test_merge_generated_lines_preserves_source_amounts_and_packing_ids(schema_e
     assert approvals.approve_batch(request, "admin").approved
     reader = finance_service(approvals)
     (declaration,) = reader.detail(1).lines
-    (group,) = declaration.purchases
+    first, second = declaration.purchases
     assert declaration.sku == "SKU-1、SKU-2"
-    assert (group.quantity, group.amount, group.unitPrice) == ("300", "3400.05", "11.33")
-    assert group.contract.number == "1" and group.contract.lineNos == ["1"]
-    assert group.purchaseOrderNos == ["POC2026121101", "PO202612112"]
-    assert [line.purchaseOrderNos for line in group.members] == [["POC2026121101"], ["PO202612112"]]
+    assert [
+        (row.purchaseOrderNos, row.quantity, row.amount, row.unitPrice, row.itemCode, row.packingLineId)
+        for row in (first, second)
+    ] == [
+        (["POC2026121101"], "100", "1000.00", "10.00", "SKU-1", "pack-1"),
+        (["PO202612112"], "200", "2400.05", "12.00", "SKU-2", "pack-2"),
+    ]
+    assert first.id != second.id and first.contract == second.contract
+    assert first.contract.number == "1" and first.contract.lineNos == ["1"]
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "backend.modules.review.service.ecommerce_review_service.ecommerce_contract_rows",
+            lambda *_: {},
+        )
+        fallback = reader.detail(1).lines[0].purchases
+    assert [row.purchaseOrderNos for row in fallback] == [["POC2026121101"], ["PO202612112"]]
+    assert all(row.contract is None for row in fallback)
     approve_finance(approvals)
     (task_id,) = reader.listing(EcommerceReviewQuery()).items[0].approvalProgress.taskIds
     preview = EcommerceContractService(schema_engine).preview(
-        int(task_id), int(group.contract.orderId), ContractScope()
+        int(task_id), int(first.contract.orderId), ContractScope()
     )
-    assert preview.filename == group.contract.filename
-    assert [cell.text for cell in preview.rows[4]][4:] == [
-        group.quantity,
-        group.unit,
-        group.unitPrice,
-        group.amount,
-    ]
-    assert group.itemCode == "SKU-1、SKU-2" and not group.packingLineId
-    assert [(line.packingLineId, line.itemCode, line.amount) for line in group.members] == [
-        ("pack-1", "SKU-1", "1000"),
-        ("pack-2", "SKU-2", "2400.05"),
-    ]
+    assert preview.filename == first.contract.filename
+    assert [cell.text for cell in preview.rows[4]][4:] == ["300", "套", "11.33", "3400.05"]
+    assert sum(Decimal(row.amount) for row in (first, second)) == Decimal("3400.05")
     assert reader.listing(EcommerceReviewQuery()).items[0].purchaseLineCount == 2
     with pytest.raises(ApiError) as err:
         EcommerceContractService(schema_engine).preview(
-            int(task_id), int(group.contract.orderId) + 1, ContractScope()
+            int(task_id), int(first.contract.orderId) + 1, ContractScope()
         )
     assert err.value.status == 404
     with schema_engine.begin() as connection:
@@ -228,7 +232,6 @@ def test_shared_contract_item_shows_amount_once_and_references_both_declaration_
         amount="40.00",
         sources=[{"id": "2", "lineNo": "05"}, {"id": "1", "lineNo": "03"}],
     )
-    groups = contract_groups(linked, {7: {"filename": "合同.xlsx", "items": [item]}})
     originals = {
         str(i): EcommerceReviewPurchaseLine(
             id=str(i),
@@ -247,6 +250,7 @@ def test_shared_contract_item_shows_amount_once_and_references_both_declaration_
         )
         for i in (1, 2)
     }
+    groups = contract_groups(linked, {7: {"filename": "合同.xlsx", "items": [item]}}, originals)
     first, second = [contract_group(*groups[i][0], originals) for i in range(2)]
     assert first.contract == second.contract and first.contract.lineNos == ["03", "05"]
     assert first.purchaseOrderNos == second.purchaseOrderNos == ["PO20261211"]
@@ -277,10 +281,13 @@ def test_group_separates_supplier_name_unit_and_currency_and_keeps_legacy_orders
         dict(first, id=7, unit=""),
         dict(first, id=8, unit=""),
     ]
-    (merged, members), *single = group_ecommerce_purchases(rows)
+    pos = {str(row["id"]): "PO20261211" for row in rows}
+    (merged, members), *single = group_ecommerce_purchases(rows, pos)
     assert merged["order_no"] == "PO1、PO2" and members == rows[:2]
     assert merged["item_code"] == "SKU"
     assert merged["quantity"] == 3 and merged["amount"] == Decimal("20.02")
     assert single == [(line, []) for line in rows[2:]]
-    ((incomplete, _),) = group_ecommerce_purchases([first, dict(first, id=2, amount=None)])
+    assert len(list(group_ecommerce_purchases(rows[:2], {"1": "PO1", "2": "PO2"}))) == 2
+    assert len(list(group_ecommerce_purchases(rows[:2], {}))) == 2
+    ((incomplete, _),) = group_ecommerce_purchases([first, dict(first, id=2, amount=None)], pos)
     assert incomplete["amount"] is None and incomplete["unit_price"] is None

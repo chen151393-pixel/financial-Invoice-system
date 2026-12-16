@@ -18,6 +18,7 @@ from .policy.declared_price_policy import (
     declared_unit_price_cny,
     pick_sales_order,
 )
+from .policy.ecommerce_contract_policy import purchase_order_number as ecommerce_purchase_order_number
 from .policy.logistics_invoicing_policy import invoicing_issues as logistics_invoicing_issues
 from .service.contract_service import SubpoContractSource
 from .service.customs_number_reader import declarant_names_by_number as declarant_names_by_number
@@ -61,6 +62,7 @@ __all__ = [
     "ecommerce_contract_preview",
     "ecommerce_contract_rows",
     "ecommerce_contract_names",
+    "ecommerce_purchase_order_number",
     "ecommerce_review_listing",
     "ecommerce_review_purchase_line_ids",
     "ecommerce_review_detail",

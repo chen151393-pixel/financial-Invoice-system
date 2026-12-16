@@ -12,6 +12,7 @@ from backend.core.search_terms import search_terms
 from backend.modules.source.public import (
     ecommerce_contract_names,
     ecommerce_contract_rows,
+    ecommerce_purchase_order_number,
     ecommerce_review_detail,
     ecommerce_review_listing,
     purchase_lines,
@@ -70,11 +71,21 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
     rows = snapshot.get("rows") or []
     # 同一箱单行只允许落到一个报关项，并且项号必须与生成时记录一致。
     by_packing = defaultdict(set)
+    snapshot_pos = defaultdict(set)
     for index, row in enumerate(rows):
         for source in row.get("sources") or []:
             if packing := source.get("packingLineId"):
-                by_packing[str(packing)].add(index)
+                packing = str(packing)
+                by_packing[packing].add(index)
+                po = ecommerce_purchase_order_number(
+                    {
+                        "custom_order_no": source.get("customOrderNo"),
+                        "purchase_order_no": source.get("purchaseOrderNo"),
+                    }
+                )
+                snapshot_pos[(index, packing)].add(po)
     linked = defaultdict(list)
+    snapshot_po_by_line = {}
     unlinked = []
     unresolved_orders = set()
     for row in purchases:
@@ -85,6 +96,9 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
             legacy = not row["line_no"] and row["order_identity"].startswith("ecom:")
             if legacy or str(rows[index].get("sequence") or "") == str(row["line_no"] or ""):
                 linked[index].append(row)
+                numbers = snapshot_pos[(index, row["source_line_key"])]
+                if len(numbers) == 1:
+                    snapshot_po_by_line[str(row["id"])] = next(iter(numbers))
                 continue
         unresolved_orders.add(row["purchase_order_id"])
         unlinked.append(EcommerceReviewPurchaseLine(**_purchase_fields(row)))
@@ -96,6 +110,7 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
         for source in item["sources"]
         if source.get("purchaseOrderNo")
     }
+    po_by_line = {**snapshot_po_by_line, **po_by_line}
     contracts = {key: value for key, value in contracts.items() if key not in unresolved_orders}
     originals = {
         str(row["id"]): EcommerceReviewPurchaseLine(
@@ -105,13 +120,13 @@ def _compare(snapshot, purchases, *, current_approval, contracts, finance):
         for rows in linked.values()
         for row in rows
     }
-    by_item = contract_groups(linked, contracts)
+    by_item = contract_groups(linked, contracts, originals)
 
     def display_rows(index):
         for ref, item, primary in by_item[index]:
             yield contract_group(ref, item, primary, originals)
         pending = [row for row in linked[index] if row["purchase_order_id"] not in contracts]
-        for group, members in group_ecommerce_purchases(pending):
+        for group, members in group_ecommerce_purchases(pending, po_by_line):
             originals_for_group = [originals[str(row["id"])] for row in members]
             yield EcommerceReviewPurchaseGroup(
                 **_purchase_fields(group),
