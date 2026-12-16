@@ -1,6 +1,7 @@
 // 全部页面路径集中在此；页面和模块之间跳转只用这里的常量。
 export const paths = {
   login: "/login",
+  uiKit: "/ui-kit",
   workbench: "/workbench",
   review: "/review",
   reviewEcommerce: "/review/ecommerce",

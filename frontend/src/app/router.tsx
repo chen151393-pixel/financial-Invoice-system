@@ -30,6 +30,9 @@ const AccessDeniedWorkspacePage = lazy(() => import("./AccessDeniedWorkspacePage
 const AccessWorkspacePage = lazy(() => import("./AccessWorkspacePage"));
 const ContractStampsWorkspacePage = lazy(() => import("./ContractStampsWorkspacePage"));
 const TaskWorkflowDemoWorkspacePage = lazy(() => import("./TaskWorkflowDemoWorkspacePage"));
+const ComponentPreviewPage = import.meta.env.DEV
+  ? lazy(() => import("./ui-preview/ComponentPreviewPage"))
+  : null;
 
 function page(view: View, label: string, element: ReactNode) {
   return (
@@ -49,6 +52,19 @@ function TaskBoardRedirect() {
 }
 
 export const router = createBrowserRouter([
+  ...(ComponentPreviewPage
+    ? [
+        {
+          path: paths.uiKit,
+          errorElement: <RouteErrorPage />,
+          element: (
+            <Suspense fallback={<p role="status">正在加载组件预览…</p>}>
+              <ComponentPreviewPage />
+            </Suspense>
+          ),
+        },
+      ]
+    : []),
   {
     errorElement: <RouteErrorPage />,
     element: (

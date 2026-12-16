@@ -9,25 +9,37 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
 }
-/* 按钮：主按钮（每个操作区最多一个）、次要按钮（白底深色字，不像禁用）、文字按钮；sm 用于表格行内 */
+/* 默认按钮与表单控件对齐，紧凑尺寸用于表格和辅助操作。 */
 .ui-button {
+  --button-background: var(--color-surface);
+  --button-border: var(--color-input-border);
+  --button-text: var(--color-text);
+  --button-hover: var(--color-canvas);
+  --button-active: var(--color-inactive-surface);
+  --button-interactive-border: var(--color-input-border);
+  --button-shadow: 0 1px 2px rgb(23 32 51 / 6%);
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 14px;
-  border: 1px solid var(--color-input-border);
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--button-border);
   border-radius: var(--radius-control);
+  background: var(--button-background);
+  color: var(--button-text);
+  box-shadow: var(--button-shadow);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-weight: 600;
+  line-height: 1.35;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 /* 以链接实现的按钮（跳转）与按钮外观一致，不显示下划线。 */
 a.ui-button {
@@ -36,37 +48,46 @@ a.ui-button {
   text-decoration: none;
 }
 .ui-button--primary {
-  background: var(--color-primary);
-  color: var(--color-surface);
-  border-color: var(--color-primary);
-}
-.ui-button--primary:hover:not(:disabled) {
-  background: var(--color-primary-strong);
-  border-color: var(--color-primary-strong);
-}
-.ui-button--secondary {
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-.ui-button--secondary:hover:not(:disabled) {
-  background: var(--color-canvas);
-  border-color: #aeb8c8;
+  --button-background: var(--color-primary);
+  --button-border: var(--color-primary);
+  --button-text: var(--color-surface);
+  --button-hover: var(--color-primary-strong);
+  --button-active: color-mix(in srgb, var(--color-primary-strong) 90%, var(--color-nav-bg));
+  --button-interactive-border: var(--color-primary-strong);
+  --button-shadow: 0 1px 2px rgb(36 69 184 / 20%);
 }
 .ui-button--ghost {
-  border-color: transparent;
-  background: transparent;
-  color: var(--color-primary);
+  --button-background: transparent;
+  --button-border: transparent;
+  --button-text: var(--color-primary);
+  --button-hover: var(--color-primary-soft);
+  --button-active: color-mix(in srgb, var(--color-primary-soft) 88%, var(--color-primary));
+  --button-interactive-border: transparent;
+  --button-shadow: none;
+  padding-inline: 10px;
 }
-.ui-button--ghost:hover:not(:disabled) {
-  background: var(--color-primary-soft);
+.ui-button:where(:hover, [aria-expanded="true"]):where(:not(:disabled)) {
+  background: var(--button-hover);
+  border-color: var(--button-interactive-border);
+}
+.ui-button:where(:active):where(:not(:disabled)) {
+  background: var(--button-active);
+  border-color: var(--button-interactive-border);
+  box-shadow: none;
 }
 .ui-button--sm {
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 3px 10px;
   font-size: 12px;
 }
 .ui-button:disabled {
-  opacity: 0.45;
+  opacity: 0.56;
+  box-shadow: none;
   cursor: not-allowed;
+}
+.ui-button > .ui-icon {
+  width: 15px;
+  height: 15px;
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-button {
@@ -75,5 +96,5 @@ a.ui-button {
 }
 .ui-button:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }

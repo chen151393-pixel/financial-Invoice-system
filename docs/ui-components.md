@@ -1,5 +1,9 @@
 # 统一组件库（shared/components/ui）
 
+## 本地交互预览
+
+开发模式访问 `/ui-kit`。预览用演示开票任务组合流程节点、查询栏、状态筛选、数据表、分页、分工弹窗、指标卡与反馈状态。可在页面内试改负责人，修改只保存在当前预览页面，刷新后复原。生产构建不启用该预览路由。
+
 `BusinessLineFilter`：业务归属查询下拉，统一展示全部／外贸／电商；接收 `value`、`disabled`、`onChange`，复用 `Field` 与原生 select，无金额计算、权限或接入状态判断。采购四页（应收看板、开票跟进、供应商档案、NS 回写）通过 `PageHeaderControls` 放到公共页头右侧；是否可用及原因由后端提供。
 
 `PageHeaderControls`：将页面级筛选通过 React portal 挂到 `AppFrame` 的页头右侧，查询状态、切换及禁用逻辑仍由业务页面持有。独立预览与服务端渲染时在原位置展示；不承载提交、导入等执行按钮。小屏随页头换行，标签与下拉保持同行。
@@ -58,7 +62,7 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 | `BatchUpload`                                        | 批量上传窗口                 | 复用 FileDropzone 选择／拖入、追加与移除文件；只显示本次结果、路径折叠、重开清空；每批立即展示并保留中途失败前的结果；`assignable` 状态可填写编号重传；格式与归属由后端判断。 |
 | `FileDropzone` | 文件选择与拖入 | 整块区域点击或键盘选择，支持多选、文件拖入高亮与禁用状态；选择和拖入统一回调，不判断业务格式、大小或归属，取消选择保留原列表。 |
 | `Icon`                                               | 线性图标                     | 新图标在 `Icon.tsx` 登记，不在页面手画                                                                                                       |
-| `Button` / `Pagination`                              | 既有公共组件                 | `Button` 支持 `primary` / `secondary` / `ghost` 与 `size="sm"`；同样从本入口导出                                                             |
+| `Button` / `Pagination`                              | 操作按钮与分页               | `Button` 使用 `primary` 主操作、`secondary` 默认次操作、`ghost` 辅助操作；`size="sm"` 用于表格和紧凑工具区                                                                                                                                                           |
 
 设计变量新增：`--color-primary-soft`、`--color-primary-strong`、`--shadow-card`、`--color-chart-1`…`5`、`--color-chart-line`、`--color-chart-grid`（`tokens.css`）。配色收在主蓝与侧栏海军蓝一个色系内（2026-10-26 调整）：图表系列用主蓝、浅蓝、淡蓝、蓝灰的深浅区分，折线用海军蓝；主指标卡为浅主色底；流程当前节点用主色描边。大面积不使用橙、绿、紫等跳色，语义色只用于状态徽标、提示框等小面积。
 

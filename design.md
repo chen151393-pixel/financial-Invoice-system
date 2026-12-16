@@ -84,7 +84,8 @@
 
 ### 按钮与链接
 
-- 当前 [Button](frontend/src/shared/components/Button.tsx) 提供 `primary`、`secondary`（默认）、`ghost` 三种样式与 `size="sm"` 小尺寸；样式由 [base.css](frontend/src/shared/styles/base.css) 维护。次要按钮为白底深色字（不使用灰色文字，避免像禁用）；表格行内操作用 `sm`；主按钮悬停加深。
+- [Button](frontend/src/shared/components/Button.tsx) 提供 `primary` 实底、`secondary` 白底描边和 `ghost` 文字三个层级，样式由 [base.css](frontend/src/shared/styles/base.css) 维护。常规高度至少 34px，与输入框对齐。表格与区块辅助操作用 `size="sm"`，高度至少 28px。
+- 按钮在悬停、按下和展开时使用对应层级的背景反馈，禁用降低强调度，键盘焦点使用独立轮廓。带文字的按钮可用公共线性图标辅助辨认，文字保留完整动作含义。
 - 同一操作区通常只强调一个主操作，例如“查询”或“拉取数据”；“重置”“取消”“返回”等使用次要样式。
 - 导航使用链接或路由入口，执行操作使用按钮。按钮名称写明动作，避免只有“确定”“处理”等含义不清的文字。
 - 请求期间禁用重复提交，并展示“查询中…”等真实进度文字；禁用的业务操作需提供可见原因，不能只依赖鼠标悬停。
