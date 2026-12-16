@@ -175,7 +175,7 @@ test("电商概况卡提交独立状态并保留柜号和实际装柜日期", as
   const { EcommerceReviewStats } = await server.ssrLoadModule(
     "/src/modules/review/components/EcommerceReviewStats.tsx",
   );
-  const { readEcommerceFilters } = await server.ssrLoadModule(
+  const { ecommerceReviewLabels, readEcommerceFilters } = await server.ssrLoadModule(
     "/src/modules/review/ecommerce-review-filters.ts",
   );
   const { queryEcommerceReview } = await server.ssrLoadModule("/src/modules/review/ecommerce-review-api.ts");
@@ -196,9 +196,15 @@ test("电商概况卡提交独立状态并保留柜号和实际装柜日期", as
     },
   });
   const cards = tree.props.children;
-  assert.match(renderToStaticMarkup(tree), /aria-pressed="true"[^]*?异常报关单[^]*?2 张/);
-  assert.equal(cards[3].props.note, "符合海关自动审核条件");
-  cards[3].props.onSelect();
+  const markup = renderToStaticMarkup(tree);
+  assert.match(markup, /aria-pressed="true"[^]*?异常报关单[^]*?2 张/);
+  assert.doesNotMatch(markup, /单位不一致/);
+  assert.equal(ecommerceReviewLabels.unit_mismatch, "单位不一致");
+  assert.equal(readEcommerceFilters(new URLSearchParams({ status: "unit_mismatch" })).status, "unit_mismatch");
+  const autoCard = cards.find((card) => card.props.label === "可自动审核通过");
+  assert.ok(autoCard);
+  assert.equal(autoCard.props.note, "符合海关自动审核条件");
+  autoCard.props.onSelect();
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push([url, JSON.parse(options.body)]);
