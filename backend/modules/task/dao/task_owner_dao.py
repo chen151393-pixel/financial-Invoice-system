@@ -1,6 +1,6 @@
 """复用 task_events 保存人员快照与交接，不增加任务归属表。"""
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from ..entity import events, tasks
 from . import event_dao
@@ -12,6 +12,35 @@ def snapshot(owner):
         if owner
         else None
     )
+
+
+def member_name(history):
+    for row in reversed(history):
+        details = row["details"] or {}
+        if "owner" in details:
+            return (details["owner"] or {}).get("memberName", "")
+    return None
+
+
+def names_by_tasks(connection, task_ids):
+    if not task_ids:
+        return {}
+    query = (
+        select(events.c.task_id, events.c.details)
+        .where(
+            events.c.task_id.in_(task_ids),
+            or_(
+                events.c.from_status.is_(None),
+                events.c.event_type.in_(("owner_assigned", "owner_transferred")),
+            ),
+        )
+        .order_by(events.c.occurred_at, events.c.id)
+    )
+    names = {}
+    for task_id, details in connection.execute(query):
+        if "owner" in (details or {}):
+            names[task_id] = (details["owner"] or {}).get("memberName", "")
+    return names
 
 
 def append(

@@ -6,18 +6,25 @@
 
 import csv
 import io
+from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
-from backend.modules.review.public import customs_export_dates, ecommerce_export_facts, review_approval_times
+from backend.modules.review.public import (
+    customs_export_dates,
+    ecommerce_export_facts,
+    ecommerce_invoicing_title,
+    review_approval_times,
+)
 from backend.modules.source.public import supplier_owner_directory
 
 from ..dao import supplier_owner_dao
 from ..policy import recovery_policy as policy
 from ..policy.business_line_policy import availability
+from ..policy.supplier_assignment_policy import active_owner_at
 from ..vo.recovery_vo import RecoveryBoard, RecoveryExport
 from .supplier_owner_reader import china_today
 from .workbench_reader import workbench_tasks
@@ -29,7 +36,7 @@ def current_owners(records, today):
     """{供应商: 今天已生效的最新负责人}；记录已按生效日期、ID 升序，历史抬头维度自动取最新。"""
     owners = {}
     for row in records:
-        if row["effective_date"] <= today:
+        if not row.get("purchase_title") and row["effective_date"] <= today:
             owners[row["supplier_id"]] = row
     return owners
 
@@ -127,11 +134,18 @@ class RecoveryService:
             [task["customs_declaration_id"] for task in trade],
             logistics_scope=self.logistics_scope,
         )
-        owners = current_owners(supplier_owner_dao.records(connection), today)
+        records = supplier_owner_dao.records(connection)
+        owners = current_owners(records, today)
+        title_versions = defaultdict(list)
+        for row in records:
+            if row["purchase_title"]:
+                title_versions[(row["supplier_id"], row["purchase_title"])].append(row)
+        title_owners = {key: active_owner_at(history, today) for key, history in title_versions.items()}
         companies = {row["id"]: row["name"] for row in supplier_owner_directory(connection)["companies"]}
         result = []
         for task in tasks:
             company = companies.get(task["company_id"], "抬头待确认")
+            owner = owners.get(task["supplier_id"])
             if task["business_line"] == "ecommerce":
                 facts = ecommerce.get(
                     (task["customs_approval_id"], task["logistics_declaration_id"], task["source_scope"]), {}
@@ -139,6 +153,8 @@ class RecoveryService:
                 approved_at = facts.get("approved_at")
                 export_on = facts.get("export_on")
                 company = facts.get("company") or company
+                title = ecommerce_invoicing_title(company)
+                owner = title_owners.get((task["supplier_id"], title)) or owner
                 task = {
                     **task,
                     "record_no": facts.get("record_no", ""),
@@ -149,7 +165,6 @@ class RecoveryService:
                 export_on = export_dates.get(task["customs_declaration_id"])
             approved_on = china_date(approved_at) if approved_at else None
             month = policy.month_of(export_on) if export_on else None
-            owner = owners.get(task["supplier_id"])
             result.append(
                 {
                     **task,

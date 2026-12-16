@@ -22,7 +22,7 @@ from backend.tests.test_source_storage import engine as engine  # 共用隔离�
 from backend.tests.test_source_storage import ns as ns
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import select, text
+from sqlalchemy import MetaData, Table, select, text
 from sqlalchemy.exc import IntegrityError
 
 ACTOR = "user:admin"
@@ -356,7 +356,9 @@ def test_inactive_member_not_offered_and_unknown_supplier_rejected(setup, engine
     assert 3 not in {r.id for r in service.options().members}
     with pytest.raises(ApiError, match="供应商须属于当前业务线"):
         service.preview(
-            change([rows[0]]).model_copy(deep=True).__class__(
+            change([rows[0]])
+            .model_copy(deep=True)
+            .__class__(
                 businessLine="trade",
                 items=[{"supplierId": 9999, "revision": 0}],
                 memberId=1,
@@ -374,11 +376,19 @@ def test_migration_refuses_dropping_attribution_history(setup, engine):
     with engine.connect() as connection:
         before = supplier_owner_dao.records(connection, rows[0].supplierId)
         assert len(before) == 1
+        assert before[0]["purchase_title"] is None
+        assert before[0]["enabled"] is True
     with pytest.raises(RuntimeError, match="禁止自动降级"):
         command.downgrade(
             _config(SCHEMA_INI, engine.url.render_as_string(hide_password=False)),
             "0042_review_customs_receipts",
         )
-    # 前序迁移可能已回退供应商档案列，直接核对受保护的分工原始记录。
+    # 逐级回退已移除后加的列，按拦截降级时的实际结构核对分工记录。
     with engine.connect() as connection:
-        assert supplier_owner_dao.records(connection, rows[0].supplierId) == before
+        history = Table("task_supplier_owners", MetaData(), autoload_with=connection)
+        records = (
+            connection.execute(select(history).where(history.c.supplier_id == rows[0].supplierId))
+            .mappings()
+            .all()
+        )
+        assert records == [{column.name: before[0][column.name] for column in history.columns}]

@@ -37,7 +37,11 @@ export function SupplierNotificationFields({
   return (
     <section className="supplier-configuration__notifications">
       <SectionTitle title={optional ? "通知开票与企微群（选填）" : "通知开票与企微群"} />
-      <p className="supplier-owner-help">适用于当前供应商的全部采购抬头。</p>
+      <p className="supplier-owner-help">
+        {supplier.businessLine === "ecommerce"
+          ? "适用于当前供应商需要开票的采购抬头。"
+          : "适用于当前供应商的全部采购抬头。"}
+      </p>
       <div className="supplier-configuration__notification-fields">
         <div className="supplier-configuration__notify-setting">
           <div className="supplier-configuration__notify-field">

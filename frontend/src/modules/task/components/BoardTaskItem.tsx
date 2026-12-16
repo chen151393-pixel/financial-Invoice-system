@@ -74,6 +74,9 @@ export function BoardTaskItem({
                     : task.supplier}
             </span>
             {(!ecommerce || item.grouped) && <span>{task.company}</span>}
+            {ecommerce && task.purchaseOwner != null && (
+              <span>采购负责人：{task.purchaseOwner || "待分配"}</span>
+            )}
           </p>
         </div>
         <div className="tb-item__money">

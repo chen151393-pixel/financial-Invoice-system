@@ -36,13 +36,13 @@ from sqlalchemy import delete, func, select, update
 NUMBER = "223120260005227144"
 
 
-def setup_case(engine):
+def setup_case(engine, *, first_supplier="电商供应商1"):
     item = source_row(1, "哑铃", "套", "300", "2832.90")
     item["sources"] = [
         {
             "packingLineId": f"pack-{number}",
             "purchaseOrderNo": "PO20261211",
-            "supplier": f"电商供应商{number}",
+            "supplier": first_supplier if number == 1 else "电商供应商2",
             "unit": "套",
             "quantity": "150",
             "allocatedQuantity": "150",

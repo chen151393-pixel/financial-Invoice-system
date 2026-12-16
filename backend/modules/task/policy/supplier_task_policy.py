@@ -46,6 +46,9 @@ def summary(items, lines):
     first.receiptPercent = format(percent.normalize(), "f") if percent is not None else None
     first.receiptBarPercent = format(bar.normalize(), "f") if bar is not None else None
     first.waitingLabel = min(items, key=lambda item: item.createdAt).waitingLabel
+    owners = {item.purchaseOwner for item in items}
+    if len(owners) > 1:
+        first.purchaseOwner = "按原任务查看"
     contacted = [item for item in items if item.lastContactAt]
     if contacted:
         latest = max(contacted, key=lambda item: item.lastContactAt)

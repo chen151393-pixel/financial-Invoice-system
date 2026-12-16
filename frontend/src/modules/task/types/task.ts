@@ -40,6 +40,7 @@ export interface TaskSummary {
   receiptPercent?: string | null;
   receiptBarPercent?: string | null;
   followupEmployee?: string;
+  purchaseOwner?: string | null;
   lastContactAt?: string | null;
   waitingLabel?: string;
 }

@@ -2,8 +2,9 @@ import type { SupplierProfile } from "./supplier-group";
 import type { OwnerItem, OwnerOptions } from "./supplier-owner";
 
 export interface ConfigurationOwner {
-  memberId: number;
+  memberId: number | null;
   revision: number;
+  purchaseTitle?: string | null;
   effectiveDate: string;
   reason: string;
 }
@@ -32,6 +33,11 @@ export interface ConfigurationPreview {
   notifyEnabled: boolean;
   groupName: string;
   groupEnabled: boolean;
-  ownerChanges: { memberName: string; effectiveDate: string }[];
+  ownerChanges: {
+    memberName: string;
+    effectiveDate: string;
+    purchaseTitle?: string | null;
+    enabled?: boolean;
+  }[];
   reason: string;
 }

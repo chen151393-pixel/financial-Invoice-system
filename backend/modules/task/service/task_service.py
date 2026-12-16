@@ -11,7 +11,7 @@ from backend.modules.source.public import (
     logistics_declarations_by_ids,
 )
 
-from ..dao import notification_dao, task_dao, task_line_dao
+from ..dao import notification_dao, task_dao, task_line_dao, task_owner_dao
 from ..dao.notification_scope_dao import match_scope
 from ..mapper import (
     document_mapper,
@@ -270,6 +270,8 @@ class TaskService:
         order_ids = self.order_ids(lines)
         ecommerce = task["business_line"] == "ecommerce"
         summary = task_mapper.summary(task, lines, names, data["contact"])
+        if ecommerce:
+            summary.purchaseOwner = task_owner_dao.member_name(data["events"])
         # 电商合同随通知生成、没有共享盘归档记录，不展示归档卡片
         documents = (
             []

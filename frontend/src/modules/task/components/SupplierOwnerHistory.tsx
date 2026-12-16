@@ -32,10 +32,17 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
       controller.abort();
     };
   }, [item.supplierId, item.businessLine, retry]);
+  const rows =
+    state.kind === "ready"
+      ? state.items.filter((row) => (row.purchaseTitle ?? null) === (item.purchaseTitle ?? null))
+      : [];
   return (
     <Dialog title="人员关联变更历史" onClose={onClose} className="supplier-owner-history">
       <CardContent>
-        <p>{item.supplierName}</p>
+        <p>
+          {item.supplierName}
+          {item.purchaseTitle ? ` · ${item.purchaseTitle}` : ""}
+        </p>
         <Alert>
           按保存版本保留全部记录；生效日期相同时采用较新版本。任务已保存的归属不因补录关系而自动改写。
         </Alert>
@@ -56,15 +63,19 @@ export function SupplierOwnerHistory({ item, onClose }: { item: OwnerItem; onClo
               </Button>
             }
           />
-        ) : state.items.length ? (
+        ) : rows.length ? (
           <DataTable
             label="人员关联变更历史"
-            rows={state.items}
+            rows={rows}
             rowKey={(r) => r.id}
             minWidth={780}
             columns={[
               { key: "revision", header: "版本", render: (r) => r.revision },
-              { key: "member", header: "负责人", render: (r) => r.memberName },
+              {
+                key: "member",
+                header: "分工",
+                render: (r) => (r.enabled === false ? "取消抬头分工" : r.memberName),
+              },
               { key: "date", header: "生效日期", render: (r) => r.effectiveDate },
               {
                 key: "created",

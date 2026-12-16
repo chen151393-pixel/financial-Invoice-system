@@ -17,6 +17,8 @@ class ConfigurationDetail(StrictModel):
 class OwnerConfigurationImpact(StrictModel):
     memberName: str
     effectiveDate: str
+    purchaseTitle: str | None = None
+    enabled: bool = True
 
 
 class ConfigurationPreview(StrictModel):

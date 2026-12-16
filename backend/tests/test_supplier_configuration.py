@@ -12,11 +12,13 @@ from backend.modules.task.dao import supplier_group_dao, supplier_owner_dao, sup
 from backend.modules.task.dto.supplier_configuration_dto import ConfigurationChange, ConfigurationSave
 from backend.modules.task.dto.supplier_group_dto import SupplierProfileQuery
 from backend.modules.task.dto.supplier_owner_dto import OwnerQuery
+from backend.modules.task.dto.task_dto import TaskBoardQuery
 from backend.modules.task.service import supplier_configuration_service as configuration
 from backend.modules.task.service.supplier_configuration_service import SupplierConfigurationService
 from backend.modules.task.service.supplier_group_service import SupplierGroupService
 from backend.modules.task.service.supplier_owner_reader import china_today
 from backend.modules.task.service.supplier_profile_service import SupplierProfileService
+from backend.tests.review.test_ecommerce_supplier_orders import approve_two
 from backend.tests.test_source_storage import bundle, customs, purchase, save
 from backend.tests.test_source_storage import engine as engine
 from backend.tests.test_source_storage import ns as ns
@@ -79,6 +81,134 @@ def body_for(rows, **patch):
 def commit(service, body):
     preview = service.preview(body, ACTOR)
     return service.save(ConfigurationSave(**body.model_dump(), previewToken=preview.previewToken), ACTOR)
+
+
+def test_ecommerce_title_owners_are_saved_separately_and_frozen_on_tasks(unified, engine):
+    service, _, _ = unified
+    suppliers = SupplierService(engine)
+    supplier_name = "任丘市科迈五金制品厂"
+    supplier = suppliers.save(SupplierSave(name=supplier_name), ACTOR)
+    regular = suppliers.save(SupplierSave(name="电商供应商2"), ACTOR)
+    first_title = "上海毅烁供应链管理有限公司"
+    second_title = "上海绎视数码科技有限公司"
+
+    def configure():
+        detail = service.detail(supplier.supplierId, "ecommerce", ACTOR)
+        assert len(detail.owners) == 5
+        assert {row.purchaseTitle for row in detail.owners} >= {None, first_title, second_title}
+        changes = [
+            {"purchaseTitle": title, "memberId": member, "revision": 0, "effectiveDate": china_today()}
+            for title, member in ((first_title, 1), (second_title, 2), (None, 3))
+        ]
+        body = ConfigurationChange(
+            businessLine="ecommerce",
+            supplierId=supplier.supplierId,
+            notifyEnabled=True,
+            notifyRevision=0,
+            groupRevision=0,
+            ownerChanges=changes,
+        )
+        rejected = body.model_copy(
+            update={
+                "ownerChanges": [
+                    body.ownerChanges[0].model_copy(update={"purchaseTitle": "HONGKONG C-B CONNECT LIMITED"})
+                ]
+            }
+        )
+        with pytest.raises(ApiError, match="请选择允许开票"):
+            service.preview(rejected, ACTOR)
+        assert commit(service, body).savedOwners == 3
+        with engine.connect() as connection:
+            assert {
+                row["purchase_title"]: row["member_name"]
+                for row in supplier_owner_dao.records(connection, supplier.supplierId)
+            } == {first_title: "王萍", second_title: "范宇洁", None: "徐彩凤"}
+        regular_body = body.model_copy(update={"supplierId": regular.supplierId})
+        assert (
+            commit(
+                service, regular_body.model_copy(update={"ownerChanges": [body.ownerChanges[-1]]})
+            ).savedOwners
+            == 1
+        )
+
+    board, groups = approve_two(engine, other_title=True, configure=configure, first_supplier=supplier_name)
+    page = board.browse(TaskBoardQuery(businessLine="ecommerce", supplierName=supplier_name))
+    assert {row.task.company: row.task.purchaseOwner for row in page.items} == {
+        first_title: "王萍",
+        second_title: "范宇洁",
+    }
+    assert all(
+        groups.detail(int(row.task.id)).task.purchaseOwner == row.task.purchaseOwner for row in page.items
+    )
+    page = board.browse(TaskBoardQuery(businessLine="ecommerce", supplierName="电商供应商2"))
+    assert {row.task.company: row.task.purchaseOwner for row in page.items} == {
+        first_title: "徐彩凤",
+        second_title: "徐彩凤",
+    }
+
+
+def test_ecommerce_title_changes_preserve_history_and_cancel_displaced_plans(unified, engine):
+    service, _, _ = unified
+    supplier = SupplierService(engine).save(SupplierSave(name="任意电商供应商"), ACTOR)
+    source = "上海绎视数码科技有限公司"
+    target = "上海绎色数码科技有限公司"
+    today = china_today()
+    tomorrow = today + timedelta(days=1)
+
+    def change(*entries):
+        detail = service.detail(supplier.supplierId, "ecommerce", ACTOR)
+        scopes = {owner.purchaseTitle: owner for owner in detail.owners}
+        return ConfigurationChange(
+            supplierId=supplier.supplierId,
+            businessLine="ecommerce",
+            notifyEnabled=detail.profile.notify.enabled,
+            notifyRevision=detail.profile.notify.revision,
+            groupRevision=0,
+            ownerChanges=[
+                {
+                    "purchaseTitle": title,
+                    "revision": scopes[title].revision,
+                    "memberId": member,
+                    "effectiveDate": day,
+                }
+                for title, member, day in entries
+            ],
+        )
+
+    commit(service, change((source, 1, today)))
+    commit(service, change((source, 2, tomorrow + timedelta(days=1))))
+    move = change((source, None, tomorrow), (target, 1, tomorrow))
+    preview = service.preview(move, ACTOR)
+    assert [(row.purchaseTitle, row.enabled) for row in preview.ownerChanges] == [
+        (source, False),
+        (target, True),
+    ]
+    saved = ConfigurationSave(**move.model_dump(), previewToken=preview.previewToken)
+    assert service.save(saved, ACTOR).savedOwners == 2
+    with pytest.raises(ApiError, match="人员关联已被修改"):
+        service.save(saved, ACTOR)
+    with engine.connect() as connection:
+        assert supplier_owner_dao.effective(connection, supplier.supplierId, today, source)["member_id"] == 1
+        assert supplier_owner_dao.effective(connection, supplier.supplierId, tomorrow, source) is None
+        assert (
+            supplier_owner_dao.effective(
+                connection, supplier.supplierId, tomorrow + timedelta(days=1), source
+            )
+            is None
+        )
+        assert (
+            supplier_owner_dao.effective(connection, supplier.supplierId, tomorrow, target)["member_id"] == 1
+        )
+        assert len(supplier_owner_dao.title_records(connection, supplier.supplierId, source)) == 3
+    commit(service, change((source, 2, tomorrow + timedelta(days=2))))
+    with engine.connect() as connection:
+        assert supplier_owner_dao.effective(connection, supplier.supplierId, tomorrow, source) is None
+        assert (
+            supplier_owner_dao.effective(
+                connection, supplier.supplierId, tomorrow + timedelta(days=2), source
+            )["member_id"]
+            == 2
+        )
 
 
 def test_three_settings_saved_together_and_same_name_other_line_isolated(unified, engine):

@@ -50,7 +50,7 @@ export function SupplierGroupsPage({
   const selectedPairs =
     state.kind === "ready"
       ? state.data.items.flatMap((item) =>
-          (item.owners || []).filter(() => selected.includes(item.supplierId)),
+          (item.owners || []).filter((owner) => !owner.purchaseTitle && selected.includes(item.supplierId)),
         )
       : [];
   function refresh() {

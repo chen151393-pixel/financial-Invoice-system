@@ -16,6 +16,8 @@ class OwnerVersion(StrictModel):
     reason: str
     actor: str
     createdAt: str
+    purchaseTitle: str | None = None
+    enabled: bool = True
 
 
 class OwnerItem(StrictModel):
@@ -29,6 +31,7 @@ class OwnerItem(StrictModel):
     current: OwnerVersion | None = None
     scheduled: list[OwnerVersion] = Field(default_factory=list)
     status: str
+    purchaseTitle: str | None = None
 
 
 class OwnerCounts(StrictModel):

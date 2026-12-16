@@ -27,7 +27,7 @@ def impact(connection, body):
     tasks = []
     allowed = body.businessLine == "trade" and body.effectiveDate <= today
     for item, _ in suppliers:
-        existing = supplier_owner_dao.effective(connection, item.supplierId, today)
+        existing = supplier_owner_dao.effective(connection, item.supplierId, today, item.purchaseTitle)
         if existing and existing["effective_date"] > body.effectiveDate:
             allowed = False
         for task in (
@@ -48,7 +48,7 @@ def impact(connection, body):
         else "未来生效或早于当前归属的变更只用于新业务；任务交接请在实际交接当日操作"
     )
     if body.businessLine == "ecommerce":
-        reason = "电商开票任务尚未接入，本次只维护人员分工，不能交接外贸任务"
+        reason = "电商分工用于之后生成的任务，不能交接外贸任务"
     if body.transferOpenTasks and not allowed:
         raise ApiError(400, reason)
     payload = {
@@ -84,6 +84,7 @@ def apply_owner_change(connection, body, member, actor, now):
                 "actor": actor,
             },
             now,
+            purchase_title=item.purchaseTitle,
         )
         if body.transferOpenTasks:
             owner = {"id": version_id, "member_id": body.memberId, "member_name": member["name"]}

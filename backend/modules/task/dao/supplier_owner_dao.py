@@ -3,17 +3,7 @@
 from sqlalchemy import func, insert, select
 
 from ..entity import supplier_owners
-
-
-def associations(connection):
-    query = select(
-        supplier_owners.c.supplier_id,
-        func.max(supplier_owners.c.id).label("revision"),
-    )
-    return [
-        dict(row)
-        for row in connection.execute(query.group_by(supplier_owners.c.supplier_id)).mappings()
-    ]
+from ..policy.supplier_assignment_policy import active_owner_at
 
 
 def records(connection, supplier_id=None):
@@ -28,27 +18,40 @@ def records(connection, supplier_id=None):
     ]
 
 
-def pair(connection, supplier_id):
+def pair(connection, supplier_id, purchase_title=None):
     record_id = connection.execute(
-        select(func.max(supplier_owners.c.id)).where(supplier_owners.c.supplier_id == supplier_id)
+        select(func.max(supplier_owners.c.id)).where(
+            supplier_owners.c.supplier_id == supplier_id,
+            supplier_owners.c.purchase_title == purchase_title,
+        )
     ).scalar()
     return {"revision": record_id} if record_id is not None else None
 
 
-def append(connection, supplier_id, values, now):
+def title_records(connection, supplier_id, purchase_title):
+    query = select(supplier_owners).where(
+        supplier_owners.c.supplier_id == supplier_id, supplier_owners.c.purchase_title == purchase_title
+    )
+    return [dict(row) for row in connection.execute(query).mappings()]
+
+
+def append(connection, supplier_id, values, now, *, purchase_title=None):
     return connection.execute(
         insert(supplier_owners).values(
-            supplier_id=supplier_id, company_id=None, created_at=now, **values
+            supplier_id=supplier_id, company_id=None, purchase_title=purchase_title, created_at=now, **values
         )
     ).inserted_primary_key[0]
 
 
-def effective(connection, supplier_id, day):
+def effective(connection, supplier_id, day, purchase_title=None):
+    if purchase_title:
+        return active_owner_at(title_records(connection, supplier_id, purchase_title), day)
     query = (
         select(supplier_owners)
         .where(
             supplier_owners.c.supplier_id == supplier_id,
             supplier_owners.c.effective_date <= day,
+            supplier_owners.c.purchase_title == purchase_title,
         )
         .order_by(supplier_owners.c.effective_date.desc(), supplier_owners.c.id.desc())
         .limit(1)

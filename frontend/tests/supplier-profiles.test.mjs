@@ -388,7 +388,16 @@ test("供应商主列表按供应商勾选，全选不包含没有人员关系�
     {
       supplierId: "1",
       supplierName: "供应商甲",
-      owners: [ownerRow],
+      businessLine: "ecommerce",
+      owners: [
+        ownerRow,
+        { ...ownerRow, purchaseTitle: "上海绎视数码科技有限公司" },
+        {
+          ...ownerRow,
+          purchaseTitle: "上海毅烁供应链管理有限公司",
+          current: { ...ownerRow.current, memberId: "8", memberName: "王静-采购" },
+        },
+      ],
       notify: { enabled: true },
     },
     { supplierId: "2", supplierName: "尚无人员关系", owners: [], notify: { enabled: true } },
@@ -410,8 +419,14 @@ test("供应商主列表按供应商勾选，全选不包含没有人员关系�
   const html = renderToStaticMarkup(
     createElement(Table, { items, selected: ["1"], disabled: false, onEdit() {}, onSelect() {} }),
   );
-  for (const value of ["选择本页全部供应商", "王萍", "2026-12-01", "范宇洁"]) assert.ok(html.includes(value));
-  assert.doesNotMatch(html, /采购抬头/);
+  for (const value of [
+    "选择本页全部供应商",
+    "上海绎视数码科技有限公司：王萍",
+    "上海毅烁供应链管理有限公司：王静-采购",
+    "其他抬头：王萍",
+  ])
+    assert.ok(html.includes(value));
+  assert.doesNotMatch(html, /默认：|已分配|未分配|待生效|2026-12-01|范宇洁/);
   assert.match(html, /可横向滚动/);
 });
 
@@ -445,7 +460,9 @@ test("一供应商一行，群与负责人按供应商级匹配", () => {
     );
   const row = markup(view.props.rows[0]);
   assert.match(row, /甲开票群/);
-  assert.match(row, /未分配/);
+  const ownerColumn = view.props.columns.find((column) => column.key === "owner");
+  assert.equal(ownerColumn.render(view.props.rows[0]), "—");
+  assert.equal(ownerColumn.render({ profile: { ...item, owners: [ownerRow] }, owner: ownerRow }), "王萍");
   assert.match(row, /已关闭通知/);
   assert.doesNotMatch(row, /王萍/);
   view.props.columns
@@ -998,31 +1015,33 @@ test("六张卡片按供应商计数并提交后端筛选条件", () => {
 });
 
 test("通知、企微群与负责人共用表单，底部直接确认保存", () => {
-  const html = renderToStaticMarkup(
-    createElement(ConfigurationForm, {
-      detail: {
-        profile: {
-          supplierId: "9",
-          supplierName: "电商供应商",
-          businessLine: "ecommerce",
-          notify: { enabled: true, revision: 0 },
-          binding: null,
+  const render = (owners) =>
+    renderToStaticMarkup(
+      createElement(ConfigurationForm, {
+        detail: {
+          profile: {
+            supplierId: "9",
+            supplierName: "电商供应商",
+            businessLine: "ecommerce",
+            notify: { enabled: true, revision: 0 },
+            binding: null,
+          },
+          owners,
+          options: { suppliers: [], members: [], today: "2026-12-09" },
+          manage: { allowed: true, reason: "可维护" },
         },
-        owners: [{ ...ownerRow, businessLine: "ecommerce" }],
-        options: { suppliers: [], members: [], today: "2026-12-09" },
-        manage: { allowed: true, reason: "可维护" },
-      },
-      busy: false,
-      error: "",
-      needsVerification: false,
-      onSave() {},
-      onClose() {},
-      searchWecom: async () => ({ items: [] }),
-    }),
-  );
-  for (const label of ["通知供应商开票", "绑定企微群", "采购负责人"])
-    assert.ok(html.includes(label));
-  assert.match(html, /type="submit"[^>]*>确认<\/button>/);
+        busy: false,
+        error: "",
+        needsVerification: false,
+        onSave() {},
+        onClose() {},
+        searchWecom: async () => ({ items: [] }),
+      }),
+    );
+  const defaultOwner = { ...ownerRow, businessLine: "ecommerce" };
+  const html = render([defaultOwner]);
+  for (const label of ["通知供应商开票", "绑定企微群", "采购负责人"]) assert.ok(html.includes(label));
+  assert.match(html, /type="submit"[^>]*ui-button--primary[^>]*>保存配置<\/button>/);
   assert.doesNotMatch(html, /预览配置|配置变更预览|确认统一保存|供应商档案视图/);
   assert.match(html, /人员调整备注（选填）/);
   assert.match(html, /留空也可保存/);
@@ -1038,6 +1057,25 @@ test("通知、企微群与负责人共用表单，底部直接确认保存", ()
   assert.match(html, /采购部门及下级部门在职成员/);
   assert.match(html, /电商/);
   assert.doesNotMatch(html, /<label[^>]*><span>采购负责人<\/span>/);
+  assert.doesNotMatch(html, /<select|供应商默认分工/);
+  const available = {
+    ...defaultOwner,
+    purchaseTitle: "上海绎色数码科技有限公司",
+    current: null,
+    scheduled: [],
+  };
+  const ordinary = render([defaultOwner, available]);
+  assert.match(ordinary, /新增抬头/);
+  assert.doesNotMatch(ordinary, /<select|供应商默认分工/);
+  const scoped = render([
+    { ...defaultOwner, current: null, scheduled: [] },
+    { ...defaultOwner, purchaseTitle: "上海绎视数码科技有限公司" },
+    available,
+  ]);
+  assert.match(scoped, /<select[^>]*>[\s\S]*供应商默认分工[\s\S]*上海绎视数码科技有限公司/);
+  assert.match(scoped, /更换抬头/);
+  assert.match(scoped, /取消该抬头分工/);
+  assert.doesNotMatch(scoped, /上海毅烁供应链管理有限公司|上海绎色数码科技有限公司|上海泽尔电子商务有限公司/);
 });
 
 test("采购负责人通过后端按姓名搜索，失败不退回全体成员", async (t) => {

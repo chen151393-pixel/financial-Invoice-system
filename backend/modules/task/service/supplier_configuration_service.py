@@ -9,10 +9,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 
-from ..dao import supplier_setting_dao
+from ..dao import supplier_owner_dao, supplier_setting_dao
 from ..dto.supplier_owner_dto import OwnerChange
 from ..mapper.supplier_group_mapper import binding, notify
-from ..policy.supplier_assignment_policy import assigned_suppliers
+from ..policy.supplier_assignment_policy import active_owner_at, assigned_suppliers, scheduled_owner_versions
 from ..vo.supplier_configuration_vo import ConfigurationDetail, ConfigurationPreview, ConfigurationSaved
 from ..vo.supplier_group_vo import SupplierProfile
 from . import supplier_owner_reader as reader
@@ -25,6 +25,19 @@ from .supplier_owner_service import apply_owner_change, impact
 def linked_notification(body):
     """通知是唯一启停入口：有群且开启通知才启用绑定，不信任旧客户端的独立群开关。"""
     return body.model_copy(update={"groupEnabled": body.notifyEnabled and body.chatId is not None})
+
+
+def _cancellation(connection, body, change):
+    reader.validate_scope(
+        connection, body.businessLine, body.supplierId, change.purchaseTitle, change.revision
+    )
+    history = supplier_owner_dao.title_records(connection, body.supplierId, change.purchaseTitle)
+    owner = active_owner_at(history, change.effectiveDate) or next(
+        (row for row in scheduled_owner_versions(history, change.effectiveDate) if row["enabled"]), None
+    )
+    if owner is None:
+        raise ApiError(409, "该采购抬头在所选日期没有可取消的分工，请重新读取")
+    return owner
 
 
 class SupplierConfigurationService:
@@ -46,7 +59,9 @@ class SupplierConfigurationService:
         try:
             with self.engine.connect() as connection, connection.begin():
                 supplier, group, setting = self._current(connection, supplier_id, business_line)
-                owners = reader.for_suppliers(connection, business_line, [supplier_id])
+                owners = reader.for_suppliers(
+                    connection, business_line, [supplier_id], include_empty_titles=True
+                )
                 options = reader.options(connection, business_line)
                 return ConfigurationDetail(
                     profile=SupplierProfile(
@@ -85,18 +100,35 @@ class SupplierConfigurationService:
         return self.groups._live_group(body.chatId)
 
     def _inspect(self, connection, body, actor, fields, *, lock=False):
-        supplier, group, setting = self._current(
-            connection, body.supplierId, body.businessLine, lock=lock
-        )
+        supplier, group, setting = self._current(connection, body.supplierId, body.businessLine, lock=lock)
         if body.notifyRevision != (setting["version"] if setting else 0):
             raise ApiError(409, "通知设置已变化，请重新读取配置")
         if body.groupRevision != (group["version"] if group else 0):
             raise ApiError(409, "开票群配置已变化，请重新读取配置")
-        plans, changes, tokens = [], [], []
+        plans, cancellations, changes, tokens = [], [], [], []
         for row in body.ownerChanges:
+            if row.memberId is None:
+                owner = _cancellation(connection, body, row)
+                cancellations.append((row, owner))
+                changes.append(
+                    {
+                        "memberName": owner["member_name"],
+                        "effectiveDate": row.effectiveDate.isoformat(),
+                        "purchaseTitle": row.purchaseTitle,
+                        "enabled": False,
+                    }
+                )
+                tokens.append(owner["id"])
+                continue
             change = OwnerChange(
                 businessLine=body.businessLine,
-                items=[{"supplierId": body.supplierId, "revision": row.revision}],
+                items=[
+                    {
+                        "supplierId": body.supplierId,
+                        "revision": row.revision,
+                        "purchaseTitle": row.purchaseTitle,
+                    }
+                ],
                 memberId=row.memberId,
                 effectiveDate=row.effectiveDate,
                 reason=row.reason,
@@ -104,7 +136,13 @@ class SupplierConfigurationService:
             )
             member, preview = impact(connection, change)
             plans.append((change, member))
-            changes.append({"memberName": member["name"], "effectiveDate": preview.effectiveDate})
+            changes.append(
+                {
+                    "memberName": member["name"],
+                    "effectiveDate": preview.effectiveDate,
+                    "purchaseTitle": row.purchaseTitle,
+                }
+            )
             tokens.append(preview.previewToken)
         payload = {
             "body": body.model_dump(mode="json", exclude={"previewToken"}),
@@ -116,19 +154,21 @@ class SupplierConfigurationService:
         reason = "三项配置一并保存；不会发送消息，也不会交接已有任务。"
         if body.notifyEnabled and not body.chatId:
             reason += "通知偏好已开启，尚未绑定企微群，绑定后才能办理群通知。"
-        if body.businessLine == "ecommerce":
-            reason += "电商后续开票流程尚未接入。"
-        elif not body.notifyEnabled:
+        if body.businessLine == "trade" and not body.notifyEnabled:
             reason += "外贸后续审核不再生成该供应商的新开票任务，已有任务保留。"
-        return plans, ConfigurationPreview(
-            previewToken=token,
-            supplierName=supplier["name"],
-            businessLine=body.businessLine,
-            notifyEnabled=body.notifyEnabled,
-            groupName=fields["group_name"] if fields else "未绑定",
-            groupEnabled=body.groupEnabled,
-            ownerChanges=changes,
-            reason=reason,
+        return (
+            plans,
+            cancellations,
+            ConfigurationPreview(
+                previewToken=token,
+                supplierName=supplier["name"],
+                businessLine=body.businessLine,
+                notifyEnabled=body.notifyEnabled,
+                groupName=fields["group_name"] if fields else "未绑定",
+                groupEnabled=body.groupEnabled,
+                ownerChanges=changes,
+                reason=reason,
+            ),
         )
 
     def preview(self, body, actor):
@@ -136,7 +176,7 @@ class SupplierConfigurationService:
         try:
             fields = self._group_fields(body, actor)
             with self.engine.connect() as connection, connection.begin():
-                return self._inspect(connection, body, actor, fields)[1]
+                return self._inspect(connection, body, actor, fields)[2]
         except SQLAlchemyError:
             raise ApiError(503, "配置预览失败，请刷新后重试") from None
 
@@ -145,7 +185,7 @@ class SupplierConfigurationService:
         try:
             fields = self._group_fields(body, actor)
             with transaction(self.engine) as connection:
-                plans, preview = self._inspect(connection, body, actor, fields, lock=True)
+                plans, cancellations, preview = self._inspect(connection, body, actor, fields, lock=True)
                 if preview.previewToken != body.previewToken:
                     raise ApiError(409, "预览后配置、人员或企微群信息已变化，请重新预览")
                 now = datetime.now(UTC).replace(tzinfo=None)
@@ -172,9 +212,24 @@ class SupplierConfigurationService:
                     )
                 for change, member in plans:
                     apply_owner_change(connection, change, member, actor, now)
+                for change, previous in cancellations:
+                    supplier_owner_dao.append(
+                        connection,
+                        body.supplierId,
+                        {
+                            "member_id": previous["member_id"],
+                            "member_name": previous["member_name"],
+                            "effective_date": change.effectiveDate,
+                            "reason": change.reason.strip() or "取消采购抬头独立分工",
+                            "actor": actor,
+                            "enabled": False,
+                        },
+                        now,
+                        purchase_title=change.purchaseTitle,
+                    )
                 return ConfigurationSaved(
                     supplierId=body.supplierId,
-                    savedOwners=len(plans),
+                    savedOwners=len(plans) + len(cancellations),
                     message="供应商通知、企微群和人员分工已统一保存；未发送消息，已有任务归属不变。",
                 )
         except IntegrityError:

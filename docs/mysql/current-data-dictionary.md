@@ -2074,15 +2074,17 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 仅新增一张历史表；任务负责人快照及交接记录复用既有 `task_events.details.owner`，不新增表或字段。
 
-### task_supplier_owners｜供应商级人员分工历史（0074 起）
+### task_supplier_owners｜供应商采购分工历史
 
-0074 起同一业务线内一家供应商只维护一位负责人，不再按采购抬头拆分；历史抬头维度的记录保留原 company_id 供追溯，新记录该列为 NULL。索引按 supplier_id、effective_date、id 组织。
+外贸按供应商维护负责人，电商可维护供应商默认分工及采购抬头的独立分工。0090 起更换或取消采购抬头以新增版本记录，保留原人员及日期供追溯。历史 `company_id` 原值保留，新记录使用 `purchase_title`。分工查询索引为 `supplier_id, purchase_title, effective_date, id`。
 
 | 字段 | 类型 | 可空 | 说明 |
 | --- | --- | --- | --- |
 | id | BIGINT UNSIGNED | 否 | 记录主键，同时用于并发版本校验 |
 | supplier_id | BIGINT UNSIGNED | 否 | source 供应商本地主键，跨模块不建外键 |
-| company_id | BIGINT UNSIGNED | 是 | 历史按抬头记录保留原值；0074 起供应商级新记录为 NULL |
+| company_id | BIGINT UNSIGNED | 是 | 历史采购公司 ID，新记录为空 |
+| purchase_title | VARCHAR(120) | 是 | 电商采购抬头全称，空为供应商默认分工 |
+| enabled | TINYINT(1) | 否 | 1 为负责人分工版本，0 为取消该抬头分工的版本 |
 | member_id | BIGINT UNSIGNED | 否 | identity 人员本地主键，跨模块不建外键 |
 | member_name | VARCHAR(200) | 否 | 人员姓名快照，保留历史显示 |
 | effective_date | DATE | 否 | 人员分工生效日期，北京时间；同日取较新记录 |

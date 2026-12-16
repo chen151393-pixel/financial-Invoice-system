@@ -7,10 +7,13 @@ export interface OwnerVersion {
   reason: string;
   actor: string;
   createdAt: string;
+  purchaseTitle?: string | null;
+  enabled?: boolean;
 }
 export interface OwnerPair {
   supplierId: number;
   revision: number;
+  purchaseTitle?: string | null;
 }
 export interface OwnerItem extends OwnerPair {
   businessLine?: "trade" | "ecommerce";

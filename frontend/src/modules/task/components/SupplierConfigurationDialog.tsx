@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Button, Dialog, ErrorState, Skeleton } from "../../../shared/components/ui";
+import { Button, Dialog, ErrorState, Icon, Skeleton } from "../../../shared/components/ui";
 import { useSupplierConfiguration } from "../hooks/useSupplierConfiguration";
 import { SupplierConfigurationForm } from "./SupplierConfigurationForm";
 import "./supplier-configuration.css";
@@ -31,7 +31,8 @@ export function SupplierConfigurationDialog({
       busy={busy}
       onClose={onClose}
       actions={
-        <Button variant="ghost" disabled={busy || state.kind === "loading"} onClick={refresh}>
+        <Button variant="ghost" size="sm" disabled={busy || state.kind === "loading"} onClick={refresh}>
+          <Icon name="refresh" />
           重新读取
         </Button>
       }

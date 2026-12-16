@@ -29,7 +29,7 @@ export function SupplierProfilesTable({
   const rows = items.map<ProfileRow>((profile) => ({
     key: profile.supplierId,
     profile,
-    owner: profile.owners?.[0],
+    owner: profile.owners?.find((owner) => !owner.purchaseTitle),
   }));
   const selectable = rows.filter((row) => row.owner);
   const allSelected = selectable.length > 0 && selectable.every((row) => selected.includes(row.key));
@@ -120,19 +120,22 @@ export function SupplierProfilesTable({
     {
       key: "owner",
       header: "负责人",
-      render: ({ owner }) => (
-        <>
-          {owner?.current && <div>{owner.current.memberName}</div>}
-          <Badge tone={owner?.status === "assigned" ? "success" : "warning"}>
-            {owner?.status === "assigned" ? "已分配" : owner?.status === "scheduled" ? "待生效" : "未分配"}
-          </Badge>
-          {owner?.scheduled.map((plan) => (
-            <span key={plan.id} className="it-secondary">
-              {plan.effectiveDate} 起：{plan.memberName}
-            </span>
-          ))}
-        </>
-      ),
+      render: ({ profile, owner }) => {
+        const titleOwners = profile.owners?.flatMap(({ purchaseTitle, current }) =>
+          purchaseTitle && current ? [{ title: purchaseTitle, name: current.memberName }] : [],
+        );
+        if (!titleOwners?.length) return owner?.current?.memberName || "—";
+        return (
+          <>
+            {titleOwners.map(({ title, name }) => (
+              <div key={title}>
+                {title}：{name}
+              </div>
+            ))}
+            {owner?.current && <div>其他抬头：{owner.current.memberName}</div>}
+          </>
+        );
+      },
     },
     {
       key: "time",

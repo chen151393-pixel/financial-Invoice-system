@@ -128,8 +128,10 @@ def test_seven_declaration_lines_create_three_contracts(engine):
     }
 
 
-def approve_two(engine, other_title=False, same_container=False):
-    receipts, approvals, first = setup_case(engine)
+def approve_two(
+    engine, other_title=False, same_container=False, configure=None, *, first_supplier="电商供应商1"
+):
+    receipts, approvals, first = setup_case(engine, first_supplier=first_supplier)
     second = "223120260005227145"
     with engine.begin() as connection:
         snapshot = connection.scalar(select(logistics_declarations.c.snapshot))
@@ -141,6 +143,8 @@ def approve_two(engine, other_title=False, same_container=False):
             update(logistics_declarations).where(logistics_declarations.c.id == 2).values(**values)
         )
     assert approvals.approve_batch(first, USER).approved
+    if configure:
+        configure()
     approve_finance(approvals, 1)
     _import(receipts, [row(second, "01", "哑铃", "套", 300, total="2832.90")])
     result = receipts.browse(CustomsReceiptQuery(businessLine="ecommerce"))

@@ -47,6 +47,9 @@ export function TaskOverview({
           <p className="itd-subtitle">
             {task.company} · {task.currency} · {task.orderNumbers.length} 份子采购合同
           </p>
+          {task.businessLine === "ecommerce" && task.purchaseOwner != null && (
+            <p className="itd-subtitle">采购负责人：{task.purchaseOwner || "待分配"}</p>
+          )}
         </div>
         <div className="itd-receipt">
           <dl>

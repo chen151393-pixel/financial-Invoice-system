@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 
-from ..dao import notification_dao, supplier_task_dao, task_dao
+from ..dao import notification_dao, supplier_task_dao, task_dao, task_owner_dao
 from ..dto.notification_group_dto import SELECTION_LIMIT
 from ..mapper import task_mapper
 from ..policy.board_policy import (
@@ -132,8 +132,13 @@ class TaskBoardService:
         lines = [line for row in page_rows for line in facts[row["id"]]["lines"]]
         names = self.queries.names(page_rows, lines)
         contacts = notification_dao.latest_sent_by_tasks(connection, page_ids)
+        owners = task_owner_dao.names_by_tasks(
+            connection, [row["id"] for row in page_rows if row["business_line"] == "ecommerce"]
+        )
         items = [
-            self._card([loaded[row["id"]] for row in groups[key]], facts, names, contacts, supplier_mode)
+            self._card(
+                [loaded[row["id"]] for row in groups[key]], facts, names, contacts, owners, supplier_mode
+            )
             for key in page_keys
         ]
         return TaskBoard(
@@ -156,8 +161,13 @@ class TaskBoardService:
             pages=max(1, (len(selected) + query.pageSize - 1) // query.pageSize),
         )
 
-    def _card(self, rows, facts, names, contacts, supplier_mode):
-        items = {row["id"]: self._item(row, facts[row["id"]], names, contacts.get(row["id"])) for row in rows}
+    def _card(self, rows, facts, names, contacts, owners, supplier_mode):
+        items = {
+            row["id"]: self._item(
+                row, facts[row["id"]], names, contacts.get(row["id"]), owners.get(row["id"])
+            )
+            for row in rows
+        }
         members = None
         if not supplier_mode and rows[0]["business_line"] == "ecommerce":
             suppliers = {}
@@ -185,11 +195,12 @@ class TaskBoardService:
             members=members,
         )
 
-    def _item(self, row, fact, names, contact):
+    def _item(self, row, fact, names, contact, owner):
         node = fact["node"]
         # 来源变化的任务不能登记；未决企微通知等其余条件在提交时逐个复核
         block = record_block(row, fact)
         summary = task_mapper.summary(row, fact["lines"], names, contact)
+        summary.purchaseOwner = owner
         return BoardItem(
             task=summary,
             steps=fact["steps"],

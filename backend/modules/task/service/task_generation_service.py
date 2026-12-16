@@ -273,15 +273,22 @@ def _ecommerce_task(connection, event, lines, now):
         ],
         now,
     )
+    day = china_today(now)
+    owner = supplier_owner_dao.effective(connection, first.supplier_id, day, event.purchase_title)
+    if owner is None:
+        owner = supplier_owner_dao.effective(connection, first.supplier_id, day)
     event_dao.append(
         connection,
         {
             "task_id": task_id,
             "from_status": None,
             "to_status": "notify_pending",
-            "reason": f"电商海关审核通过（{event.declaration_no}），生成开票任务；合同随通知生成，不保存共享盘",
+            "reason": f"电商海关及财务审核通过（{event.declaration_no}），生成开票任务；合同随通知生成",
             "actor": event.approved_by,
-            "details": {"logisticsDeclarationId": event.logistics_declaration_id},
+            "details": {
+                "logisticsDeclarationId": event.logistics_declaration_id,
+                "owner": task_owner_dao.snapshot(owner),
+            },
         },
         now,
     )

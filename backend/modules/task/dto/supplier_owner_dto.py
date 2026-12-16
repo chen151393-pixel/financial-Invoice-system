@@ -23,6 +23,7 @@ class OwnerQuery(StrictModel):
 class OwnerPair(StrictModel):
     supplierId: int = Field(ge=1)
     revision: int = Field(ge=0)
+    purchaseTitle: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 class OwnerChange(StrictModel):

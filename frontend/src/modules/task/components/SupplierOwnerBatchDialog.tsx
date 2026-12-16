@@ -43,7 +43,12 @@ export function SupplierOwnerBatchDialog({
     return () => controller.abort();
   }, [businessLine, attempt]);
   return (
-    <Dialog title="批量更换负责人" className="supplier-owner-batch-dialog" busy={busy} onClose={onClose}>
+    <Dialog
+      title={businessLine === "ecommerce" ? "批量更换默认负责人" : "批量更换负责人"}
+      className="supplier-owner-batch-dialog"
+      busy={busy}
+      onClose={onClose}
+    >
       {error ? (
         <ErrorState
           title="人员选项暂时无法加载"

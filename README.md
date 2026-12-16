@@ -4,7 +4,8 @@
 
 **升级前请先核对[电商与外贸授权及上线步骤](docs/business-line-isolation.md)**。普通成员需要系统管理员显式授权，已有负责业务不自动开通。
 
-电商双审需升级至 `0088_review_ecommerce_finance`。海关审核后先生成子采购单，电商财务整单审核通过后生成开票任务，已有单审任务保留原记录。详见[电商财务核对](backend/modules/review/README.md#电商财务核对)。
+电商双审从 `0088_review_ecommerce_finance` 开始支持。海关审核后先生成子采购单，电商财务整单审核后按采购抬头办理开票，已有单审任务保留原记录。详见[电商财务核对](backend/modules/review/README.md#电商财务核对)。
+电商采购抬头分工维护需升级至 `0090_task_owner_title_changes`。默认按供应商分配采购负责人，电商供应商可为允许开票的抬头设置独立分工。两个已确认的英文抬头财务审核后显示「无需开票」。详见[开票规则](backend/modules/review/README.md#电商采购抬头开票规则)与[人员配置](backend/modules/task/README.md#电商按采购抬头分工)。
 
 物流 BR 报关最终版支持按柜补拉和每日全量扫描。默认北京时间 02:00，回扫天数留空即可覆盖历史货柜补号。启用前升级至 `0084_source_logistics_checks` 并完成本环境联调，见[物流接入与部署说明](docs/logistics-customs-sync.md)。
 
@@ -35,7 +36,7 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 | `/settlement/overview` | [收汇总览](backend/modules/settlement/README.md#收汇总览2026-11-19)：应收、客户实收、未收金额及香港中转 / 直接收汇拆分，按币种和收货人查询 | 累计已登记数据；香港汇回不重复计入客户实收，手续费单列，不代表订单收齐或结汇状态 |
 | `/review`（原 `/finance-reconciliation`） | NS 同步后后台计算并保存申报幅度，列表直接查询快照并在数据库分页；整单人工审核冻结开票口径 | 来源变化后需重新审核；后台更新中显示提示，部署补算见 [review 说明](backend/modules/review/README.md#后台计算与数据库分页2026-10-27) |
 | `/tasks`（原 `/invoice-followup`、`/tasks/board`） | 统一节点式开票跟进、合并任务面板且流程默认展开；海关与财务审核均通过后自动按供应商×采购公司×币种生成任务、审核后只读 NS、本地生成 Excel 合同并归档到共享盘、供应商群配置、通知版本和人工发送登记 | 收票进度由发票比对通过的分配自动汇总，完成后任务自动结束；已接入企微群发提交与回执，仍需群主确认；默认关闭，启用前须完成定向验收 |
-| `/suppliers`、`/suppliers/owners`（兼容跳转）、`/suppliers/external-groups` | 六类供应商筛选；同页维护通知、企微群和各抬头负责人，统一预览保存；电商与外贸均支持本地手工新增，外贸保留 NS 来源；保留分工历史与批量维护 | 需迁移 `0066_source_supplier_lines`；配置保存不发送消息，电商后续开票尚未接入；同名不同线分别维护 |
+| `/suppliers`、`/suppliers/owners`（兼容跳转）、`/suppliers/external-groups` | 六类供应商筛选；同页维护通知、企微群和负责人；电商可新增、更换或取消抬头分工；保留分工历史与批量维护 | 电商抬头分工维护需迁移 `0090_task_owner_title_changes`；同名不同线分别维护 |
 | `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，附件尚未接入 |
 | `/matching`、`/matching/:invoiceId` | 比对建议审核队列、逐项比对、人工通过 / 驳回 / 取消、人工分配、版本复核与原子替换；通过后自动更新任务收票进度 | 子采购币种待核实时不能通过；不写 NS |
 

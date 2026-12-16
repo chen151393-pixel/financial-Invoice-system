@@ -49,6 +49,7 @@ class TaskSummary(StrictModel):
     receiptPercent: str | None
     receiptBarPercent: str | None
     followupEmployee: str
+    purchaseOwner: str | None = None
     lastContactAt: str | None
     waitingLabel: str
 

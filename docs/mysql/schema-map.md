@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0088_review_ecommerce_finance`；共 88 个迁移、89 张实体表。
+当前最新迁移：`0090_task_owner_title_changes`；共 90 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -62,7 +62,7 @@
 | `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | `0086` | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
 | `task_supplier_company_configs` | （无实体定义，代码不读写；说明见字段字典） | `0073` | `0074` | **缺失** |
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
-| `task_supplier_owners` | 供应商人员分工历史（业务线内一供应商一负责人，不再按抬头拆分）；不另建当前关系表 | `0043` | `0074` | [查看](current-data-dictionary.md#task_supplier_owners供应商级人员分工历史0074-起) |
+| `task_supplier_owners` | 供应商采购分工历史，不另建当前关系表 | `0043` | `0074`、`0089`、`0090` | [查看](current-data-dictionary.md#task_supplier_owners供应商采购分工历史) |
 | `task_supplier_settings` | 供应商档案人工设置：是否开启供应商通知 | `0026` | — | [查看](current-data-dictionary.md#task_supplier_settings) |
 | `task_tasks` | 开票任务：审核通过后按 供应商 × 采购公司 × 币种 分组 | `0001` | `0003`、`0007`、`0012`、`0028`、`0071`、`0080` | [查看](current-data-dictionary.md#task_tasks) |
 | `task_wecom_directories` | 企微群目录同步状态与持久队列，每个凭证范围一条 | `0039` | — | [查看](current-data-dictionary.md#task_wecom_directories企微群目录同步) |
@@ -237,3 +237,5 @@
 | [`0086_task_signed_upload_scope`](../../backend/migrations/versions/0086_task_signed_upload_scope.py) | — | `task_signed_upload_jobs` | 回签队列绑定业务端，不猜测历史批次。 |
 | [`0087_identity_local_accounts`](../../backend/migrations/versions/0087_identity_local_accounts.py) | — | `identity_users` | 本地密码账号与飞书成员共用授权。存量飞书成员不生成密码。 |
 | [`0088_review_ecommerce_finance`](../../backend/migrations/versions/0088_review_ecommerce_finance.py) | `review_ecommerce_finance_approvals` | — | 电商独立财务审核。历史海关单审任务保留原始证据，不补录财务通过。 |
+| [`0089_task_ecommerce_owners`](../../backend/migrations/versions/0089_task_ecommerce_owners.py) | — | `task_supplier_owners` | 电商供应商按采购抬头保存分工版本。 |
+| [`0090_task_owner_title_changes`](../../backend/migrations/versions/0090_task_owner_title_changes.py) | — | `task_supplier_owners` | 供应商采购抬头分工可追加取消版本，保留既有记录。 |
