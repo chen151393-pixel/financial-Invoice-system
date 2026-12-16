@@ -8,6 +8,7 @@ from backend.core.write_lock import transaction
 from backend.modules.source.public import parent_sub_order_counts
 
 from ..dao import audit_dao, task_dao
+from ..policy.ecommerce_policy import ecommerce_targets, resolve
 from ..policy.plan_policy import automatic_targets, candidates
 from ..policy.state_policy import WRITTEN_STATES
 from .queue_service import now, still_current
@@ -46,14 +47,21 @@ class QueryService:
                 claimed = task
         if not lease:
             raise ApiError(409, "审核快照已失效")
-        result, failure = None, None
+        result, failure, resolved = None, None, None
+        sources = claimed["snapshot"]["sources"].values()
         try:
-            result = self.gateway.query_ids(
-                claimed["vendor_id"],
-                sorted({s["parent_id"] for s in claimed["snapshot"]["sources"].values()}),
-                claimed["invoice_no"],
-            )
-            result = result.model_dump(mode="json")
+            if claimed["business_line"] == "ecommerce":
+                response = self.gateway.query_ecommerce(
+                    sorted({s["parent_number"] for s in sources}), claimed["invoice_no"]
+                )
+                data = response.model_dump(mode="json")
+                resolved = resolve(claimed, data, self.tasks.account)
+                result = data
+            else:
+                response = self.gateway.query_ids(
+                    claimed["vendor_id"], sorted({s["parent_id"] for s in sources}), claimed["invoice_no"]
+                )
+                result = response.model_dump(mode="json")
         except ApiError as error:
             failure = error.message
         # 不吞掉程序错误；进程退出或异常后只读租约到期即可重查。
@@ -72,8 +80,12 @@ class QueryService:
                                 row["id"] for row in registrations[:10]
                             )
                         elif any(o["status"] == "NO_BILLS" for o in result["purchaseOrders"]):
-                            candidates(task, result)
+                            candidates(resolved or task, result)
                             state, reason = "waiting_bill", "部分母采购尚无可见账单，稍后重查"
+                        elif resolved:
+                            targets = ecommerce_targets(resolved, result)
+                            reason = "原 PO 及供应商账单已核实"
+                            basis = "马帮自定义单号唯一对应 NS 母采购单及供应商账单，逐行核验原 PO 和分配金额"
                         else:
                             candidates(task, result)
                             parents = sorted({s["parent_id"] for s in task["snapshot"]["sources"].values()})
@@ -92,6 +104,11 @@ class QueryService:
                     {
                         "state": state,
                         "reason": reason,
+                        **(
+                            {"ns_account": resolved["ns_account"], "vendor_id": resolved["vendor_id"]}
+                            if resolved
+                            else {}
+                        ),
                         "candidates": result,
                         "queried_at": stamp,
                         "revision": task["revision"] + 1,

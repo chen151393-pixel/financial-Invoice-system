@@ -63,6 +63,7 @@ export interface Bill {
   issues: string[];
 }
 export interface SourceOrder {
+  mabangId?: string;
   subPurchaseOrderId: string;
   orderNo: string;
   parentOrderNo: string;
@@ -83,7 +84,7 @@ export interface TargetLine {
 }
 export interface Plan {
   allocations: TargetLine[];
-  orders: (OrderTarget & { orderNo: string; billNumber: string; amount: string })[];
+  orders: (OrderTarget & { orderNo: string; parentOrderNo?: string; billNumber: string; amount: string })[];
   evidence: string;
   confirmedBy: string;
   // 确认人的飞书人员姓名，由后端按操作者标识查得；查不到时为原标识

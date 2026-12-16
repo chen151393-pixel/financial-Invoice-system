@@ -66,12 +66,11 @@ def enqueue(connection, invoice_id, actor, *, historical=False):
         connection,
         {
             "task_no": "NSWB-" + uuid4().hex,
-            # 当前就绪门面只接受核实过真实 NS 母子采购身份的外贸分配。
-            "business_line": "trade",
+            "business_line": result["businessLine"],
             "invoice_id": invoice_id,
             "fingerprint": result["fingerprint"],
             "snapshot": snapshot,
-            "ns_account": source["ns_account"],
+            "ns_account": "" if result["businessLine"] == "ecommerce" else source["ns_account"],
             "vendor_id": source["vendor_id"],
             "vendor_name": source["vendor_name"],
             "invoice_no": snapshot["invoice"]["invoice_no"],

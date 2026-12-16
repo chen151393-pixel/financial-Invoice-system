@@ -2,7 +2,15 @@
 
 from sqlalchemy import func, select
 
-from ..entity import companies, parent_orders, purchase_order_lines, purchase_orders, suppliers
+from ..entity import (
+    companies,
+    logistics_declaration_sources,
+    logistics_declarations,
+    parent_orders,
+    purchase_order_lines,
+    purchase_orders,
+    suppliers,
+)
 
 
 def by_lines(connection, line_ids):
@@ -16,6 +24,7 @@ def by_lines(connection, line_ids):
     query = (
         select(
             line.id.label("line_id"),
+            order.business_line,
             order.ns_account,
             order.ns_internal_id.label("subpo_id"),
             order.order_no,
@@ -65,3 +74,27 @@ def sub_order_counts(connection, parent_ids):
         .group_by(parent.ns_internal_id)
     )
     return {str(ns_id): count for ns_id, count in connection.execute(query)}
+
+
+def ecommerce_origins(connection, line_ids):
+    """仅取同环境当前版本的原箱单行，不按品名、金额或供应商猜测 PO。"""
+    line, order = purchase_order_lines.c, purchase_orders.c
+    head, origin = logistics_declarations.c, logistics_declaration_sources.c
+    query = (
+        select(line.id, origin.purchase_order_no, origin.custom_order_no, origin.supplier, head.customs_title)
+        .select_from(
+            purchase_order_lines.join(purchase_orders, line.purchase_order_id == order.id)
+            .join(logistics_declarations, head.id == order.logistics_declaration_id)
+            .join(logistics_declaration_sources, origin.declaration_id == head.id)
+        )
+        .where(
+            line.id.in_(line_ids),
+            order.business_line == "ecommerce",
+            head.is_active.is_(True),
+            head.scope_key == order.ns_account,
+            origin.version_id == head.version_id,
+            origin.line_no == line.line_no,
+            origin.packing_line_id == line.source_line_key,
+        )
+    )
+    return {r["id"]: r for r in connection.execute(query).mappings()}

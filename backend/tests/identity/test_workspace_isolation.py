@@ -23,8 +23,8 @@ def test_matrix(role):
         for line, pages in scope["pagesByLine"].items():
             assert ("match" in pages) == ("invoices" in pages) == role.startswith("finance")
             assert ("sync" in pages) == (len(grants) == 2)
-            assert "invoice-recovery" in pages
-            for page in ("writeback", "finance", "settlement"):
+            assert {"invoice-recovery", "writeback"} <= set(pages)
+            for page in ("finance", "settlement"):
                 assert (page in pages) == (line == "trade")
             assert ("ecommerce-finance" in pages) == (line == "ecommerce")
             assert "invoice-followup" in pages
@@ -43,6 +43,9 @@ def test_dual_requires_selection_and_checks_trade_only_routes():
             request_line(user, "POST", "/api/task/recovery/export", line)
     assert request_line(user, "POST", "/api/task/recovery/export", "trade") == "trade"
     assert request_line(user, "POST", "/api/task/recovery/export", "ecommerce") == "ecommerce"
+    assert request_line(user, "GET", "/api/writeback/tasks", "ecommerce") == "ecommerce"
+    with pytest.raises(ApiError):
+        request_line(user, "POST", "/api/source/vendor-bills/query", "ecommerce")
     query = "/api/review/ecommerce/query"
     with pytest.raises(ApiError):
         request_line(user, "POST", query, "trade")

@@ -2,14 +2,21 @@
 
 from decimal import Decimal
 
-from ..policy.order_policy import order_groups
+from ..policy.order_policy import order_groups, order_key
+
+
+def parent_identity(task, source):
+    if source.get("business_line") == "ecommerce":
+        orders = (task.get("candidates") or {}).get("purchaseOrders", [])
+        return next((o["id"] for o in orders if o.get("number") == source["parent_number"]), "")
+    return source.get("parent_id") or ""
 
 
 def parent_orders(task):
     # 沿用任务创建时冻结的来源身份，重复商品和多个子采购单不重复展示同一母单。
     parents = {}
     for source in (task["snapshot"].get("sources") or {}).values():
-        parent_id = str(source.get("parent_id") or "")
+        parent_id = str(parent_identity(task, source))
         number = str(source.get("parent_number") or "")
         if parent_id or number:
             parents.setdefault((parent_id, number), {"id": parent_id, "number": number})
@@ -81,7 +88,8 @@ def orders(task):
                 "subPurchaseOrderId": key,
                 "orderNo": source["order_no"],
                 "parentOrderNo": source["parent_number"],
-                "parentOrderId": source["parent_id"],
+                "parentOrderId": parent_identity(task, source),
+                "mabangId": source.get("mabang_id", ""),
                 "amount": format(group["amount"], ".2f"),
                 "lineCount": len({row["purchase_line_id"] for row in group["rows"]}),
                 "allocations": [
@@ -117,12 +125,13 @@ def plan_view(task, plan, names=None):
     grouped = {}
     for target in plan["body"]["allocations"]:
         source = indexed[target["allocationId"]]["source"]
-        key = (source["subpo_id"], target["billId"])
+        key = (order_key(source), target["billId"])
         row = grouped.setdefault(
             key,
             {
                 "subPurchaseOrderId": key[0],
                 "orderNo": source["order_no"],
+                "parentOrderNo": source.get("parent_number", ""),
                 "billId": key[1],
                 "billNumber": numbers.get(key[1], ""),
                 "amount": Decimal(0),

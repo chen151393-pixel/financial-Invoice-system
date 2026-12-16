@@ -92,7 +92,7 @@ def validate_amounts(bill):
         raise ValueError("明细一致性标志与金额不一致")
 
 
-def describe_bill(bill):
+def describe_bill(bill, *, ecommerce=False):
     currency = currency_code({"currencyname": bill.currencyName})
     raw = bill.amounts
     total, received, available = map(Decimal, (raw.payable, raw.received, raw.available))
@@ -107,7 +107,9 @@ def describe_bill(bill):
         issues.append("账单应收、已收或可收金额不满足正向收票条件")
     if not bill.consistent:
         issues.append("账单累计已收与有效明细合计不一致，须由财务核实")
-    if not bill.subPurchaseOrderId:
+    if ecommerce and bill.subPurchaseOrderId:
+        issues.append("账单已指定 NS 子采购单，不能按马帮原单回写")
+    elif not ecommerce and not bill.subPurchaseOrderId:
         issues.append("缺少 NS 子采购精确关联，需审核确认账单归属")
     return {
         **bill.model_dump(),

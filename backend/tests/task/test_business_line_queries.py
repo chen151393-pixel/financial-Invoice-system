@@ -1,4 +1,4 @@
-"""业务归属过滤：开票跟进按外贸／电商分别统计，应收按外贸和电商隔离。"""
+"""业务归属过滤：开票跟进按外贸／电商分别统计，应收与回写均隔离电商和外贸。"""
 
 from datetime import UTC, datetime
 
@@ -119,16 +119,17 @@ def test_writeback_counts_and_paging_share_scope_without_changing_snapshot(engin
         values.update(business_line="ecommerce", task_no="FUTURE-ECOMMERCE", fingerprint="e" * 64)
         connection.execute(writeback_tasks.insert().values(**values))
     assert original["business_line"] == "trade"
-    for line in ("all", "trade"):
+    for line, total in (("all", 2), ("trade", 1), ("ecommerce", 1)):
         result = prepared.service.list(TaskQuery(businessLine=line, pageSize=1))
-        assert result["total"] == result["counts"]["all"] == 1
-        assert result["items"][0]["businessLine"] == "trade"
-        assert sum(item["count"] for item in result["states"]) == 1
-        page = prepared.service.list(TaskQuery(businessLine=line, page=2, pageSize=1))
+        assert result["total"] == result["counts"]["all"] == total
+        assert result["availability"]["allowed"]
+        if line != "all":
+            assert result["items"][0]["businessLine"] == line
+        assert sum(item["count"] for item in result["states"]) == total
+        page = prepared.service.list(TaskQuery(businessLine=line, page=total + 1, pageSize=1))
         assert not page["items"] and page["counts"] == result["counts"]
-    empty = prepared.service.list(TaskQuery(businessLine="ecommerce"))
-    assert not empty["availability"]["allowed"] and "尚未接入" in empty["availability"]["reason"]
-    assert empty["total"] == empty["counts"]["all"] == 0 and not empty["items"]
+    with pytest.raises(ApiError, match="当前业务端"):
+        prepared.service.check_task_line(prepared.task_id, "ecommerce")
     with engine.connect() as connection:
         current = dict(
             connection.execute(select(writeback_tasks).where(writeback_tasks.c.id == prepared.task_id))

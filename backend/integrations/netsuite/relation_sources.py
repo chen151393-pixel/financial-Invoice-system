@@ -117,3 +117,18 @@ def read_suiteql_rows(ns, query, *, identity_fields=("id",)):
         if not more:
             return rows
     raise ApiError(422, "关联依据超过5000行，请缩小每页单据数；未保存截断结果")
+
+
+def purchase_headers_by_number(ns, numbers):
+    """马帮自定义单号精确查询，保留重号记录供业务层拦截。"""
+    if not 1 <= len(numbers) <= 20 or any(
+        not re.fullmatch(r"PO[A-Za-z0-9_-]{1,78}", number) for number in numbers
+    ):
+        raise ApiError(422, "电商母采购单号或数量无效")
+    ns.validate("purchaseOrder")
+    values = ",".join(f"'{number}'" for number in numbers)
+    return read_suiteql_rows(
+        ns,
+        "SELECT t.id,t.tranid,t.entity AS supplierid FROM transaction t "
+        f"WHERE t.type = 'PurchOrd' AND t.tranid IN ({values}) ORDER BY t.id",
+    )

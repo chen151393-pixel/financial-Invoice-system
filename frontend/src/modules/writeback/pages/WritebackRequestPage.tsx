@@ -110,7 +110,16 @@ export function TaskContent({
           minWidth={580}
           columns={[
             { key: "subpo", header: "子采购", render: (row) => row.orderNo },
-            { key: "parent", header: "母采购", render: (row) => row.parentOrderNo },
+            {
+              key: "parent",
+              header: task.businessLine === "ecommerce" ? "NS 母采购单 / 马帮单号" : "母采购",
+              render: (row) => (
+                <>
+                  {row.parentOrderNo}
+                  {row.mabangId && <div>马帮 {row.mabangId}</div>}
+                </>
+              ),
+            },
             {
               key: "lines",
               header: "商品明细",
@@ -137,7 +146,9 @@ export function TaskContent({
           description={
             task.candidates
               ? `读取完成：${task.candidates.readCompletedAt}；该额度仅为查询结果，尚未预留。`
-              : "先查询账单，再确认归属和金额。"
+              : task.businessLine === "ecommerce"
+                ? "按马帮自定义单号查询 NS 母采购单。每张母单须唯一对应一张供应商账单。"
+                : "先查询账单，再确认归属和金额。"
           }
         />
         {bills.length ? (
@@ -148,7 +159,14 @@ export function TaskContent({
             columns={[
               { key: "bill", header: "账单", render: (row) => row.billNumber },
               { key: "parent", header: "母采购单", render: (row) => parentLabel(row.purchaseOrderNo) },
-              { key: "subpo", header: "子采购单", render: subPurchaseLabel },
+              {
+                key: "subpo",
+                header: "子采购单",
+                render: (row) =>
+                  task.businessLine === "ecommerce" && !row.subPurchaseOrderId
+                    ? "按马帮原 PO 核对"
+                    : subPurchaseLabel(row),
+              },
               { key: "company", header: "实际子公司", render: (row) => subsidiaryLabel(row.subsidiaryName) },
               {
                 key: "available",
@@ -156,7 +174,12 @@ export function TaskContent({
                 align: "right",
                 render: (row) => `${row.availableInvoiceAmount} ${row.currency}`,
               },
-              { key: "issues", header: "核实事项", render: (row) => row.issues.join("；") || "归属仍需核实" },
+              {
+                key: "issues",
+                header: "核实事项",
+                render: (row) =>
+                  row.issues.join("；") || (task.businessLine === "ecommerce" ? "—" : "归属仍需核实"),
+              },
             ]}
           />
         ) : (
@@ -181,7 +204,16 @@ export function TaskContent({
             rowKey={(row) => `${row.subPurchaseOrderId}-${row.billId}`}
             minWidth={480}
             columns={[
-              { key: "order", header: "子采购单", render: (row) => row.orderNo },
+              {
+                key: "order",
+                header: task.businessLine === "ecommerce" ? "子采购单 / NS 母采购单" : "子采购单",
+                render: (row) => (
+                  <>
+                    {row.orderNo}
+                    {task.businessLine === "ecommerce" && <div>{row.parentOrderNo}</div>}
+                  </>
+                ),
+              },
               { key: "bill", header: "账单", render: (row) => row.billNumber || "账单不在当前查询结果中" },
               { key: "amount", header: "金额（元）", align: "right", render: (row) => row.amount },
             ]}

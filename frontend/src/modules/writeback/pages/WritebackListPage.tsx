@@ -5,7 +5,6 @@ import {
   Button,
   BusinessLineFilter,
   PageHeaderControls,
-  Alert,
   Card,
   CardHeader,
   CardFooter,
@@ -99,11 +98,6 @@ export function WritebackListPage() {
           onSearch={change}
           onReset={reset}
         />
-        {data?.businessLine === "all" && data.availability && (
-          <Alert tone="info" title="业务范围">
-            {data.availability.reason}
-          </Alert>
-        )}
         {loading ? (
           <Skeleton label="正在加载回写任务" />
         ) : error ? (

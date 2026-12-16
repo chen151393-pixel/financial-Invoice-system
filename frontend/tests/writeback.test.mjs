@@ -565,3 +565,19 @@ test("同一子采购单三条明细只需选择一次目标账单，后端金�
   assert.doesNotMatch(html, /337.00|新增分配行|移除/);
   assert.match(render(Content, { task: value, busy: false, ...handlers }), /3 条明细/);
 });
+
+test("电商详情同时展示马帮原单和 NS 母采购单，目标不唯一时不提供人工分配", () => {
+  const current = task();
+  current.businessLine = "ecommerce";
+  current.state = "blocked";
+  current.reason = "供应商账单不唯一，已拦截回写";
+  current.actions.confirm = false;
+  current.orders[0].mabangId = "1731938969";
+  current.orders[0].parentOrderNo = "POE20260828065";
+  const html = render(Content, { task: current, busy: false, ...handlers });
+  assert.match(html, /马帮 1731938969/);
+  assert.match(html, /POE20260828065/);
+  assert.match(html, /按马帮原 PO 核对/);
+  assert.match(html, /供应商账单不唯一/);
+  assert.doesNotMatch(html, /确认并冻结方案|NS 账单未填子采购单/);
+});

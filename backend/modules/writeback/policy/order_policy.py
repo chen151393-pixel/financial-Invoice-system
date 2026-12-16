@@ -5,11 +5,18 @@ from decimal import Decimal
 from backend.core.errors import ApiError
 
 
+def order_key(source):
+    # 同一份电商子合同可包含多个原 PO，按合同和原 PO 分组。该键只用于本地展示与校验。
+    if source.get("business_line") == "ecommerce":
+        return f"{source['order_no']}:{source['parent_number']}"
+    return source["subpo_id"]
+
+
 def order_groups(task):
     snapshot, groups = task["snapshot"], {}
     for row in snapshot["allocations"]:
         source = snapshot["sources"][str(row["purchase_line_id"])]
-        key = source["subpo_id"]
+        key = order_key(source)
         group = groups.setdefault(key, {"source": source, "rows": [], "amount": Decimal(0)})
         group["rows"].append(row)
         group["amount"] += Decimal(row["amount"])
@@ -52,7 +59,7 @@ def require_whole_orders(task, targets):
             raise ApiError(422, "子采购单须整单分配，不能拆分或修改明细金额")
         seen.add(key)
         source = task["snapshot"]["sources"][str(row["purchase_line_id"])]
-        order_id = source["subpo_id"]
+        order_id = order_key(source)
         if chosen.setdefault(order_id, target["billId"]) != target["billId"]:
             raise ApiError(422, "同一子采购单须分配到同一账单，不能按商品明细拆分")
     if seen != set(rows):

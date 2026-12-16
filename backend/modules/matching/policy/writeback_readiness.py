@@ -84,8 +84,9 @@ def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
             return "分配尚待复核或发票版本已变化"
         if not basis or not basis["allowed"] or basis["id"] != effective_basis(row):
             return "开票依据已变化或尚待审核"
-        if basis.get("customs_approval_id") is not None:
-            return "电商开票依据未关联真实 NS 采购单，不能回写"
+        ecommerce = bool(source and source.get("business_line") == "ecommerce")
+        if ecommerce != (basis.get("customs_approval_id") is not None):
+            return "开票依据与采购业务归属不一致"
         if row["amount"] <= 0 or row["amount"] != row["amount"].quantize(Decimal("0.01")):
             return "分配金额必须为正数且精确到分，不能自动舍入"
         if (
@@ -115,26 +116,36 @@ def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
                 return "相同单位的换算比例必须为一"
         elif not (row["conversion_evidence"] or {}).get("reference"):
             return "不同单位缺少换算证据"
-        if not source or not all(
-            source[k]
-            for k in ("line_active", "order_active", "parent_active", "vendor_active", "company_active")
-        ):
-            return "采购来源或主体已失效"
-        if (
-            source["parent_relation_status"] != "linked"
-            or source["parent_supplier_id"] != source["supplier_id"]
-        ):
-            return "母采购或供应商关系尚待核实"
-        if any(
-            not re.fullmatch(r"[1-9][0-9]{0,19}", str(source[k] or ""))
-            for k in ("vendor_id", "parent_id", "subpo_id", "currency_id")
-        ):
-            return "缺少明确的 NS 供应商、母采购或币种内部 ID"
-        if (
-            len({source[k] for k in ("ns_account", "parent_account", "vendor_account", "company_account")})
-            != 1
-        ):
-            return "来源身份跨 NS 账套"
+        if ecommerce:
+            if not source["finance_approved"]:
+                return "电商回写需要同一版本的海关和财务审核"
+            if not all(source[k] for k in ("line_active", "order_active", "vendor_active", "company_active")):
+                return "电商采购来源或主体已失效"
+            if not source["mabang_id"] or not re.fullmatch(r"PO[A-Za-z0-9_-]{1,78}", source["parent_number"]):
+                return "请核实物流原 PO、马帮自定义单号、供应商和采购抬头，无法定位 NS 母采购单"
+        else:
+            if not source or not all(
+                source[k]
+                for k in ("line_active", "order_active", "parent_active", "vendor_active", "company_active")
+            ):
+                return "采购来源或主体已失效"
+            if (
+                source["parent_relation_status"] != "linked"
+                or source["parent_supplier_id"] != source["supplier_id"]
+            ):
+                return "母采购或供应商关系尚待核实"
+            if any(
+                not re.fullmatch(r"[1-9][0-9]{0,19}", str(source[k] or ""))
+                for k in ("vendor_id", "parent_id", "subpo_id", "currency_id")
+            ):
+                return "缺少明确的 NS 供应商、母采购或币种内部 ID"
+            if (
+                len(
+                    {source[k] for k in ("ns_account", "parent_account", "vendor_account", "company_account")}
+                )
+                != 1
+            ):
+                return "来源身份跨 NS 账套"
         if (
             not invoice["seller_name_normalized"]
             or invoice["seller_name_normalized"] != source["vendor_name_normalized"]
@@ -146,8 +157,17 @@ def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
             and invoice["buyer_name_normalized"] != source["company_name_normalized"]
         ):
             return "票面购买方与采购公司身份待核实"
-    if len({(s["ns_account"], s["vendor_id"], s["company_id"]) for s in contexts.values()}) != 1:
+    if len({s.get("business_line", "trade") for s in contexts.values()}) != 1:
+        return "同一张发票不能跨业务端回写"
+    ecommerce = next(iter(contexts.values())).get("business_line") == "ecommerce"
+    if ecommerce:
+        pairs = {(s["mabang_id"], s["parent_number"]) for s in contexts.values()}
+        if len({key for key, _ in pairs}) != len(pairs) or len({number for _, number in pairs}) != len(pairs):
+            return "马帮采购单与自定义单号对应关系不唯一"
+    vendor_key = "supplier_id" if ecommerce else "vendor_id"
+    parent_key = "parent_number" if ecommerce else "parent_id"
+    if len({(s["ns_account"], s[vendor_key], s["company_id"]) for s in contexts.values()}) != 1:
         return "整张发票须属于同一 NS 账套、供应商和采购公司"
-    if len({s["parent_id"] for s in contexts.values()}) > 20:
+    if len({s[parent_key] for s in contexts.values()}) > 20:
         return "整张发票涉及母采购超过 20 张，需专项处理"
     return ""

@@ -9,7 +9,7 @@ from ..policy.order_policy import require_whole_orders
 from ..policy.registration_policy import require_clear_registration
 from ..policy.repair_policy import repair_allowed
 from ..policy.state_policy import WRITTEN_STATES, stuck
-from .order_vo import candidates_view, orders, parent_orders, plan_view, preview_view
+from .order_vo import candidates_view, orders, parent_identity, parent_orders, plan_view, preview_view
 
 LABELS = {
     "queued": "待匹配账单",
@@ -102,7 +102,7 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None):
                 "allocationId": str(row["id"]),
                 "orderNo": source["order_no"],
                 "parentOrderNo": source["parent_number"],
-                "parentOrderId": source["parent_id"],
+                "parentOrderId": parent_identity(task, source),
                 "amount": format(Decimal(row["amount"]), ".2f"),
             }
         )

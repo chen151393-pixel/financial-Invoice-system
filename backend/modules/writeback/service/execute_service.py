@@ -10,6 +10,7 @@ from backend.core.write_lock import transaction
 from backend.integrations.netsuite.client import WriteOutcomeUnknown
 
 from ..dao import audit_dao, lock_dao, plan_dao, request_dao, task_dao
+from ..policy.ecommerce_policy import require_account
 from ..policy.order_policy import require_whole_orders
 from ..policy.registration_policy import require_clear_registration
 from ..policy.result_policy import interpret, unknown
@@ -100,6 +101,7 @@ class ExecuteService:
         return self.tasks.get(task_id)
 
     def _claim(self, connection, task, actor):
+        require_account(task, self.tasks.account)
         require_clear_registration(task, task["candidates"])
         allowed, reason = self.tasks.gate.check(task)
         if not allowed:

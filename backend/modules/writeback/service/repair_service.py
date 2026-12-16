@@ -14,6 +14,7 @@ from backend.core.write_lock import transaction
 from backend.integrations.netsuite.client import WriteOutcomeUnknown
 
 from ..dao import audit_dao, lock_dao, request_dao, task_dao
+from ..policy.ecommerce_policy import require_account
 from ..policy.repair_policy import repair_allowed
 from ..policy.result_policy import interpret_repair, unknown
 from .queue_service import now
@@ -30,6 +31,7 @@ class RepairService:
         require_user(actor)
         with transaction(self.tasks.engine) as connection:
             task = self.tasks.require_task(connection, task_id)
+            require_account(task, self.tasks.account)
             if revision != task["revision"]:
                 raise ApiError(409, "任务已变化，请刷新后再补写")
             request = (

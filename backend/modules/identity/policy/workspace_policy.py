@@ -5,7 +5,7 @@ from backend.core.errors import ApiError
 from .api_page_policy import required_pages
 
 LINES = ("trade", "ecommerce")
-TRADE_ONLY = {"finance", "settlement", "writeback"}
+TRADE_ONLY = {"finance", "settlement"}
 POOL = {"invoices", "match"}
 FINANCE = {"admin", "finance_manager", "finance"}
 # 浏览器原生的 a/img 下载没有自定义请求头。仅这些单一归属的只读文件允许推断外贸端。
@@ -70,8 +70,6 @@ def request_line(user, method, route, selected):
         "canUseInvoicePool"
     ]:
         raise ApiError(403, "仅财务人员可操作共享发票池")
-    if route.startswith("/api/writeback/") and "trade" not in lines:
-        raise ApiError(403, "NS 回写仅限外贸端")
     if selected is None and method == "GET" and route in TRADE_FILES:
         if "trade" not in lines:
             raise ApiError(403, "结汇文件仅限外贸端")
@@ -86,6 +84,7 @@ def request_line(user, method, route, selected):
             raise ApiError(403, "请选择当前业务端")
     if not required.intersection(user["pagesByLine"][selected]):
         raise ApiError(403, "当前业务端没有此页面权限")
-    if selected != "trade" and route.startswith("/api/writeback/"):
-        raise ApiError(403, "请切换到外贸端办理回写")
+    # 电商账单查询只能经已核实物流 PO 的回写任务发起，不能任意指定供应商和 NS 单号。
+    if selected != "trade" and route.startswith("/api/source/vendor-bills"):
+        raise ApiError(403, "电商账单请从对应回写任务查询")
     return selected

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from backend.core.dependencies import Owner
+from backend.core.dependencies import BusinessLine, Owner, check_line
 from fastapi import APIRouter, Path, Query
 
 from ..dto.task_dto import ConfirmPlan, ConfirmPreview, ResolveWrite, RevisionBody, TaskQuery
@@ -14,44 +14,52 @@ def create_router(tasks, queries, executor, repairs):
     router = APIRouter(prefix="/api/writeback", tags=["NS 回写"])
 
     @router.get("/tasks")
-    def listing(criteria: Annotated[TaskQuery, Query()], owner: Owner):
+    def listing(criteria: Annotated[TaskQuery, Query()], owner: Owner, line: BusinessLine):
+        check_line(line, criteria.businessLine)
         return tasks.list(criteria)
 
     @router.get("/tasks/{task_id}")
-    def detail(task_id: Id, owner: Owner):
+    def detail(task_id: Id, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return tasks.get(task_id)
 
     @router.post("/tasks/{task_id}/refresh")
-    def refresh(task_id: Id, body: RevisionBody, owner: Owner):
+    def refresh(task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return queries.refresh(task_id, body.revision, owner)
 
     @router.post("/tasks/{task_id}/confirm")
-    def confirm(task_id: Id, body: ConfirmPlan, owner: Owner):
+    def confirm(task_id: Id, body: ConfirmPlan, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return tasks.confirm(task_id, body, owner)
 
     @router.post("/tasks/{task_id}/preview/confirm")
-    def confirm_preview(task_id: Id, body: ConfirmPreview, owner: Owner):
+    def confirm_preview(task_id: Id, body: ConfirmPreview, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return executor.confirm_preview(task_id, body, owner)
 
     @router.post("/tasks/{task_id}/execute")
-    def execute(task_id: Id, body: RevisionBody, owner: Owner):
+    def execute(task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return executor.execute(task_id, body.revision, owner)
 
     @router.post("/tasks/{task_id}/repair")
-    def repair(task_id: Id, body: RevisionBody, owner: Owner):
+    def repair(task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
         """部分写入时补写账单累计与关联发票，不新建 NS 发票记录。"""
+        tasks.check_task_line(task_id, line)
         return repairs.repair(task_id, body.revision, owner)
 
     @router.post("/tasks/{task_id}/resolve")
-    def resolve(task_id: Id, body: ResolveWrite, owner: Owner):
+    def resolve(task_id: Id, body: ResolveWrite, owner: Owner, line: BusinessLine):
+        tasks.check_task_line(task_id, line)
         return executor.resolve(task_id, body, owner)
 
     @router.get("/invoices/{invoice_id}")
-    def invoice(invoice_id: Id, owner: Owner):
-        return tasks.invoice(invoice_id)
+    def invoice(invoice_id: Id, owner: Owner, line: BusinessLine):
+        return tasks.invoice(invoice_id, line=line)
 
     @router.post("/invoices/{invoice_id}/recheck")
-    def recheck(invoice_id: Id, owner: Owner):
-        return tasks.recheck(invoice_id, owner)
+    def recheck(invoice_id: Id, owner: Owner, line: BusinessLine):
+        return tasks.recheck(invoice_id, owner, line=line)
 
     return router

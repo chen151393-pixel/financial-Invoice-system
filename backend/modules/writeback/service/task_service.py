@@ -23,6 +23,11 @@ def require_user(actor):
         raise ApiError(403, "服务身份只读，不能确认或重新检查回写任务")
 
 
+def require_invoice_line(line, result, task):
+    if line and ((task and task["business_line"] != line) or result.get("businessLine") not in (None, line)):
+        raise ApiError(403, "发票回写不属于当前业务端")
+
+
 class TaskService:
     def __init__(self, engine, account, *, queue_enabled=True, gate=None):
         self.engine, self.account = engine, account
@@ -35,20 +40,20 @@ class TaskService:
             raise ApiError(404, "任务不存在")
         return task
 
+    def check_task_line(self, task_id, line):
+        # 业务线在任务入队时冻结，所有按 ID 的页面读写都先核对，避免跨端失效或查询。
+        if line:
+            with self.engine.connect() as connection:
+                if self.require_task(connection, task_id)["business_line"] != line:
+                    raise ApiError(403, "回写任务不属于当前业务端")
+
     def list(self, criteria):
         with self.engine.connect() as connection:
             rows, total = task_dao.page(connection, criteria, GROUP_STATES.get(criteria.group))
             by_state = task_dao.counts_by_state(connection, criteria)
         return {
             "businessLine": criteria.businessLine,
-            "availability": {
-                "allowed": criteria.businessLine != "ecommerce",
-                "reason": "电商 NS 回写尚未接入，须先明确真实 NS 目标关联。"
-                if criteria.businessLine == "ecommerce"
-                else "当前仅纳入已接入的外贸回写任务；电商 NS 回写尚未接入。"
-                if criteria.businessLine == "all"
-                else "当前为外贸回写任务。",
-            },
+            "availability": {"allowed": True, "reason": ""},
             "items": [summary(row, self.gate) for row in rows],
             "total": total,
             "page": criteria.page,
@@ -75,23 +80,30 @@ class TaskService:
             )
             return detail(task, plan, request, audit, busy, self.gate, now(), names)
 
-    def invoice(self, invoice_id):
+    def invoice(self, invoice_id, *, line=None):
         with self.engine.connect() as connection:
             result = read_writeback_snapshot(connection, invoice_id)
             task = task_dao.current(connection, invoice_id)
+            require_invoice_line(line, result, task)
         return {
             "ready": result["ready"],
             "reason": result["reason"],
             "task": summary(task, self.gate) if task else None,
         }
 
-    def recheck(self, invoice_id, actor):
+    def recheck(self, invoice_id, actor, *, line=None):
         require_user(actor)
         if not self.queue_enabled:
             raise ApiError(409, "自动入队已关闭，请由管理员启用后重新检查")
         with transaction(self.engine) as connection:
+            if line:
+                require_invoice_line(
+                    line,
+                    read_writeback_snapshot(connection, invoice_id),
+                    task_dao.current(connection, invoice_id),
+                )
             enqueue(connection, invoice_id, actor, historical=True)
-        return self.invoice(invoice_id)
+        return self.invoice(invoice_id, line=line)
 
     def scan(self, after_id):
         if not self.queue_enabled:
@@ -108,6 +120,8 @@ class TaskService:
         invalid = False
         with transaction(self.engine) as connection:
             task = self.require_task(connection, task_id)
+            if task["business_line"] == "ecommerce":
+                raise ApiError(409, "电商仅按原 PO 唯一对应的账单回写，不能人工指定")
             if not still_current(connection, task):
                 invalid = True
             else:
@@ -164,6 +178,8 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence):
     except ApiError as error:
         state, reason = "blocked", error.message
     else:
+        historical_check = task["historical"] and task["business_line"] == "ecommerce"
+        needs_confirmation = needs_confirmation or historical_check
         request_dao.add(
             connection,
             {
@@ -178,7 +194,12 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence):
             stamp,
         )
         if needs_confirmation:
-            state, reason = "needs_preview", "账单累计已收与明细合计不一致，请核对回写预览后确认"
+            state = "needs_preview"
+            reason = (
+                "历史电商任务，请核对原 PO 及账单预览后确认"
+                if historical_check
+                else "账单累计已收与明细合计不一致，请核对回写预览后确认"
+            )
     task_dao.change(
         connection,
         task["id"],
