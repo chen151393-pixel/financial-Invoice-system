@@ -16,6 +16,8 @@ def require_account(task, account):
 
 def resolve(task, result, account):
     """保留原审核快照，另建本次校验用的真实 NS 身份。"""
+    if not result:
+        raise ApiError(409, "缺少账单查询结果，请重新查询")
     vendor = result.get("vendor")
     if not vendor or (task["vendor_id"] and task["vendor_id"] != vendor["id"]):
         raise ApiError(409, "NS 电商供应商不存在或已变化")
@@ -24,6 +26,8 @@ def resolve(task, result, account):
     if task["ns_account"]:
         require_account(task, account)
     orders = {order.get("number"): order for order in result["purchaseOrders"]}
+    if len(orders) != len(result["purchaseOrders"]) or None in orders:
+        raise ApiError(409, "NS 母采购单号缺失或不唯一")
     sources = {}
     for key, source in task["snapshot"]["sources"].items():
         order = orders.get(source["parent_number"])
@@ -45,11 +49,11 @@ def resolve(task, result, account):
 
 
 def ecommerce_targets(resolved, result):
-    """任一原 PO 有多张账单时整票拦截，不按金额试配或转人工任选。"""
+    """仅当每张原 PO 都唯一对应一张账单时自动分配。"""
     bills = {}
     for order in result["purchaseOrders"]:
         if len(order["bills"]) != 1:
-            raise ApiError(409, f"母采购单 {order['number']} 的供应商账单不唯一，已拦截回写")
+            return None
         bills[order["id"]] = order["bills"][0]["billId"]
     snapshot = resolved["snapshot"]
     targets = []

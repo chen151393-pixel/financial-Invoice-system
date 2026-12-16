@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 
+from ..policy.ecommerce_assignment import eligible_bills
 from ..policy.order_policy import order_groups, order_key
 
 
@@ -100,7 +101,9 @@ def orders(task):
                     }
                     for row in group["rows"]
                 ],
-                "eligibleBillIds": [
+                "eligibleBillIds": [b["billId"] for b in eligible_bills(task, source)]
+                if source.get("business_line") == "ecommerce"
+                else [
                     bill["billId"]
                     for bill in bills
                     if bill["purchaseOrderId"] == source["parent_id"]
@@ -116,15 +119,18 @@ def orders(task):
 def plan_view(task, plan, names=None):
     if not plan:
         return None
-    indexed = {str(row["id"]): group for group in order_groups(task).values() for row in group["rows"]}
+    groups = order_groups(task)
+    indexed = {str(row["id"]): group for group in groups.values() for row in group["rows"]}
     numbers = {
         bill["billId"]: bill["billNumber"]
         for parent in (task["candidates"] or {}).get("purchaseOrders", [])
         for bill in parent["bills"]
     }
     grouped = {}
-    for target in plan["body"]["allocations"]:
-        source = indexed[target["allocationId"]]["source"]
+    body = plan["body"]
+    for target in body.get("billSplits", body.get("allocations", [])):
+        group = groups[target["orderKey"]] if "billSplits" in body else indexed[target["allocationId"]]
+        source = group["source"]
         key = (order_key(source), target["billId"])
         row = grouped.setdefault(
             key,

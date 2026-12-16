@@ -3,11 +3,15 @@
 from typing import Annotated
 
 from backend.core.dependencies import BusinessLine, Owner, check_line
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request
 
 from ..dto.task_dto import ConfirmPlan, ConfirmPreview, ResolveWrite, RevisionBody, TaskQuery
 
 Id = Annotated[int, Path(ge=1, le=2**63 - 1)]
+
+
+def session_roles(request: Request):
+    return {role["code"] for role in request.state.session_user["roles"]}
 
 
 def create_router(tasks, queries, executor, repairs):
@@ -19,19 +23,19 @@ def create_router(tasks, queries, executor, repairs):
         return tasks.list(criteria)
 
     @router.get("/tasks/{task_id}")
-    def detail(task_id: Id, owner: Owner, line: BusinessLine):
+    def detail(request: Request, task_id: Id, owner: Owner, line: BusinessLine):
         tasks.check_task_line(task_id, line)
-        return tasks.get(task_id)
+        return tasks.get(task_id, roles=session_roles(request))
 
     @router.post("/tasks/{task_id}/refresh")
-    def refresh(task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
+    def refresh(request: Request, task_id: Id, body: RevisionBody, owner: Owner, line: BusinessLine):
         tasks.check_task_line(task_id, line)
-        return queries.refresh(task_id, body.revision, owner)
+        return queries.refresh(task_id, body.revision, owner, roles=session_roles(request))
 
     @router.post("/tasks/{task_id}/confirm")
-    def confirm(task_id: Id, body: ConfirmPlan, owner: Owner, line: BusinessLine):
+    def confirm(request: Request, task_id: Id, body: ConfirmPlan, owner: Owner, line: BusinessLine):
         tasks.check_task_line(task_id, line)
-        return tasks.confirm(task_id, body, owner)
+        return tasks.confirm(task_id, body, owner, roles=session_roles(request))
 
     @router.post("/tasks/{task_id}/preview/confirm")
     def confirm_preview(task_id: Id, body: ConfirmPreview, owner: Owner, line: BusinessLine):

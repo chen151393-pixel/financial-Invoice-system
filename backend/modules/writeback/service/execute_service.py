@@ -10,8 +10,8 @@ from backend.core.write_lock import transaction
 from backend.integrations.netsuite.client import WriteOutcomeUnknown
 
 from ..dao import audit_dao, lock_dao, plan_dao, request_dao, task_dao
+from ..policy.ecommerce_assignment import require_frozen_targets
 from ..policy.ecommerce_policy import require_account
-from ..policy.order_policy import require_whole_orders
 from ..policy.registration_policy import require_clear_registration
 from ..policy.result_policy import interpret, unknown
 from ..policy.state_policy import stuck
@@ -43,6 +43,12 @@ class ExecuteService:
             else:
                 if body.revision != task["revision"] or task["state"] != "needs_preview":
                     raise ApiError(409, "任务已变化，请刷新后确认预览")
+                if task["business_line"] == "ecommerce":
+                    require_account(task, self.tasks.account)
+                    plan = plan_dao.get(connection, task["current_plan_id"])
+                    if not plan:
+                        raise ApiError(409, "冻结方案不存在，请重新查询账单")
+                    require_frozen_targets(task, plan["body"], self.tasks.account)
                 request = request_dao.by_plan(connection, task["current_plan_id"])
                 stamp = now()
                 request_dao.change(
@@ -109,8 +115,8 @@ class ExecuteService:
         plan = plan_dao.get(connection, task["current_plan_id"])
         if not plan:
             raise ApiError(409, "冻结方案不存在，请重新查询账单")
-        # 历史正文保持不可变；旧的拆单方案须重查确认后再执行。
-        require_whole_orders(task, plan["body"]["allocations"])
+        # 外贸保留整单约束，电商人工分配须再次核实原 PO、分配总额及账单余额。
+        require_frozen_targets(task, plan["body"], self.tasks.account)
         request = request_dao.by_plan(connection, task["current_plan_id"])
         if (
             not request

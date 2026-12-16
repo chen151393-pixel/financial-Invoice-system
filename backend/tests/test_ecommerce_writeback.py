@@ -1,12 +1,16 @@
 """隔离库电商双审到 NS 回写预览，NS 只读接口使用测试响应。"""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from threading import Barrier
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from backend.core.errors import ApiError
 from backend.modules.source.entity import logistics_declarations
 from backend.modules.source.service.vendor_bill_query_service import VendorBillQueryService
+from backend.modules.writeback.dto.task_dto import ConfirmPlan, ConfirmPreview
 from backend.modules.writeback.policy.write_gate import WriteGate
 from backend.modules.writeback.service.execute_service import ExecuteService
 from backend.modules.writeback.service.query_service import QueryService
@@ -82,7 +86,7 @@ def ecommerce(engine, world, monkeypatch):
     service = QueryService(tasks, VendorBillQueryService(ns))
 
     def refresh():
-        return service.refresh(task_id, tasks.get(task_id)["revision"], USER)
+        return service.refresh(task_id, tasks.get(task_id)["revision"], USER, roles={"purchaser"})
 
     return SimpleNamespace(
         refresh=refresh, tasks=tasks, data=data, headers=headers, task_id=task_id, invoice_id=target
@@ -144,7 +148,7 @@ def test_ecommerce_rejects_ambiguous_targets(ecommerce):
     order = case.data["purchaseOrders"][0]
     order["bills"].append({**order["bills"][0], "billId": "999"})
     task = case.refresh()
-    assert task["state"] == "blocked" and "不唯一" in task["reason"]
+    assert task["state"] == "needs_confirmation" and task["actions"]["confirm"]
     assert not task["request"] and not task["plan"]
     order["bills"].clear()
     order["status"] = "NO_BILLS"
@@ -156,3 +160,137 @@ def test_ecommerce_rejects_ambiguous_targets(ecommerce):
     assert "抬头" in case.refresh()["reason"]
     case.tasks.account = "another"
     assert "账套" in case.refresh()["reason"]
+
+
+def multi_bill(case):
+    first = case.data["purchaseOrders"][0]["bills"]
+    first.append({**deepcopy(first[0]), "billId": "999", "billNumber": "TEST-999"})
+    task = case.refresh()
+    assert task["state"] == "needs_confirmation", task["reason"]
+    orders = {r["parentOrderId"]: r for r in task["orders"]}
+    assert orders["100"]["eligibleBillIds"] == ["300", "999"]
+    assert orders["101"]["eligibleBillIds"] == ["301"]
+
+    def selection(*parts):
+        return ConfirmPlan(
+            revision=task["revision"],
+            requestId=uuid4(),
+            confirmScope=True,
+            evidence="已核对结算单",
+            billSplits=[
+                {"orderKey": orders[parent]["subPurchaseOrderId"], "billId": bill, "amount": amount}
+                for parent, bill, amount in parts
+            ],
+        )
+
+    return task, selection
+
+
+def test_purchase_assigns_two_bills_and_confirms_preview(ecommerce):
+    case = ecommerce
+    task, selection = multi_bill(case)
+    body = selection(("100", "300", "850"), ("100", "999", "650.00"), ("101", "301", "1500.0"))
+
+    def confirm(roles):
+        return case.tasks.confirm(case.task_id, body, USER, roles=roles)
+
+    assert not case.tasks.get(case.task_id, roles={"viewer"})["actions"]["confirm"]
+    with pytest.raises(ApiError, match="采购人员"):
+        confirm({"viewer"})
+    planned = confirm({"purchaser"})
+    assert planned["state"] == "needs_preview" and not planned["actions"]["execute"]
+    assert len(planned["plan"]["orders"]) == 3
+    assert confirm({"purchaser"})["revision"] == planned["revision"]
+    assert {(v["billId"], v["amount"]) for v in planned["request"]["preview"]} == {
+        ("300", "850.00"),
+        ("999", "650.00"),
+        ("301", "1500.00"),
+    }
+    case.tasks.gate = WriteGate(OPEN)
+    gateway = Gateway(response)
+    executor = ExecuteService(case.tasks, gateway)
+    with pytest.raises(ApiError):
+        executor.execute(case.task_id, planned["revision"], USER)
+    assert not gateway.calls
+    account = case.tasks.account
+    case.tasks.account = "different-account"
+    assert not case.tasks.get(case.task_id)["actions"]["confirmPreview"]
+    with pytest.raises(ApiError, match="账套"):
+        executor.confirm_preview(
+            case.task_id, ConfirmPreview(revision=planned["revision"], confirmScope=True), USER
+        )
+    case.tasks.account = account
+    ready = executor.confirm_preview(
+        case.task_id, ConfirmPreview(revision=planned["revision"], confirmScope=True), USER
+    )
+    done = executor.execute(case.task_id, ready["revision"], USER)
+    assert done["state"] == "applied"
+    [payload] = gateway.calls
+    assert {(v["billId"], v["purchaseOrderId"], v["amount"]) for v in payload["bills"]} == {
+        ("300", "100", "850.00"),
+        ("999", "100", "650.00"),
+        ("301", "101", "1500.00"),
+    }
+
+
+def test_purchase_bill_selection_guards(ecommerce):
+    case = ecommerce
+    task, selection = multi_bill(case)
+    other = ("101", "301", "1500")
+
+    def confirm(*parts):
+        return case.tasks.confirm(case.task_id, selection(*parts), USER, roles={"purchase_manager"})
+
+    for targets, reason in [
+        ([("100", "301", "1500"), other], "当前原 PO"),
+        ([("100", "300", "700"), ("100", "300", "800"), other], "重复"),
+        ([("100", "300", "0"), other], "正数"),
+        ([("100", "300", "1499.99"), other], "应分"),
+        ([("100", "300", "1500")], "应分"),
+        ([("100", "300", "2001"), other], "超过"),
+    ]:
+        with pytest.raises(ApiError, match=reason):
+            confirm(*targets)
+    assert not case.tasks.get(case.task_id)["plan"]
+    selected = confirm(("100", "999", "1500"), other)
+    assert {v["billId"] for v in selected["request"]["preview"]} == {"999", "301"}
+    case.refresh()
+    with pytest.raises(ApiError, match="版本"):
+        confirm(("100", "999", "1500"), other)
+
+
+def test_purchase_blocked_when_no_usable_balance(ecommerce):
+    case = ecommerce
+    bills = case.data["purchaseOrders"][0]["bills"]
+    bills.append({**deepcopy(bills[0]), "billId": "999", "voided": True})
+    bills[0]["amounts"].update(payable="1000.00", remaining="1000.00", available="1000.00")
+    task = case.refresh()
+    assert task["state"] == "blocked" and "额度" in task["reason"]
+    assert not task["actions"]["confirm"]
+    order = next(v for v in task["orders"] if v["parentOrderId"] == "100")
+    assert order["eligibleBillIds"] == ["300"]
+
+
+def test_mysql_competing_ecommerce_bill_selections(engine, ecommerce):
+    if engine.dialect.name != "mysql":
+        pytest.skip("仅用 MySQL 验证电商分配并发")
+    case = ecommerce
+    _, selection = multi_bill(case)
+    barrier = Barrier(2)
+
+    def submit(bill_id):
+        body = selection(("100", bill_id, "1500"), ("101", "301", "1500"))
+        barrier.wait(timeout=10)
+        try:
+            return case.tasks.confirm(case.task_id, body, USER, roles={"purchaser"})["state"]
+        except ApiError as error:
+            assert error.status == 409 and "版本" in error.message
+            return "stale_revision"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(submit, ["300", "999"]))
+    assert sorted(results) == ["needs_preview", "stale_revision"]
+    task = case.tasks.get(case.task_id)
+    selected = "300" if results[0] == "needs_preview" else "999"
+    assert {item["billId"] for item in task["request"]["preview"]} == {selected, "301"}
+    assert sum(event["action"] == "plan_confirmed" for event in task["audit"]) == 1

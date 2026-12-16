@@ -32,6 +32,16 @@ def candidates(task, result):
     return {bill["billId"]: bill for order in orders for bill in order["bills"]}
 
 
+def bill_usable(bill):
+    # 累计与明细差异由预览确认，不能据此跳过账单状态、币种和已收校验。
+    return (
+        bill["approvalStatus"] == "2"
+        and not bill["voided"]
+        and bill["currency"] == "CNY"
+        and Decimal(bill["amounts"]["received"]) >= 0
+    )
+
+
 def validate_plan(task, result, targets):
     require_clear_registration(task, result)
     bills = candidates(task, result)
@@ -56,13 +66,7 @@ def validate_plan(task, result, targets):
             raise ApiError(409, "账单与子采购的母单、供应商或币种不一致")
         if bill["subPurchaseOrderId"] and bill["subPurchaseOrderId"] != source["subpo_id"]:
             raise ApiError(409, "账单已明确关联其他子采购，不能人工覆盖")
-        # 累计与明细不一致的账单不在此阻断，冻结后生成回写预览交人工确认（方案第 1.1 节）。
-        if (
-            bill["approvalStatus"] != "2"
-            or bill["voided"]
-            or bill["currency"] != "CNY"
-            or Decimal(bill["amounts"]["received"]) < 0
-        ):
+        if not bill_usable(bill):
             raise ApiError(409, "账单未批准、作废或历史金额存在问题，不能确认")
         amount = Decimal(target["amount"])
         if amount <= 0 or amount != amount.quantize(Decimal("0.01")):

@@ -38,6 +38,7 @@ const actionLabels: Record<string, string> = {
 export function TaskContent({
   task,
   busy,
+  assignmentError,
   writing = false,
   unverified = false,
   onRefresh,
@@ -49,6 +50,7 @@ export function TaskContent({
 }: {
   task: TaskDetail;
   busy: boolean;
+  assignmentError?: string;
   writing?: boolean;
   unverified?: boolean;
   onRefresh: () => void;
@@ -147,7 +149,7 @@ export function TaskContent({
             task.candidates
               ? `读取完成：${task.candidates.readCompletedAt}；该额度仅为查询结果，尚未预留。`
               : task.businessLine === "ecommerce"
-                ? "按马帮自定义单号查询 NS 母采购单。每张母单须唯一对应一张供应商账单。"
+                ? "按马帮自定义单号查询 NS 母采购单。同一原 PO 有多张账单时，由采购人员选择并分配金额。"
                 : "先查询账单，再确认归属和金额。"
           }
         />
@@ -191,7 +193,9 @@ export function TaskContent({
           />
         )}
       </Card>
-      {task.actions.confirm && <PlanForm key={task.revision} task={task} busy={busy} onConfirm={onConfirm} />}
+      {task.actions.confirm && (
+        <PlanForm key={task.revision} task={task} busy={busy} error={assignmentError} onConfirm={onConfirm} />
+      )}
       {task.plan && (
         <Card>
           <CardHeader
@@ -261,6 +265,7 @@ export function TaskContent({
 
 export function WritebackRequestPage({ requestId }: { requestId: string }) {
   const { task, error, busy, writing, unverified, run, refresh } = useWritebackRequest(requestId);
+  const assigning = task?.id === requestId && task.businessLine === "ecommerce" && task.actions.confirm;
   return (
     <div className="wb-prepare">
       <div>
@@ -268,7 +273,7 @@ export function WritebackRequestPage({ requestId }: { requestId: string }) {
           刷新任务状态
         </Button>
       </div>
-      {error && (
+      {error && !assigning && (
         <ErrorState
           title="操作未完成"
           message={error}
@@ -283,6 +288,7 @@ export function WritebackRequestPage({ requestId }: { requestId: string }) {
         <TaskContent
           task={task}
           busy={busy || unverified}
+          assignmentError={assigning ? error : undefined}
           writing={writing}
           unverified={unverified}
           onRefresh={() => void run(() => refreshTask(requestId, task.revision))}

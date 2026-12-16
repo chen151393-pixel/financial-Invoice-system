@@ -1,17 +1,22 @@
 import { useRef, useState } from "react";
-import { Button, Card, CardContent, CardHeader, Field } from "../../../shared/components/ui";
+import { Alert, Button, Card, CardContent, CardHeader, Field } from "../../../shared/components/ui";
 import { subsidiaryLabel } from "../bill-labels";
-import type { ConfirmBody, TaskDetail } from "../types";
+import { EcommerceBillFields } from "./EcommerceBillFields";
+import type { BillSplit, ConfirmBody, TaskDetail } from "../types";
 
 export function PlanForm({
   task,
   busy,
+  error,
   onConfirm,
 }: {
   task: TaskDetail;
   busy: boolean;
+  error?: string;
   onConfirm: (body: ConfirmBody) => void;
 }) {
+  const ecommerce = task.businessLine === "ecommerce";
+  const [splits, setSplits] = useState<BillSplit[]>([]);
   const [selectedBills, setSelectedBills] = useState<Record<string, string>>({});
   const [evidence, setEvidence] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -19,7 +24,14 @@ export function PlanForm({
   const bills = task.candidates?.purchaseOrders.flatMap((order) => order.bills) ?? [];
   return (
     <Card>
-      <CardHeader title="确认账单分配" description="每张子采购单选择一张账单；同一账单的金额汇总回写。" />
+      <CardHeader
+        title={ecommerce ? "按原 PO 分配账单" : "确认账单分配"}
+        description={
+          ecommerce
+            ? "每组可勾选一张或多张账单。首张默认填入本组应分金额，分摊时请调整各张金额，最多保留两位小数。合计须等于本组应分金额。"
+            : "每张子采购单选择一张账单；同一账单的金额汇总回写。"
+        }
+      />
       <CardContent>
         <form
           className="wb-plan-fields"
@@ -32,48 +44,64 @@ export function PlanForm({
               revision: task.revision,
               confirmScope: true,
               evidence,
-              orders: task.orders.map(({ subPurchaseOrderId }) => ({
-                subPurchaseOrderId,
-                billId: selectedBills[subPurchaseOrderId] || "",
-              })),
+              ...(ecommerce
+                ? { billSplits: splits }
+                : {
+                    orders: task.orders.map(({ subPurchaseOrderId }) => ({
+                      subPurchaseOrderId,
+                      billId: selectedBills[subPurchaseOrderId] || "",
+                    })),
+                  }),
             });
           }}
         >
           <fieldset disabled={busy} className="wb-plan-fields">
             <legend className="ui-sr-only">账单分配明细</legend>
-            {task.orders.map((row) => (
-              <div className="wb-plan-row" key={row.subPurchaseOrderId}>
-                <Field label="子采购单">
-                  <input readOnly value={row.orderNo} />
-                </Field>
-                <Field label="目标账单">
-                  <select
-                    required
-                    aria-label={`${row.orderNo} 的目标账单`}
-                    value={selectedBills[row.subPurchaseOrderId] || ""}
-                    onChange={(e) => {
-                      requestId.current = "";
-                      setSelectedBills((current) => ({
-                        ...current,
-                        [row.subPurchaseOrderId]: e.target.value,
-                      }));
-                    }}
-                  >
-                    <option value="">请选择账单</option>
-                    {bills
-                      .filter((bill) => row.eligibleBillIds.includes(bill.billId))
-                      .map((bill) => (
-                        <option key={bill.billId} value={bill.billId}>
-                          {bill.billNumber} · {subsidiaryLabel(bill.subsidiaryName)}
-                        </option>
-                      ))}
-                  </select>
-                </Field>
-                <Field label="含税金额（元）">
-                  <input readOnly value={row.amount} />
-                </Field>
-              </div>
-            ))}
+            {ecommerce ? (
+              <EcommerceBillFields
+                task={task}
+                selections={splits}
+                onChange={(next) => {
+                  requestId.current = "";
+                  setConfirmed(false);
+                  setSplits(next);
+                }}
+              />
+            ) : (
+              task.orders.map((row) => (
+                <div className="wb-plan-row" key={row.subPurchaseOrderId}>
+                  <Field label="子采购单">
+                    <input readOnly value={row.orderNo} />
+                  </Field>
+                  <Field label="目标账单">
+                    <select
+                      required
+                      aria-label={`${row.orderNo} 的目标账单`}
+                      value={selectedBills[row.subPurchaseOrderId] || ""}
+                      onChange={(e) => {
+                        requestId.current = "";
+                        setSelectedBills((current) => ({
+                          ...current,
+                          [row.subPurchaseOrderId]: e.target.value,
+                        }));
+                      }}
+                    >
+                      <option value="">请选择账单</option>
+                      {bills
+                        .filter((bill) => row.eligibleBillIds.includes(bill.billId))
+                        .map((bill) => (
+                          <option key={bill.billId} value={bill.billId}>
+                            {bill.billNumber} · {subsidiaryLabel(bill.subsidiaryName)}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                  <Field label="含税金额（元）">
+                    <input readOnly value={row.amount} />
+                  </Field>
+                </div>
+              ))
+            )}
             <Field label="公司与账单归属核实依据（选填）">
               <textarea
                 maxLength={1000}
@@ -93,10 +121,17 @@ export function PlanForm({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
-              已核实票面购买方对应的实际 NS 子公司，以及各账单和子采购的归属
+              {ecommerce
+                ? "已核对采购抬头、原 PO、对应账单和各张分配金额"
+                : "已核实票面购买方对应的实际 NS 子公司，以及各账单和子采购的归属"}
             </label>
-            <Button variant="primary" type="submit" disabled={!confirmed || !task.actions.confirm}>
-              确认并冻结方案
+            {error && <Alert title="操作未完成">{error}</Alert>}
+            <Button
+              variant="primary"
+              type="submit"
+              disabled={!confirmed || !task.actions.confirm || (ecommerce && !splits.length)}
+            >
+              {ecommerce ? "确认分配并生成预览" : "确认并冻结方案"}
             </Button>
           </fieldset>
         </form>

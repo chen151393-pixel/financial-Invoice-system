@@ -124,4 +124,4 @@ WRITEBACK_VENDOR_ALLOWLIST=
 
 ### 电商端补充条件
 
-主连接需允许 `purchaseOrder` 并可只读查询 SuiteQL 采购交易。物流 `purchaseOrderNo` 对应马帮采购单号，`customOrderNo` 对应马帮自定义单号及 NS 母采购单号。只读账单脚本须返回供应商名称和采购子公司名称。先在目标账套复核原 PO 可见性，沙箱与正式账户分别验证。找不到唯一母单或唯一供应商账单时不可指定替代账单。双审和整票匹配、历史补扫及写入条件见[电商回写规则](../backend/modules/writeback/README.md)。
+主连接需允许 `purchaseOrder` 并可只读查询 SuiteQL 采购交易。物流 `purchaseOrderNo` 对应马帮采购单号，`customOrderNo` 对应马帮自定义单号及 NS 母采购单号。只读账单脚本须返回供应商名称和采购子公司名称。先在目标账套复核原 PO 可见性，沙箱与正式账户分别验证。找不到唯一母单时拦截。原 PO 有多张账单时，采购人员在详情页按合同和原 PO 勾选对应账单、填写各张金额并生成预览。旧任务若因多张账单被拦截，请先重新查询账单。确认预览后，已启用自动写入且在白名单内的任务可能由后台执行。双审和整票匹配、历史补扫及写入条件见[电商回写规则](../backend/modules/writeback/README.md)。

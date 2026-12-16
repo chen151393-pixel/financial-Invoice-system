@@ -8,6 +8,7 @@ from backend.core.write_lock import transaction
 from backend.modules.source.public import parent_sub_order_counts
 
 from ..dao import audit_dao, task_dao
+from ..policy.ecommerce_assignment import require_capacity
 from ..policy.ecommerce_policy import ecommerce_targets, resolve
 from ..policy.plan_policy import automatic_targets, candidates
 from ..policy.state_policy import WRITTEN_STATES
@@ -19,7 +20,7 @@ class QueryService:
     def __init__(self, tasks, gateway):
         self.tasks, self.gateway = tasks, gateway
 
-    def refresh(self, task_id, revision, actor):
+    def refresh(self, task_id, revision, actor, *, roles=()):
         lease, claimed = None, None
         with transaction(self.tasks.engine) as connection:
             task = self.tasks.require_task(connection, task_id)
@@ -84,8 +85,17 @@ class QueryService:
                             state, reason = "waiting_bill", "部分母采购尚无可见账单，稍后重查"
                         elif resolved:
                             targets = ecommerce_targets(resolved, result)
-                            reason = "原 PO 及供应商账单已核实"
-                            basis = "马帮自定义单号唯一对应 NS 母采购单及供应商账单，逐行核验原 PO 和分配金额"
+                            if targets is None:
+                                require_capacity({**resolved, "candidates": result})
+                                state, reason = (
+                                    "needs_confirmation",
+                                    "同一原 PO 有多张账单，请采购人员选择对应账单并分配金额",
+                                )
+                            else:
+                                reason = "原 PO 及供应商账单已核实"
+                                basis = (
+                                    "马帮自定义单号唯一对应 NS 母采购单及供应商账单，逐行核验原 PO 和分配金额"
+                                )
                         else:
                             candidates(task, result)
                             parents = sorted({s["parent_id"] for s in task["snapshot"]["sources"].values()})
@@ -137,4 +147,4 @@ class QueryService:
                         "system",
                         basis,
                     )
-        return self.tasks.get(task_id)
+        return self.tasks.get(task_id, roles=roles)

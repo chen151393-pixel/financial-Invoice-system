@@ -4,8 +4,9 @@ from decimal import Decimal
 
 from backend.core.errors import ApiError
 
+from ..policy.ecommerce_assignment import can_assign, require_frozen_targets
+from ..policy.ecommerce_policy import require_account
 from ..policy.list_policy import GROUP_STATES
-from ..policy.order_policy import require_whole_orders
 from ..policy.registration_policy import require_clear_registration
 from ..policy.repair_policy import repair_allowed
 from ..policy.state_policy import WRITTEN_STATES, stuck
@@ -90,7 +91,7 @@ def request_view(task, request, names=None):
     }
 
 
-def detail(task, plan, request, audit, busy, gate, stamp, names=None):
+def detail(task, plan, request, audit, busy, gate, stamp, names=None, *, roles=(), account):
     """names：操作者标识 → 显示名称（identity 门面），缺省时原样显示标识。"""
     names = names or {}
     snapshot = task["snapshot"]
@@ -110,12 +111,22 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None):
     repair = repair_allowed(task, request, gate)
     capability = writeback(task, gate)
     plan_issue = ""
-    if plan and task["state"] in ("ready", "needs_preview"):
-        try:
-            require_whole_orders(task, plan["body"]["allocations"])
-        except ApiError:
-            plan_issue = "历史方案按明细拆分了子采购单，请重新查询账单并按整单确认"
-            capability = {"allowed": False, "reason": plan_issue}
+    try:
+        if task["state"] in ("needs_confirmation", "ready", "needs_preview"):
+            require_account(task, account)
+        if plan and task["state"] in ("ready", "needs_preview"):
+            require_frozen_targets(task, plan["body"], account)
+    except ApiError as error:
+        plan_issue = (
+            error.message
+            if task["business_line"] == "ecommerce"
+            else "历史方案按明细拆分了子采购单，请重新查询账单并按整单确认"
+        )
+        capability = {"allowed": False, "reason": plan_issue}
+    confirm = task["state"] == "needs_confirmation" and not busy and not plan_issue
+    if confirm and task["business_line"] == "ecommerce" and not can_assign(roles):
+        confirm = False
+        plan_issue = "请由已授权的采购人员或管理员分配电商账单"
     return {
         **summary(task, gate),
         "writeback": capability,
@@ -138,7 +149,7 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None):
         ],
         "actions": {
             "refresh": task["state"] not in ("stale", *WRITTEN_STATES) and not busy,
-            "confirm": task["state"] == "needs_confirmation" and not busy,
+            "confirm": confirm,
             "confirmPreview": task["state"] == "needs_preview" and not busy and not plan_issue,
             "execute": capability["allowed"] and not busy,
             # 账单补写：部分写入且已建发票记录；不满足时附原因，页面按需展示

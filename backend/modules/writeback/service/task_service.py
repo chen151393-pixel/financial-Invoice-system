@@ -9,6 +9,7 @@ from backend.modules.identity.public import actor_names
 from backend.modules.matching.public import read_writeback_snapshot, writeback_invoice_ids
 
 from ..dao import audit_dao, plan_dao, request_dao, task_dao
+from ..policy.ecommerce_assignment import can_assign, validate_splits
 from ..policy.list_policy import GROUP_STATES, group_counts
 from ..policy.order_policy import expand_orders
 from ..policy.plan_policy import validate_plan
@@ -63,7 +64,7 @@ class TaskService:
             "states": state_options(by_state),
         }
 
-    def get(self, task_id):
+    def get(self, task_id, *, roles=()):
         with transaction(self.engine) as connection:
             task = self.require_task(connection, task_id)
             still_current(connection, task)
@@ -78,7 +79,9 @@ class TaskService:
                 [row["actor"] for row in audit]
                 + [(plan or {}).get("body", {}).get("confirmedBy"), (request or {}).get("confirmed_by")],
             )
-            return detail(task, plan, request, audit, busy, self.gate, now(), names)
+            return detail(
+                task, plan, request, audit, busy, self.gate, now(), names, roles=roles, account=self.account
+            )
 
     def invoice(self, invoice_id, *, line=None):
         with self.engine.connect() as connection:
@@ -114,14 +117,17 @@ class TaskService:
                 enqueue(connection, invoice_id, "system", historical=True)
         return ids[-1] if ids else 0
 
-    def confirm(self, task_id, body, actor):
+    def confirm(self, task_id, body, actor, *, roles=()):
         require_user(actor)
         digest = hashlib.sha256((actor + body.model_dump_json(exclude_none=True)).encode()).hexdigest()
         invalid = False
         with transaction(self.engine) as connection:
             task = self.require_task(connection, task_id)
-            if task["business_line"] == "ecommerce":
-                raise ApiError(409, "电商仅按原 PO 唯一对应的账单回写，不能人工指定")
+            ecommerce = task["business_line"] == "ecommerce"
+            if ecommerce and not can_assign(roles):
+                raise ApiError(403, "仅已授权的采购人员或管理员可分配电商账单")
+            if ecommerce != (body.billSplits is not None):
+                raise ApiError(422, "账单分配方式与任务业务端不一致")
             if not still_current(connection, task):
                 invalid = True
             else:
@@ -135,24 +141,36 @@ class TaskService:
                         or (task["lease_until"] and task["lease_until"] > now())
                     ):
                         raise ApiError(409, "任务或候选版本已变化，请刷新后确认")
-                    selected = (
-                        expand_orders(task, [t.model_dump() for t in body.orders])
-                        if body.orders is not None
-                        else [t.model_dump() for t in body.allocations]
-                    )
-                    targets = validate_plan(task, task["candidates"], selected)
+                    if ecommerce:
+                        targets = validate_splits(
+                            task, [t.model_dump() for t in body.billSplits], self.account
+                        )
+                    else:
+                        selected = (
+                            expand_orders(task, [t.model_dump() for t in body.orders])
+                            if body.orders is not None
+                            else [t.model_dump() for t in body.allocations]
+                        )
+                        targets = validate_plan(task, task["candidates"], selected)
                     save_plan(
-                        connection, task, targets, str(body.requestId), digest, actor, body.evidence.strip()
+                        connection,
+                        task,
+                        targets,
+                        str(body.requestId),
+                        digest,
+                        actor,
+                        body.evidence.strip(),
+                        manual_ecommerce=ecommerce,
                     )
         if invalid:
             raise ApiError(409, "审核快照已失效，请重新核实发票分配")
-        return self.get(task_id)
+        return self.get(task_id, roles=roles)
 
 
-def save_plan(connection, task, targets, request_id, digest, actor, evidence):
+def save_plan(connection, task, targets, request_id, digest, actor, evidence, *, manual_ecommerce=False):
     stamp = now()
     body = {
-        "allocations": targets,
+        ("billSplits" if manual_ecommerce else "allocations"): targets,
         "evidence": evidence,
         "confirmedBy": actor,
         "confirmedAt": stamp.isoformat(),
@@ -179,7 +197,7 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence):
         state, reason = "blocked", error.message
     else:
         historical_check = task["historical"] and task["business_line"] == "ecommerce"
-        needs_confirmation = needs_confirmation or historical_check
+        needs_confirmation = needs_confirmation or historical_check or manual_ecommerce
         request_dao.add(
             connection,
             {
@@ -196,7 +214,9 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence):
         if needs_confirmation:
             state = "needs_preview"
             reason = (
-                "历史电商任务，请核对原 PO 及账单预览后确认"
+                "采购已分配账单，请核对原 PO 及各张账单金额后确认预览"
+                if manual_ecommerce
+                else "历史电商任务，请核对原 PO 及账单预览后确认"
                 if historical_check
                 else "账单累计已收与明细合计不一致，请核对回写预览后确认"
             )

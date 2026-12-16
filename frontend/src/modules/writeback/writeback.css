@@ -119,3 +119,35 @@
   gap: 8px;
   margin-top: 16px;
 }
+
+.wb-prepare .wb-po-group {
+  min-width: 0;
+  border-top: 1px solid var(--color-border);
+}
+.wb-prepare .wb-po-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.wb-prepare .wb-plan-fields,
+.wb-prepare .wb-plan-fields > fieldset {
+  min-inline-size: 0;
+}
+.wb-prepare .wb-po-group input[type="text"] {
+  max-width: 168px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wb-prepare .wb-po-group input[type="text"]:disabled {
+  background: var(--color-canvas);
+  color: var(--color-muted);
+}
+.wb-prepare .wb-po-group .wb-check {
+  align-items: center;
+  cursor: pointer;
+}

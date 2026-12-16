@@ -49,19 +49,26 @@ class OrderTarget(StrictModel):
     billId: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,19}$")]
 
 
+class BillSplit(StrictModel):
+    orderKey: Annotated[str, Field(min_length=1, max_length=500)]
+    billId: Annotated[str, Field(pattern=r"^[1-9][0-9]{0,19}$")]
+    amount: Annotated[str, Field(pattern=r"^(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,2})?$")]
+
+
 class ConfirmPlan(RevisionBody):
     requestId: UUID = Field(strict=False)
     confirmScope: Literal[True]
     # 公司与账单归属核实依据：选填、不限最少字数（2026-11-10 用户确认），只限制最大长度
     evidence: str = Field(default="", max_length=1000)
-    # allocations 保留一个版本兼容旧客户端；两种请求均须满足整单约束。
+    # 电商按合同及原 PO 分配金额，外贸沿用整单约束与旧客户端兼容入口。
+    billSplits: list[BillSplit] | None = Field(default=None, min_length=1, max_length=500)
     allocations: list[TargetLine] | None = Field(default=None, min_length=1, max_length=500)
     orders: list[OrderTarget] | None = Field(default=None, min_length=1, max_length=500)
 
     @model_validator(mode="after")
     def one_target_kind(self):
-        if (self.orders is None) == (self.allocations is None):
-            raise ValueError("须且只能提交 orders 或兼容的 allocations")
+        if sum(v is not None for v in (self.orders, self.allocations, self.billSplits)) != 1:
+            raise ValueError("须且只能提交 orders、allocations 或 billSplits 中的一种")
         return self
 
 

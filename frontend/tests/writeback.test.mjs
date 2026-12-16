@@ -566,11 +566,11 @@ test("同一子采购单三条明细只需选择一次目标账单，后端金�
   assert.match(render(Content, { task: value, busy: false, ...handlers }), /3 条明细/);
 });
 
-test("电商详情同时展示马帮原单和 NS 母采购单，目标不唯一时不提供人工分配", () => {
+test("电商详情同时展示马帮原单和 NS 母采购单，拦截状态不提供人工分配", () => {
   const current = task();
   current.businessLine = "ecommerce";
   current.state = "blocked";
-  current.reason = "供应商账单不唯一，已拦截回写";
+  current.reason = "可用账单额度不足，已拦截回写";
   current.actions.confirm = false;
   current.orders[0].mabangId = "1731938969";
   current.orders[0].parentOrderNo = "POE20260828065";
@@ -578,6 +578,47 @@ test("电商详情同时展示马帮原单和 NS 母采购单，目标不唯一�
   assert.match(html, /马帮 1731938969/);
   assert.match(html, /POE20260828065/);
   assert.match(html, /按马帮原 PO 核对/);
-  assert.match(html, /供应商账单不唯一/);
+  assert.match(html, /可用账单额度不足/);
   assert.doesNotMatch(html, /确认并冻结方案|NS 账单未填子采购单/);
+});
+
+test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提交", async () => {
+  const current = task({ businessLine: "ecommerce" });
+  const order = current.orders[0];
+  order.subPurchaseOrderId = "EC-1:PO-1";
+  order.eligibleBillIds = ["9", "10"];
+  const list = current.candidates.purchaseOrders[0].bills;
+  list.push(
+    { ...list[0], billId: "10", billNumber: "另一张账单" },
+    { ...list[0], billId: "11", billNumber: "不可选账单" },
+  );
+  const html = render(Form, { task: current, busy: false, ...handlers });
+  assert.match(html, /按原 PO 分配账单/);
+  assert.match(html, /本次应分 100.50 元/);
+  assert.match(html, /选择 TEST-BILL/);
+  assert.match(html, /选择 另一张账单/);
+  assert.doesNotMatch(html, /不可选账单/);
+  assert.match(html, /确认分配并生成预览/);
+  const original = globalThis.fetch;
+  const submitted = [];
+  globalThis.fetch = async (url, options) => {
+    submitted.push([url, JSON.parse(options.body)]);
+    return new Response(JSON.stringify(current), { status: 200 });
+  };
+  try {
+    const body = {
+      requestId: "0f8fad5b-d9cb-469f-a165-70867728950e",
+      revision: 3,
+      evidence: "",
+      confirmScope: true,
+      billSplits: [
+        { orderKey: "EC-1:PO-1", billId: "9", amount: "40.50" },
+        { orderKey: "EC-1:PO-1", billId: "10", amount: "60" },
+      ],
+    };
+    await api.confirmPlan("1", body);
+    assert.deepEqual(submitted, [["/api/writeback/tasks/1/confirm", body]]);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

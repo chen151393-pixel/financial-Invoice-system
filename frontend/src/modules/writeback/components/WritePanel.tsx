@@ -81,12 +81,16 @@ export function WritePanel({
           <Alert
             tone="warning"
             title={
-              task.businessLine === "ecommerce" && task.historical
-                ? "请核实历史电商发票的原 PO 和账单"
-                : "账单累计与明细合计不一致"
+              task.plan?.billSplits
+                ? "请核对采购分配的各张账单金额"
+                : task.businessLine === "ecommerce" && task.historical
+                  ? "请核实历史电商发票的原 PO 和账单"
+                  : "账单累计与明细合计不一致"
             }
           >
-            写后累计按“写前累计＋本次金额”计算，原有差额保持不变，不会被本次回写修正。
+            {task.plan?.billSplits
+              ? "如需调整，请重新查询账单并重新分配。确认预览后，符合写入条件的任务可能自动写入 NS。"
+              : "写后累计按“写前累计＋本次金额”计算，原有差额保持不变，不会被本次回写修正。"}
             {request.confirmedBy
               ? ` 已由 ${request.confirmedByName || request.confirmedBy} 于 ${request.confirmedAt} 确认预览。`
               : " 请核对后确认预览，确认前不会写入 NS。"}

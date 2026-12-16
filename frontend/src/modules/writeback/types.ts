@@ -82,8 +82,14 @@ export interface TargetLine {
   billId: string;
   amount: string;
 }
+export interface BillSplit {
+  orderKey: string;
+  billId: string;
+  amount: string;
+}
 export interface Plan {
-  allocations: TargetLine[];
+  allocations?: TargetLine[];
+  billSplits?: BillSplit[];
   orders: (OrderTarget & { orderNo: string; parentOrderNo?: string; billNumber: string; amount: string })[];
   evidence: string;
   confirmedBy: string;
@@ -163,10 +169,9 @@ export interface InvoiceReadiness {
   reason: string;
   task: TaskSummary | null;
 }
-export interface ConfirmBody {
+export type ConfirmBody = {
   revision: number;
   requestId: string;
   confirmScope: true;
   evidence: string;
-  orders: OrderTarget[];
-}
+} & ({ orders: OrderTarget[] } | { billSplits: BillSplit[] });
