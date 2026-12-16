@@ -12,6 +12,7 @@ import {
   Field,
   LiveRefreshNotice,
   Pagination,
+  Segmented,
   Skeleton,
   type Column,
 } from "../../../shared/components/ui";
@@ -46,6 +47,15 @@ type State =
   | { kind: "loading" }
   | { kind: "ready"; data: EcommerceReviewResult }
   | { kind: "error"; message: string };
+
+const STATUS_TABS = [
+  { value: "all", label: "全部报关单" },
+  { value: "waiting_review", label: "待审核" },
+  { value: "finance_approved", label: "审核通过" },
+] as const;
+const DETAIL_STATUSES = Object.keys(ecommerceReviewLabels)
+  .map(ecommerceReviewStatus)
+  .filter((status) => !STATUS_TABS.some(({ value }) => value === status));
 
 export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
   const [selected, setSelected] = useState<EcommerceReviewSummary | null>(null);
@@ -188,26 +198,16 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
       )}
       <Card className="fr-panel">
         <CardHeader
+          className="fr-ecommerce-list-heading"
           title="电商报关单"
           actions={
-            <Field label="状态筛选">
-              <select
-                value={query.status}
-                disabled={busy}
-                onChange={(event) => select(ecommerceReviewStatus(event.target.value))}
-              >
-                {Object.entries(ecommerceReviewLabels).map(([status, label]) => {
-                  const key = ecommerceReviewStatus(status);
-                  const count = counts?.[key];
-                  return (
-                    <option key={status} value={status}>
-                      {label}
-                      {count === undefined ? "" : `（${count}）`}
-                    </option>
-                  );
-                })}
-              </select>
-            </Field>
+            <Segmented
+              label="按审核状态筛选"
+              value={query.status}
+              disabled={busy}
+              options={STATUS_TABS.map((tab) => ({ ...tab, count: counts?.[tab.value] }))}
+              onChange={select}
+            />
           }
         />
         <FinanceSearchForm
@@ -222,7 +222,23 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
           }}
           busy={busy}
           onSearch={change}
-        />
+        >
+          <Field label="细分状态">
+            <select
+              value={DETAIL_STATUSES.includes(query.status) ? query.status : "all"}
+              disabled={busy}
+              onChange={(event) => select(ecommerceReviewStatus(event.target.value))}
+            >
+              <option value="all">不限细分状态</option>
+              {DETAIL_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {ecommerceReviewLabels[status]}
+                  {counts?.[status] === undefined ? "" : `（${counts[status]}）`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </FinanceSearchForm>
         {state.kind === "loading" && <Skeleton label="正在读取电商报关单" />}
         {state.kind === "error" && (
           <ErrorState
@@ -282,7 +298,7 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
                 }
               />
             ) : (
-              <EmptyState title="没有符合条件的电商报关单" description="请调整查询条件或切换子采购状态。" />
+              <EmptyState title="没有符合条件的电商报关单" description="请调整查询条件或切换审核状态。" />
             )}
             <CardFooter>
               <Pagination

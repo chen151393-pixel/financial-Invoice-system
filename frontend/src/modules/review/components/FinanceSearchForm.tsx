@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Field, FilterBar, SearchInput } from "../../../shared/components/ui";
 
 export interface SearchCriteria {
@@ -30,11 +30,13 @@ export function FinanceSearchForm({
   onSearch,
   initial = EMPTY,
   source = "ns",
+  children,
 }: {
   busy: boolean;
   onSearch: (criteria: SearchCriteria) => void;
   initial?: SearchCriteria;
   source?: "ns" | "logistics";
+  children?: ReactNode;
 }) {
   const [criteria, setCriteria] = useState(initial);
   const logistics = source === "logistics";
@@ -89,6 +91,7 @@ export function FinanceSearchForm({
           onChange={(event) => setCriteria((current) => ({ ...current, createdTo: event.target.value }))}
         />
       </Field>
+      {children}
     </FilterBar>
   );
 }

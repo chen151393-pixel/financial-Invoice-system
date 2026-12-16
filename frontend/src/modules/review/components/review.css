@@ -17,6 +17,13 @@
   padding-bottom: 14px;
   border-bottom: 1px solid var(--color-border);
 }
+.fr-ecommerce-list-heading {
+  flex-wrap: wrap;
+}
+.fr-ecommerce-list-heading > .ui-card__actions {
+  min-width: 0;
+  max-width: 100%;
+}
 .fr-preview {
   width: 100%;
   min-width: 0;

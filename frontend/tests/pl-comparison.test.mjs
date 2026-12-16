@@ -200,7 +200,10 @@ test("电商概况卡提交独立状态并保留柜号和实际装柜日期", as
   assert.match(markup, /aria-pressed="true"[^]*?异常报关单[^]*?2 张/);
   assert.doesNotMatch(markup, /单位不一致/);
   assert.equal(ecommerceReviewLabels.unit_mismatch, "单位不一致");
-  assert.equal(readEcommerceFilters(new URLSearchParams({ status: "unit_mismatch" })).status, "unit_mismatch");
+  assert.equal(
+    readEcommerceFilters(new URLSearchParams({ status: "unit_mismatch" })).status,
+    "unit_mismatch",
+  );
   const autoCard = cards.find((card) => card.props.label === "可自动审核通过");
   assert.ok(autoCard);
   assert.equal(autoCard.props.note, "符合海关自动审核条件");
@@ -220,6 +223,34 @@ test("电商概况卡提交独立状态并保留柜号和实际装柜日期", as
   assert.equal(calls[0][1].documentNo, "1836");
   assert.equal(calls[0][1].startDate, "2026-12-01");
 });
+
+test("电商列表显示三个审核筛选项并回显细分状态", async () => {
+  const { EcommerceReviewPage } = await server.ssrLoadModule(
+    "/src/modules/review/pages/EcommerceReviewPage.tsx",
+  );
+  const renderPage = (status) =>
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: [`/review/ecommerce?status=${status}`] },
+        createElement(EcommerceReviewPage),
+      ),
+    );
+  const approved = renderPage("finance_approved");
+  const group = approved.match(/aria-label="按审核状态筛选">(.*?)<\/div>/)?.[1] ?? "";
+  assert.deepEqual(
+    [...group.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map(
+      ([, pressed, label]) => [label, pressed],
+    ),
+    [
+      ["全部报关单", "false"],
+      ["待审核", "false"],
+      ["审核通过", "true"],
+    ],
+  );
+  assert.match(renderPage("customs_approved"), /<option value="customs_approved" selected="">海关审核通过/);
+});
+
 test("海关审核通过卡展示后端计数并提交独立筛选", async (t) => {
   let selected;
   const tree = ReviewStats({
