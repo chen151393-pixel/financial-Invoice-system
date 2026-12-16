@@ -144,12 +144,6 @@ export function RecoveryBoardPage() {
           {board.unclassified?.reason}
         </Alert>
       )}
-      {board.businessLine === "all" && board.availability && (
-        <Alert tone="info" title="业务范围">
-          {board.availability.reason}
-        </Alert>
-      )}
-
       <SectionTitle
         title="回收概况"
         count={

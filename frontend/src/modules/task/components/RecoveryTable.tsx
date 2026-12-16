@@ -23,7 +23,16 @@ function TaskRows({ group, view }: { group: RecoveryGroup; view: RecoveryView })
   const [all, setAll] = useState(false);
   const shown = all ? group.items : group.items.slice(0, PREVIEW);
   const columns: Column<RecoveryTask>[] = [
-    { key: "record", header: "CD 号", render: (task) => task.recordNo || "—" },
+    {
+      key: "record",
+      header: group.businessLine === "ecommerce" ? "报关单号 / 柜号" : "CD 号",
+      render: (task) => (
+        <>
+          {task.recordNo || "—"}
+          {task.containerNo && <div>柜号 {task.containerNo}</div>}
+        </>
+      ),
+    },
     { key: "orders", header: "子采购单号", render: (task) => task.orders.join("、") || "—" },
     { key: "expected", header: "应开金额", align: "right", render: (task) => yuan(task.expected) },
     { key: "received", header: "已收", align: "right", render: (task) => yuan(task.received) },

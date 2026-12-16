@@ -5,7 +5,7 @@ from backend.core.errors import ApiError
 from .api_page_policy import required_pages
 
 LINES = ("trade", "ecommerce")
-TRADE_ONLY = {"finance", "settlement", "invoice-recovery", "writeback"}
+TRADE_ONLY = {"finance", "settlement", "writeback"}
 POOL = {"invoices", "match"}
 FINANCE = {"admin", "finance_manager", "finance"}
 # 浏览器原生的 a/img 下载没有自定义请求头。仅这些单一归属的只读文件允许推断外贸端。

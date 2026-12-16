@@ -221,16 +221,16 @@ def groups(rows, view, today):
     amount_of = list_amount(view)
     grouped = defaultdict(list)
     for row in rows:
-        grouped[(row["supplier_id"], row["company_id"])].append(row)
+        grouped[(row.get("business_line", "trade"), row["supplier_id"], row["company_id"])].append(row)
     result = []
-    for (supplier_id, company_id), own in grouped.items():
+    for (line, supplier_id, company_id), own in grouped.items():
         own.sort(key=lambda row: (-(amount_of(row) or ZERO), row["export_on"], row["id"]))
         amount, unknown = total([amount_of(row) for row in own])
         due = min(row["due"] for row in own)
         approved = min((row["approved_on"] for row in own if row["approved_on"]), default=None)
         result.append(
             {
-                "key": f"{supplier_id or 0}-{company_id or 0}",
+                "key": ("ec-" if line == "ecommerce" else "") + f"{supplier_id or 0}-{company_id or 0}",
                 "businessLine": own[0].get("business_line", "trade"),
                 "supplierId": supplier_id,
                 "supplierName": own[0]["supplier"],
@@ -253,6 +253,7 @@ def groups(rows, view, today):
                         "taskId": str(row["id"]),
                         "businessLine": row.get("business_line", "trade"),
                         "recordNo": row["record_no"] or "",
+                        "containerNo": row.get("container_no") or "",
                         "orders": row["orders"],
                         "expected": money(row["expected"]),
                         "received": money(row["received"]),
@@ -284,7 +285,7 @@ def matches(row, query, terms, orders):
     if terms and not any(term in row["supplier"].casefold() for term in terms):
         return False
     if orders:
-        numbers = [row["record_no"] or "", *row["orders"]]
+        numbers = [row["record_no"] or "", row.get("container_no") or "", *row["orders"]]
         if not any(term in number.casefold() for term in orders for number in numbers):
             return False
     return True

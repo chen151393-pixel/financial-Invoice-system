@@ -76,6 +76,7 @@ export interface RecoveryTask {
   businessLine?: "trade" | "ecommerce";
   taskId: string;
   recordNo: string;
+  containerNo?: string;
   orders: string[];
   expected: string | null;
   received: string | null;

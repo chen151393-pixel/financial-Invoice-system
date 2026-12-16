@@ -1,4 +1,4 @@
-"""业务归属过滤：开票跟进按外贸／电商分别统计，应收与回写仍未接入电商。"""
+"""业务归属过滤：开票跟进按外贸／电商分别统计，应收按外贸和电商隔离。"""
 
 from datetime import UTC, datetime
 
@@ -64,7 +64,7 @@ def test_recovery_scope_controls_cards_options_and_export(engine, approved):
     with engine.begin() as connection:
         values = dict(connection.execute(select(tasks).where(tasks.c.id == approved["id"])).mappings().one())
         values.pop("id")
-        values.update(business_line="ecommerce", group_key="e" * 64, review_id=987654)
+        values.update(business_line="ecommerce", group_key="e" * 64, review_id=987654, company_id=None)
         connection.execute(tasks.insert().values(**values))
     service = RecoveryService(engine)
     now = datetime.now(UTC)
@@ -79,12 +79,33 @@ def test_recovery_scope_controls_cards_options_and_export(engine, approved):
     assert results[0].cards == results[1].cards
     assert results[0].options == results[1].options
     empty = service.browse(RecoveryQuery(businessLine="ecommerce"), now)
-    assert not empty.availability.allowed and "尚未接入" in empty.availability.reason
+    assert empty.availability.allowed and empty.unclassified.tasks == 1
     assert not empty.list.items and not empty.options.companies
     assert empty.cards.due.tasks == 0
-    with pytest.raises(ApiError, match="尚未接入") as error:
-        service.export(RecoveryQuery(businessLine="ecommerce"), now)
-    assert error.value.status == 409
+    assert service.export(RecoveryQuery(businessLine="ecommerce"), now).count == 0
+
+
+def test_ecommerce_customs_month_and_export(engine):
+    from backend.tests.review.test_ecommerce_task_recovery import NUMBER, approve_finance, setup_case
+    from backend.tests.review.test_logistics_customs_match import SCOPE
+
+    _, approvals, request = setup_case(engine)
+    assert approvals.approve_batch(request, "customs").approved
+    service = RecoveryService(engine, logistics_scope=SCOPE)
+    query = RecoveryQuery(businessLine="ecommerce", month="all", view="due")
+    assert service.browse(query).cards.due.tasks == 0
+    approve_finance(approvals)
+    board = service.browse(query)
+    assert board.cards.due.tasks == 2 and board.list.total == 2
+    assert {t.recordNo for group in board.list.items for t in group.items} == {NUMBER}
+    assert all(g.approvedOn and g.businessLine == "ecommerce" for g in board.list.items)
+    exported = service.export(query.model_copy(update={"orderNo": NUMBER}))
+    assert exported.count == 2 and NUMBER in exported.content
+    container = board.list.items[0].items[0].containerNo
+    assert container and "柜号" in exported.content and container in exported.content
+    assert service.export(query.model_copy(update={"orderNo": container})).count == 2
+    assert not service.browse(query.model_copy(update={"businessLine": "trade"})).list.items
+    assert RecoveryService(engine, logistics_scope="other").browse(query).unclassified.tasks == 2
 
 
 def test_writeback_counts_and_paging_share_scope_without_changing_snapshot(engine, prepared):

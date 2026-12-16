@@ -80,6 +80,7 @@ class RecoveryTask(StrictModel):
     businessLine: Literal["trade", "ecommerce"] = "trade"
     taskId: str
     recordNo: str
+    containerNo: str = ""
     orders: list[str]
     expected: str | None = None
     received: str | None = None

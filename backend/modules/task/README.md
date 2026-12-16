@@ -32,7 +32,7 @@
 
 回执列表展示真实任务进度与当前电商审核计数；已审核且没有有效任务时显示“恢复开票任务”，沿用 `POST /api/review/customs-receipts/approve-batch` 的当前版本 token 复核，不追加重复审核。迁移、后端及前端须同步部署；迁移文件存在不代表目标库已升级。专项验证见 `tests/review/test_ecommerce_task_recovery.py`、`tests/task/test_ecommerce_origins_migration.py`。
 
-开票跟进（board）放开电商：`policy.business_line_policy.availability` 对 `ecommerce` 返回 `allowed=true`，`task_dao.conditions` / `supplier_ids` / `workbench_task_dao.read` 按业务线过滤（`all` 不过滤）。应收看板（recovery）仍只开放外贸，用 `recovery_availability` 单独拒绝电商。迁移 `0075_source_purchase_business_line` 为子采购单冻结业务归属。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
+开票跟进（board）放开电商：`policy.business_line_policy.availability` 对 `ecommerce` 返回 `allowed=true`，`task_dao.conditions` / `supplier_ids` / `workbench_task_dao.read` 按业务线过滤（`all` 不过滤）。应收看板与跟进共用业务线范围，统计、明细及导出均按所选归属读取。迁移 `0075_source_purchase_business_line` 为子采购单冻结业务归属。详见 [电商开票任务设计](../../../docs/ecommerce-invoicing-design.md)。
 
 ## 电商合同随通知生成、不落共享盘（2026-12-11）
 
@@ -447,7 +447,7 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 
 - 接口：`POST /api/task/recovery/query` 返回概况卡、近 4 个月回收、按采购员回收率、未收回金额集中度与分组清单；
   `POST /api/task/recovery/export` 按同一条件导出全部任务（CSV，逐任务一行，单元格防公式）。
-- 「全部」和「外贸」均从外贸任务读取应收数据，沿用现有的 NS 报关与海关回执关联口径。选择「电商」时返回尚未接入提示。
+- 外贸沿用 NS 报关与海关回执关联。电商按当前物流环境和海关审核版本取回执出口日期，财务审核时间另列。无有效出口日期的任务归入未分类。明细返回报关单号 `recordNo` 和柜号 `containerNo`，可按任一单号或子采购单号查询。全部口径分业务线分组，全部及电商 CSV 包含柜号。
 - 应收月份（2026-12-09）：按任务关联的真实海关报关单当前 `export_date` 所在月份归属，不取财务审核、任务创建、通知或 NS 申报日期。任务仍须经双审核生成；合同未归档、尚未通知也纳入。海关出口日期是日历日期，不做 UTC 跨日换算。
 - 日期由 `review.public.customs_export_dates(connection, declaration_ids, logistics_scope=...)` 批量读取，核实当前回执与唯一有效 NS 来源，物流身份或重号不混用。仅统计未被替代任务；重审核后按同一真实出口月份统计后继任务，旧任务不重复计算。回执出口日期更正后，后续查询立即使用当前日期。
 - 缺出口日期、回执未关联、关联歧义或来源失效时不归月，响应 `unclassified.tasks/reason` 明示当前人员、供应商等筛选范围下未计入统计的任务数；这些任务不进入月份、金额、图表及逾期统计。导出返回 `excludedTasks/notice`，CSV 不伪造日期或默默声称完整。

@@ -12,12 +12,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
-from backend.modules.review.public import customs_export_dates, review_approval_times
+from backend.modules.review.public import customs_export_dates, ecommerce_export_facts, review_approval_times
 from backend.modules.source.public import supplier_owner_directory
 
 from ..dao import supplier_owner_dao
 from ..policy import recovery_policy as policy
-from ..policy.business_line_policy import RECOVERY_ECOMMERCE_REASON, recovery_availability
+from ..policy.business_line_policy import availability
 from ..vo.recovery_vo import RecoveryBoard, RecoveryExport
 from .supplier_owner_reader import china_today
 from .workbench_reader import workbench_tasks
@@ -60,7 +60,10 @@ def text_cell(value):
 def export_csv(board):
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(HEADER)
+    columns = list(HEADER)
+    if board.businessLine != "trade":
+        columns[4:5] = ["报关单号" if board.businessLine == "ecommerce" else "CD 号 / 报关单号", "柜号"]
+    writer.writerow(columns)
     count = 0
     for group in board.list.items:
         for task in group.items:
@@ -74,6 +77,7 @@ def export_csv(board):
                         group.companyName,
                         group.memberName,
                         task.recordNo,
+                        *([task.containerNo] if board.businessLine != "trade" else []),
                         "、".join(task.orders),
                         task.expected or "",
                         task.received or "",
@@ -105,28 +109,51 @@ class RecoveryService:
         self.engine = engine
         self.logistics_scope = logistics_scope
 
-    def rows(self, connection, now, today):
-        # 应收目前只支持外贸，先限定任务范围，再读取 NS 报关关联。
-        tasks = workbench_tasks(connection, now, business_line="trade")
-        approved = review_approval_times(connection, list({task["review_id"] for task in tasks}))
+    def rows(self, connection, now, today, business_line="trade"):
+        tasks = workbench_tasks(connection, now, business_line=business_line)
+        trade = [task for task in tasks if task["business_line"] == "trade"]
+        ecommerce = ecommerce_export_facts(
+            connection,
+            {
+                task["customs_approval_id"]
+                for task in tasks
+                if task["business_line"] == "ecommerce" and task["customs_approval_id"]
+            },
+            logistics_scope=self.logistics_scope,
+        )
+        approved = review_approval_times(connection, list({task["review_id"] for task in trade}))
         export_dates = customs_export_dates(
             connection,
-            [task["customs_declaration_id"] for task in tasks],
+            [task["customs_declaration_id"] for task in trade],
             logistics_scope=self.logistics_scope,
         )
         owners = current_owners(supplier_owner_dao.records(connection), today)
         companies = {row["id"]: row["name"] for row in supplier_owner_directory(connection)["companies"]}
         result = []
         for task in tasks:
-            approved_at = approved.get(task["review_id"])
+            company = companies.get(task["company_id"], "抬头待确认")
+            if task["business_line"] == "ecommerce":
+                facts = ecommerce.get(
+                    (task["customs_approval_id"], task["logistics_declaration_id"], task["source_scope"]), {}
+                )
+                approved_at = facts.get("approved_at")
+                export_on = facts.get("export_on")
+                company = facts.get("company") or company
+                task = {
+                    **task,
+                    "record_no": facts.get("record_no", ""),
+                    "container_no": facts.get("container_no", ""),
+                }
+            else:
+                approved_at = approved.get(task["review_id"])
+                export_on = export_dates.get(task["customs_declaration_id"])
             approved_on = china_date(approved_at) if approved_at else None
-            export_on = export_dates.get(task["customs_declaration_id"])
             month = policy.month_of(export_on) if export_on else None
             owner = owners.get(task["supplier_id"])
             result.append(
                 {
                     **task,
-                    "company": companies.get(task["company_id"], "抬头待确认"),
+                    "company": company,
                     "member_key": str(owner["member_id"]) if owner else policy.UNASSIGNED,
                     "member_name": owner["member_name"] if owner else "",
                     "approved_on": approved_on,
@@ -141,19 +168,15 @@ class RecoveryService:
     def browse(self, query, now=None):
         now = now or datetime.now(UTC)
         today = china_today(now)
-        if not recovery_availability(query.businessLine)["allowed"]:
-            return self.board([], query, today)
         try:
             with self.engine.connect() as connection:
-                every = self.rows(connection, now, today)
+                every = self.rows(connection, now, today, query.businessLine)
         except SQLAlchemyError as error:
             raise ApiError(503, READ_ERROR) from error
         return self.board(every, query, today)
 
     def export(self, query, now=None):
         """导出当前条件下清单的全部任务（不分页），逐任务一行。"""
-        if not recovery_availability(query.businessLine)["allowed"]:
-            raise ApiError(409, RECOVERY_ECOMMERCE_REASON)
         board = self.browse(query.model_copy(update={"page": 1, "pageSize": EXPORT_LIMIT}), now)
         return export_csv(board)
 
@@ -162,7 +185,7 @@ class RecoveryService:
         every = [
             row
             for row in every
-            if query.businessLine != "ecommerce" and row.get("business_line", "trade") == "trade"
+            if query.businessLine == "all" or row.get("business_line", "trade") == query.businessLine
         ]
         default = policy.default_month(today)
         month = query.month or default
@@ -188,7 +211,7 @@ class RecoveryService:
         )
         return RecoveryBoard(
             businessLine=query.businessLine,
-            availability=recovery_availability(query.businessLine),
+            availability=availability(query.businessLine),
             today=today.isoformat(),
             month=month,
             monthLabel="全部月份" if month == "all" else f"{policy.month_label(month)}出口",

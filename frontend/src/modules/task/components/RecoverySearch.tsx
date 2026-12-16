@@ -119,7 +119,10 @@ export function RecoverySearch({
           onChange={(event) => setDraft({ ...draft, supplierName: event.target.value })}
         />
       </Field>
-      <Field label="CD 号 / 子采购单号" grow>
+      <Field
+        label={query.businessLine === "ecommerce" ? "柜号 / 报关单号 / 子采购单号" : "CD 号 / 子采购单号"}
+        grow
+      >
         <input
           type="search"
           name="orderNo"

@@ -370,9 +370,9 @@ def test_http_recovery_scopes_trade_when_both_business_lines_have_tasks(engine, 
             assert response.status_code == 200, response.text
             board = response.json()
             enabled = business_line != "ecommerce"
-            assert board["availability"]["allowed"] == enabled
+            assert board["availability"]["allowed"]
             assert board["cards"]["due"]["tasks"] == int(enabled)
-            assert board["unclassified"]["tasks"] == 0
+            assert board["unclassified"]["tasks"] == int(business_line != "trade")
         exported = client.post(
             "/api/task/recovery/export", json={**query, "businessLine": "all"}, headers=auth
         )
