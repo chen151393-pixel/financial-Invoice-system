@@ -41,6 +41,7 @@ from .service.logistics_declaration_reader import (
     ecommerce_review_listing,
     ecommerce_review_purchase_counts,
     ecommerce_review_purchase_line_ids,
+    ecommerce_workbench_heads,
 )
 from .service.logistics_declaration_reader import invoicing_issues_by_ids as logistics_invoicing_issues_by_ids
 from .service.logistics_declaration_reader import sources_by_ids as logistics_declaration_sources_by_ids
@@ -67,6 +68,7 @@ __all__ = [
     "ecommerce_review_listing",
     "ecommerce_review_purchase_counts",
     "ecommerce_review_purchase_line_ids",
+    "ecommerce_workbench_heads",
     "ecommerce_review_detail",
     "logistics_job_numbers",
     "logistics_run_counts",

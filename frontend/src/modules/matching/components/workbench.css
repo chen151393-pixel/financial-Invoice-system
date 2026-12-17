@@ -3,6 +3,23 @@
   gap: 20px;
   font-size: 13px;
 }
+/* 五项并排时按卡片可用宽度缩放，保留金额精度和完整单位。 */
+.wb .ui-metric {
+  container-type: inline-size;
+}
+.wb .ui-metric__value strong {
+  font-size: clamp(17px, 12cqi, 26px);
+  overflow-wrap: anywhere;
+}
+.wb .ui-metric--solid .ui-metric__value strong {
+  font-size: clamp(19px, 13.5cqi, 34px);
+}
+.wb .ui-sparkline {
+  max-width: 36%;
+}
+.wb .ui-metric__hint {
+  text-wrap: balance;
+}
 .wb h2 {
   margin: 0;
   font-size: 15px;

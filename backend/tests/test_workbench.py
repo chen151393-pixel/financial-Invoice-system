@@ -15,10 +15,18 @@ from backend.modules.matching.policy.workbench_reports import (
     supplier_ranking,
 )
 from backend.modules.matching.service.workbench_service import WorkbenchService
+from backend.modules.review.dto.ecommerce_review_dto import EcommerceReviewQuery
+from backend.modules.review.entity.ecommerce_finance import finance_approvals
 from backend.tests.documents_ready import complete_documents
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups
-from backend.tests.review.test_ecommerce_task_recovery import approval_case, approve_finance, setup_case
+from backend.tests.review.test_ecommerce_task_recovery import (
+    approval_case,
+    approve_finance,
+    finance_service,
+    setup_case,
+)
+from backend.tests.review.test_logistics_customs_match import SCOPE
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id, proposals
 from backend.tests.test_matching import engine as engine
 from backend.tests.test_matching import ns as ns
@@ -27,7 +35,7 @@ from backend.tests.test_matching import world as world
 from backend.tests.test_source_storage import ACCOUNT, bundle, customs, purchase, save
 from backend.tests.test_task import USER, approve
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import delete, event, text
 
 
 @pytest.fixture
@@ -150,6 +158,50 @@ def test_workbench_ecommerce_and_trade_tasks_with_and_without_ns_account(engine,
         assert filtered.status_code == 200 and filtered.json()["total"] == 1
         exported = client.post(f"{path}/export", json={"kind": "task"}, headers=auth)
         assert exported.status_code == 200 and exported.json()["count"] == 3
+
+
+def test_scoped_cards_follow_finance_status_without_loading_review_details(engine, reviewed):
+    _, approvals, request = setup_case(engine)
+    service = WorkbenchService(engine, logistics_scope=SCOPE)
+    finance = finance_service(approvals)
+
+    def cards(line):
+        result = service.read(WorkbenchQuery(), business_line=line)
+        assert [k.key for k in result.kpis] == ["expected", "received", "outstanding", "review", "notify"]
+        assert all(len(k.series) == 6 and "None" not in k.hint for k in result.kpis)
+        assert result.kpis[0].value == result.monthly[-1].expected
+        assert result.kpis[1].value == result.monthly[-1].received
+        assert result.queue is None
+        return {k.key: k.value for k in result.kpis}
+
+    assert cards("ecommerce")["review"] == "0"
+    assert approvals.approve_batch(request, USER).approved
+    statements = []
+
+    def capture(conn, cursor, statement, *args):
+        statements.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        pending = cards("ecommerce")
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert len(statements) <= 7
+    assert all("snapshot" not in sql and "review_customs_receipt_lines" not in sql for sql in statements)
+    assert int(pending["review"]) == finance.listing(EcommerceReviewQuery()).counts.waiting_finance == 1
+    assert cards("trade")["review"] == "0"
+    other = WorkbenchService(engine, logistics_scope="different")
+    assert other.read(WorkbenchQuery(), business_line="ecommerce").kpis[3].value == "0"
+
+    approve_finance(approvals)
+    ecommerce, trade = cards("ecommerce"), cards("trade")
+    assert ecommerce["review"] == "0" and ecommerce["notify"] == "2"
+    assert Decimal(ecommerce["expected"]) == Decimal("3000")
+    assert Decimal(trade["expected"]) == Decimal("120.5")
+    # 模拟旧单审版本，已有完整任务时不应重新计为待财审。
+    with engine.begin() as connection:
+        connection.execute(delete(finance_approvals))
+    assert cards("ecommerce")["review"] == "0"
 
 
 def test_monthly_receipts_by_declaration_creation_month_cny_only():

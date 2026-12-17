@@ -38,7 +38,10 @@ def board_facts(connection, rows, *, node_only=False, node_facts=None, known_lin
     if node_facts is not None:
         result = {row["id"]: {**node_facts[row["id"]], "lines": own[row["id"]]} for row in rows}
         return _page_guards(connection, rows, lines, result)
-    archived = document_dao.archived_orders(connection, task_ids)
+    # 电商合同随通知生成，不参与共享盘归档判定。
+    archived = document_dao.archived_orders(
+        connection, [row["id"] for row in rows if row["business_line"] == "trade"]
+    )
     latest = notification_dao.latest_by_tasks(connection, task_ids)
     order_ids = sorted({line["purchase_order_id"] for line in lines})
     signed = (

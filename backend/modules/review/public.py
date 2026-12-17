@@ -18,6 +18,7 @@ from .service.customs_export_reader import ecommerce_export_facts as ecommerce_e
 from .service.settlement_reader import settlement_consignee_names as settlement_consignee_names
 from .service.settlement_reader import settlement_declaration_lines as settlement_declaration_lines
 from .service.settlement_reader import settlement_declarations as settlement_declarations
+from .service.workbench_reader import ecommerce_pending_reviews as ecommerce_pending_reviews
 from .service.workbench_reader import review_approval_times as review_approval_times
 from .service.workbench_reader import workbench_reviews as workbench_reviews
 

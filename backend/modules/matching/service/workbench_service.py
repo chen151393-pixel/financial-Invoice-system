@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
 from backend.modules.invoice.public import read_invoices, read_receipt_dates
-from backend.modules.review.public import workbench_reviews
+from backend.modules.review.public import ecommerce_pending_reviews, workbench_reviews
 from backend.modules.source.public import (
     admission_issues,
     china_day_range,
@@ -18,7 +18,7 @@ from backend.modules.source.public import (
     workbench_declarations,
     workbench_purchases,
 )
-from backend.modules.task.public import unbound_notify_suppliers, workbench_tasks
+from backend.modules.task.public import review_task_outcomes, unbound_notify_suppliers, workbench_tasks
 
 from ..dao import allocation_dao, workbench_allocation_dao
 from ..mapper.workbench_mapper import matching_todo, review_todo, task_todo
@@ -98,8 +98,9 @@ def anomaly_counts(rows):
 
 
 class WorkbenchService:
-    def __init__(self, engine):
+    def __init__(self, engine, *, logistics_scope=""):
         self.engine = engine
+        self.logistics_scope = logistics_scope
 
     def read(self, query, *, export=False, business_line=None):
         if self.engine is None:
@@ -115,19 +116,13 @@ class WorkbenchService:
 
     def _read(self, connection, query, now, export, business_line=None):
         declarations = [] if business_line == "ecommerce" else workbench_declarations(connection)
-        tasks = workbench_tasks(connection, now, business_line=business_line)
+        show_funnel = business_line != "ecommerce" and not export
+        tasks = workbench_tasks(connection, now, business_line=business_line, include_sent=show_funnel)
         heads = {row["id"]: row for row in declarations}
         scope = Scope(
             query, china_day_range(query.createdFrom, query.createdTo) if query.createdFrom else None
         )
         reviews = workbench_reviews(connection, declarations)
-        positions, no_task = declaration_positions(
-            declarations,
-            {row["id"] for row in reviews},
-            tasks,
-            scope,
-            lambda row: not admission_issues(row["declaration_no"], row["order_count"]),
-        )
         allocations = [] if business_line else workbench_allocation_dao.read(connection)
         scoped_reviews = [row for row in reviews if scope.declaration(row)]
         rows = [review_todo(row, now) for row in scoped_reviews]
@@ -146,6 +141,16 @@ class WorkbenchService:
         selected, filtered_counts = select_rows(scoped, query)
         if export:
             return export_csv(selected)
+        flow, no_task = None, 0
+        if show_funnel:
+            positions, no_task = declaration_positions(
+                declarations,
+                {row["id"] for row in reviews},
+                tasks,
+                scope,
+                lambda row: not admission_issues(row["declaration_no"], row["order_count"]),
+            )
+            flow = funnel(positions)
         scoped_tasks = [row for row in tasks if not query.account or row["ns_account"] == query.account]
         today = now.astimezone(BUSINESS_ZONE).date()
         # 票面收票覆盖全部已入库正常人民币发票；与 NS 任务账套、审核进度无关。
@@ -166,19 +171,21 @@ class WorkbenchService:
             if business_line
             else monthly_receipts(purchases, receipts, today)
         )
+        metric_reviews = scoped_reviews
+        if business_line == "ecommerce" and self.logistics_scope and not query.account:
+            metric_reviews = ecommerce_pending_reviews(
+                connection,
+                self.logistics_scope,
+                {t["customs_approval_id"] for t in tasks},
+                review_task_outcomes,
+            )
         metrics = kpis(
             monthly=monthly,
             tasks=scoped_tasks,
-            reviews=scoped_reviews,
+            reviews=metric_reviews,
             today=today,
             business_line=business_line,
         )
-        if business_line:
-            # 原票、建议队列没有唯一归属。不可把全池金额或填零的趋势当成本端数据。
-            keys = {"outstanding", "notify"}
-            if business_line == "trade":
-                keys.add("review")
-            metrics = [item for item in metrics if item["key"] in keys]
         rank, unknown = supplier_ranking(scoped_tasks)
         total = len(selected)
         pages = max(1, (total + query.pageSize - 1) // query.pageSize)
@@ -200,7 +207,7 @@ class WorkbenchService:
             kpis=metrics,
             suppliers=rank,
             unknownSupplierAmounts=unknown,
-            funnel=None if business_line == "ecommerce" else funnel(positions),
+            funnel=flow,
             nodes=node_distribution(scoped_tasks, business_line),
             monthly=monthly,
             unknownExpectedDates=len(

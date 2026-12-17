@@ -684,7 +684,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         enabled=settings.writeback_query_enabled and bool(settings.vendor_bill_query_script),
         executor=writeback_executor if auto_write else None,
     )
-    app.include_router(workbench_router(WorkbenchService(engine)))
+    app.include_router(workbench_router(WorkbenchService(engine, logistics_scope=logistics_jobs.scope)))
     app.include_router(
         matching_router(
             matching_queries,

@@ -1,6 +1,6 @@
 """工作台关键指标（纯函数）：数值、对比说明与近 6 个月序列都在这里算好，前端只展示。
 
-应开来自全部报关关联子采购单，待收来自人民币任务；收票按全部正常人民币进项票开票月份统计。
+业务端金额复用本端任务月报；未指定业务端的全局查询仍使用报关关联子采购和进项原票。
 """
 
 from decimal import Decimal
@@ -33,7 +33,7 @@ def _counts_by_month(keys, values):
 
 
 def kpis(*, monthly, tasks, reviews, today, business_line=None):
-    """monthly：monthly_receipts 结果；tasks：账套范围内的当前任务；reviews：范围内待财务审核的报关单。"""
+    """月度汇总、当前任务和待财务审核的报关单均由调用方限定范围。"""
     keys = month_keys(today, len(monthly))
     current, previous = monthly[-1], monthly[-2] if len(monthly) > 1 else None
     cny = [row for row in tasks if row["currency"] == "CNY"]
@@ -48,6 +48,11 @@ def kpis(*, monthly, tasks, reviews, today, business_line=None):
     suppliers = {(row["ns_account"], row["supplier_id"]) for row in known if row["outstanding"] > 0}
     unknown = len(open_cny) - len(known)
     changed = sum(bool(row.get("changed")) for row in reviews)
+    ecommerce = business_line == "ecommerce"
+    review_date = "approved_at" if ecommerce else "ns_created_at"
+    expected_hint = "按本月新建人民币任务汇总"
+    if business_line and current["unknownTasks"]:
+        expected_hint += f"，未计入 {current['unknownTasks']} 个金额待核实任务"
     notify = [row for row in tasks if row["node"] == "notification"]
     documents = sum(row["node"] == "documents" for row in tasks)
     return [
@@ -61,7 +66,9 @@ def kpis(*, monthly, tasks, reviews, today, business_line=None):
             **_month_change(
                 Decimal(current["expected"]), Decimal(previous["expected"]) if previous else None
             ),
-            "hint": f"本月报关关联 {current.get('orderCount', 0)} 张子采购单（含待审核，已去重）",
+            "hint": expected_hint
+            if business_line
+            else f"本月报关关联 {current.get('orderCount', 0)} 张子采购单（含待审核，已去重）",
             "series": [item["expected"] for item in monthly],
         },
         {
@@ -75,7 +82,9 @@ def kpis(*, monthly, tasks, reviews, today, business_line=None):
                 f"收票／应开比 {current['percent']}%" if current["percent"] is not None else "本月暂无应开",
                 tone="positive" if current["percent"] is not None else "neutral",
             ),
-            "hint": f"本月开票 {current['invoiceCount']} 张正常进项票（含未匹配）",
+            "hint": "本月新建任务累计已分配金额"
+            if business_line
+            else f"本月开票 {current['invoiceCount']} 张正常进项票（含未匹配）",
             "series": [item["received"] for item in monthly],
         },
         {
@@ -101,12 +110,12 @@ def kpis(*, monthly, tasks, reviews, today, business_line=None):
             "unit": "张",
             "currency": "",
             **_delta(
-                f"{changed} 张来源变化需重审" if changed else "无来源变化",
+                "海关已通过" if ecommerce else f"{changed} 张来源变化需重审" if changed else "无来源变化",
                 tone="warning" if changed else "neutral",
             ),
             "hint": "报关单待财务核对",
             "series": _counts_by_month(
-                keys, (month_of(row["ns_created_at"]) for row in reviews if row.get("ns_created_at"))
+                keys, (month_of(row[review_date]) for row in reviews if row.get(review_date))
             ),
         },
         {

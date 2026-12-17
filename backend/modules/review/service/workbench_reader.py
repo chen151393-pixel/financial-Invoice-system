@@ -1,9 +1,58 @@
 """财务核对工作台状态：复用审核摘要、出库准入和全局依据待复核规则。"""
 
-from backend.modules.source.public import admission_issues
+from backend.modules.source.public import (
+    admission_issues,
+    customs_origins_by_number,
+    ecommerce_workbench_heads,
+)
 
-from ..dao import purchase_basis_dao, review_record_dao
+from ..dao import customs_approval_dao, purchase_basis_dao, review_record_dao
 from ..policy.review_policy import CHANGED_WARNING, status
+from ..vo.approval_progress_vo import ApprovalStatus
+from .ecommerce_review_reader import _progress
+
+
+def ecommerce_pending_reviews(connection, scope, task_approvals, task_reader):
+    """复用电商核对的 waiting_finance 口径，仅对尚无财审的当前版本核实唯一归属。"""
+    heads = {row["id"]: row for row in ecommerce_workbench_heads(connection, scope)}
+    numbers = sorted({row["declaration_no"] for row in heads.values()})
+    pending = []
+    for start in range(0, len(numbers), 500):
+        approvals = customs_approval_dao.awaiting_finance(connection, numbers[start : start + 500])
+        candidates = [
+            row
+            for row in approvals
+            if (head := heads.get(row["customs_declaration_id"]))
+            and head["declaration_no"] == row["declaration_no"]
+            and head["content_sha256"] == row["source_sha256"]
+        ]
+        if not candidates:
+            continue
+        origins = customs_origins_by_number(
+            connection, [row["declaration_no"] for row in candidates], logistics_scope=scope
+        )
+        # 只有历史单审可能在没有财审记录时已有开票任务。
+        legacy = [row["id"] for row in candidates if row["id"] in task_approvals]
+        outcomes = task_reader(connection, [], customs_approval_ids=legacy) if legacy else {}
+        for row in candidates:
+            head = heads[row["customs_declaration_id"]]
+            origin = origins.get(row["declaration_no"], {})
+            if origin.get("sourceSystem") != "logistics" or origin["sourceId"] != head["id"]:
+                continue
+            # 已确认有采购、海关已通过且未财审。仅历史任务需进一步判断是否已完成单审。
+            if row["id"] not in outcomes:
+                pending.append(row)
+                continue
+            progress = _progress(
+                ApprovalStatus(status="approved", label="已通过"),
+                row["id"],
+                None,
+                outcomes[row["id"]],
+                title=head["customs_title"],
+            )
+            if progress.status == "waiting_finance":
+                pending.append(row)
+    return pending
 
 
 def review_approval_times(connection, review_ids):

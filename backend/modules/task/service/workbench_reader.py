@@ -43,7 +43,7 @@ def unbound_notify_suppliers(connection, tasks):
     }
 
 
-def workbench_tasks(connection, now, *, task_ids=None, business_line=None):
+def workbench_tasks(connection, now, *, task_ids=None, business_line=None, include_sent=True):
     tasks, lines = workbench_task_dao.read(connection, task_ids, business_line=business_line)
     context = workbench_line_labels(connection, [line["purchase_line_id"] for line in lines])
     grouped = defaultdict(list)
@@ -58,7 +58,11 @@ def workbench_tasks(connection, now, *, task_ids=None, business_line=None):
         known_lines=[line for task in open_tasks for line in grouped[task["id"]]],
     )
     # 真实通知按发送记录判定，不受节点越过（未通知即收票）影响
-    notified = set(notification_dao.latest_sent_by_tasks(connection, [task["id"] for task in tasks]))
+    notified = (
+        set(notification_dao.latest_sent_by_tasks(connection, [task["id"] for task in tasks]))
+        if include_sent
+        else None
+    )
     result = []
     for task in tasks:
         own = grouped[task["id"]]
@@ -86,7 +90,7 @@ def workbench_tasks(connection, now, *, task_ids=None, business_line=None):
                 # 开票跟进节点：未完成任务按事实判定，已完成为 done
                 "node": facts[task["id"]]["node"] if task["id"] in facts else "done",
                 "node_label": NODE_LABELS[facts[task["id"]]["node"] if task["id"] in facts else "done"],
-                "notified": task["id"] in notified,
+                "notified": task["id"] in notified if notified is not None else None,
             }
         )
     return result

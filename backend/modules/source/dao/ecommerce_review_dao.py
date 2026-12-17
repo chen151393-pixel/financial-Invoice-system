@@ -31,6 +31,23 @@ def _contains(column, terms):
     return [column.contains(term, autoescape=True) for term in terms]
 
 
+def _purchase_query(scope):
+    return (
+        select(orders.c.id)
+        .join(lines, lines.c.purchase_order_id == orders.c.id)
+        .where(*_purchases(scope), orders.c.logistics_declaration_id == heads.c.id)
+        .correlate(heads)
+    )
+
+
+def workbench_heads(connection, scope, protocol):
+    """仅取有有效子采购的来源标识，不加载快照和采购明细。"""
+    query = select(heads.c.id, heads.c.declaration_no, heads.c.content_sha256, heads.c.customs_title).where(
+        *_current(scope, protocol), _purchase_query(scope).exists()
+    )
+    return connection.execute(query).mappings().all()
+
+
 def listing(connection, scope, protocol, *, document, container, title, supplier, order_no, start, end):
     """返回匹配搜索条件的报关单头及是否已有有效采购行。"""
     loading_date = heads.c.snapshot["actualLoadingDate"].as_string()
@@ -48,12 +65,7 @@ def listing(connection, scope, protocol, *, document, container, title, supplier
     if end:
         filters.append(loading_date <= end)
 
-    purchase = (
-        select(orders.c.id)
-        .join(lines, lines.c.purchase_order_id == orders.c.id)
-        .where(*_purchases(scope), orders.c.logistics_declaration_id == heads.c.id)
-        .correlate(heads)
-    )
+    purchase = _purchase_query(scope)
     matched_purchase = purchase
     if order_no:
         matched_purchase = matched_purchase.where(or_(*_contains(orders.c.order_no, order_no)))

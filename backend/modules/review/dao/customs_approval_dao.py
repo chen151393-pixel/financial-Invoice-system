@@ -4,6 +4,35 @@ from sqlalchemy import insert, select
 
 from ..entity.customs_approval import customs_approvals
 from ..entity.customs_receipt import customs_receipts
+from ..entity.ecommerce_finance import finance_approvals
+
+
+def _current_receipts():
+    return customs_approvals.join(
+        customs_receipts,
+        (customs_approvals.c.receipt_id == customs_receipts.c.id)
+        & (customs_approvals.c.receipt_revision == customs_receipts.c.revision)
+        & (customs_approvals.c.receipt_sha256 == customs_receipts.c.content_sha256),
+    )
+
+
+def awaiting_finance(connection, numbers):
+    """按报关号批量排除已财审版本，来源归属和当前摘要由上层核实。"""
+    approved = select(finance_approvals.c.customs_approval_id).where(
+        finance_approvals.c.customs_approval_id == customs_approvals.c.id
+    )
+    query = (
+        select(
+            customs_approvals.c.id,
+            customs_approvals.c.customs_declaration_id,
+            customs_approvals.c.source_sha256,
+            customs_approvals.c.approved_at,
+            customs_receipts.c.declaration_no,
+        )
+        .select_from(_current_receipts())
+        .where(customs_receipts.c.declaration_no.in_(numbers), ~approved.exists())
+    )
+    return connection.execute(query).mappings().all()
 
 
 def approved_current_receipts(connection):
@@ -14,14 +43,7 @@ def approved_current_receipts(connection):
         customs_receipts.c.title_name,
         customs_approvals.c.customs_declaration_id,
         customs_approvals.c.source_sha256,
-    ).select_from(
-        customs_approvals.join(
-            customs_receipts,
-            (customs_approvals.c.receipt_id == customs_receipts.c.id)
-            & (customs_approvals.c.receipt_revision == customs_receipts.c.revision)
-            & (customs_approvals.c.receipt_sha256 == customs_receipts.c.content_sha256),
-        )
-    )
+    ).select_from(_current_receipts())
     return list(connection.execute(query).mappings())
 
 
@@ -52,14 +74,7 @@ def current_by_ids(connection, approval_ids):
             customs_approvals.c.approved_at,
             customs_receipts.c.declaration_no,
         )
-        .select_from(
-            customs_approvals.join(
-                customs_receipts,
-                (customs_approvals.c.receipt_id == customs_receipts.c.id)
-                & (customs_approvals.c.receipt_revision == customs_receipts.c.revision)
-                & (customs_approvals.c.receipt_sha256 == customs_receipts.c.content_sha256),
-            )
-        )
+        .select_from(_current_receipts())
         .where(customs_approvals.c.id.in_(wanted))
     )
     return {row["id"]: dict(row) for row in connection.execute(query).mappings()}
