@@ -3,6 +3,7 @@
 from backend.core.errors import ApiError
 
 from ..dao import parent_order_dao, raw_record_dao, supplier_dao
+from ..mapper.source_fields import PARENT_FIELDS, keep_fields
 from ..mapper.storage_mapper import map_parent, map_parent_supplier
 
 
@@ -16,7 +17,9 @@ def save_header(connection, account, parent_ns_id, header, currency, now):
             if not party["name"]:
                 raise ApiError(422, "母采购供应商尚无本地档案且来源未提供名称，未保存")
             supplier_id = supplier_dao.upsert(connection, account, party, now)
-    raw_id = raw_record_dao.save(connection, account, "purchaseOrder", parent_ns_id, header, now)
+    raw_id = raw_record_dao.save(
+        connection, account, "purchaseOrder", parent_ns_id, keep_fields(header, PARENT_FIELDS), now
+    )
     parent_id = parent_order_dao.upsert(
         connection,
         account,

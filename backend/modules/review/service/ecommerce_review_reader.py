@@ -1,6 +1,7 @@
 """电商海关与财务工作区共用的版本进度。"""
 
-from ..dao import customs_approval_dao, ecommerce_finance_dao
+from ..dao import ecommerce_finance_dao
+from ..policy.customs_origin_policy import apply_origin
 from ..policy.ecommerce_invoicing_policy import EXEMPT_REASON, ecommerce_invoicing_reason
 from ..vo.approval_progress_vo import ApprovalProgress, ApprovalStatus
 
@@ -48,30 +49,33 @@ def _progress(customs, approval, finance, outcome, *, title, missing=False, has_
     )
 
 
-def task_progress(connection, receipt, view, origin, source, task_reader):
-    if origin["sourceSystem"] != "logistics":
-        return ApprovalProgress(
-            finance=ApprovalStatus(status="blocked", label="待海关审核"),
-            customs=ApprovalStatus(status="blocked", label=origin["sourceLabel"], reason=view.reason),
-            status="blocked",
-            label="开票待核实",
-            reason=view.reason,
-            nextStep="details",
+def task_progresses(connection, views, origins, task_reader):
+    """一次读取列表所有电商财务版本与开票任务。"""
+    ids = sorted({approval["id"] for _, _, approval in views.values() if approval})
+    finance = ecommerce_finance_dao.by_approvals(connection, ids) if ids else {}
+    outcomes = task_reader(connection, [], customs_approval_ids=ids) if ids and task_reader else {}
+    result = {}
+    for receipt_id, (view, source, approval) in views.items():
+        origin = origins[receipt_id]
+        if origin["sourceSystem"] != "logistics":
+            view = apply_origin(view, origin, None)
+            result[receipt_id] = ApprovalProgress(
+                finance=ApprovalStatus(status="blocked", label="待海关审核"),
+                customs=ApprovalStatus(status="blocked", label=origin["sourceLabel"], reason=view.reason),
+                status="blocked",
+                label="开票待核实",
+                reason=view.reason,
+                nextStep="details",
+            )
+            continue
+        key = approval["id"] if approval else None
+        result[receipt_id] = _progress(
+            ApprovalStatus(
+                status="approved" if approval else "pending", label=view.label, reason=view.reason
+            ),
+            approval,
+            finance.get(key),
+            outcomes.get(key, {}),
+            title=source.get("title") if source else None,
         )
-    approval = (
-        customs_approval_dao.current(connection, receipt, origin["sourceId"], source["contentSha256"])
-        if source and view.approved
-        else None
-    )
-    key = approval["id"] if approval else None
-    finance = ecommerce_finance_dao.by_approvals(connection, [key]).get(key) if key else None
-    outcome = (
-        task_reader(connection, [], customs_approval_ids=[key]).get(key, {}) if key and task_reader else {}
-    )
-    return _progress(
-        ApprovalStatus(status="approved" if approval else "pending", label=view.label, reason=view.reason),
-        approval,
-        finance,
-        outcome,
-        title=source.get("title") if source else None,
-    )
+    return result

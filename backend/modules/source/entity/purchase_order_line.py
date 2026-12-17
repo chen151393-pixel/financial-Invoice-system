@@ -57,12 +57,6 @@ purchase_order_lines = Table(
         server_default="matched",
     ),
     Column(
-        "parent_line_id",
-        ID,
-        ForeignKey("source_parent_order_lines.id", name="fk_source_purchase_line_parent"),
-        comment="母采购行本地主键，指向 source_parent_order_lines.id",
-    ),
-    Column(
         "is_active",
         Boolean,
         comment="当前是否有效；停用保留历史记录，不物理删除",

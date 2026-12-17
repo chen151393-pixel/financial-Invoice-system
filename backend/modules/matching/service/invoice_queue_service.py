@@ -32,7 +32,7 @@ def invoice_queue(connection, query, render_rows, suppliers):
             return [cached[group["invoice_id"]] for group in batch]
         ids = [group["invoice_id"] for group in missing]
         invoices = headers
-        proposed = [row for row in allocation_dao.by_invoices(connection, ids) if row["status"] == "proposed"]
+        proposed = allocation_dao.by_invoices(connection, ids, status="proposed")
         rows_by_invoice = {str(key): [] for key in ids}
         for row in render_rows(connection, proposed, invoices=invoices):
             rows_by_invoice[row.invoiceId].append(row)

@@ -47,7 +47,6 @@ def collect_comparisons(ns, bundle, evidence, *, progress=None):
         payload = {"version": 3, "group": raw}
         reason = incomplete_reason(raw, 3)
         value["comparison"] = {
-            "payload": payload,
             "digest": source_digest(payload),
             "ready": not reason,
             "reason": reason,

@@ -1,15 +1,29 @@
 """财务核对请求：列表条件与审核确认（单张、批量）；审核只接受报关单内容摘要与备注。"""
 
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 
 from backend.core.dto import StrictModel
 from backend.core.search_terms import SearchText
 
+DeclarationId = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,19}$")]
+
+
+class DeclarationDetailsQuery(StrictModel):
+    ids: list[DeclarationId] = Field(min_length=1, max_length=50)
+
+    @field_validator("ids")
+    @classmethod
+    def valid_db_ids(cls, values):
+        if any(int(value) > 2**64 - 1 for value in values):
+            raise ValueError("报关单 ID 超出有效范围")
+        return values
+
 
 class DeclarationListQuery(StrictModel):
+    includeDetails: bool = True
     createdFrom: date | None = Field(default=None, strict=False)
     createdTo: date | None = Field(default=None, strict=False)
     supplierName: SearchText = ""

@@ -45,7 +45,6 @@ parent_orders = Table(
     ),
     Column("currency", String(20), comment="业务币种代码，例如 CNY；不是汇率"),
     Column("total_amount", Numeric(24, 6), comment="来源单头的整单金额；不能与行金额重复累加"),
-    Column("source_status", String(100), comment="NS 原始业务状态，与本系统审核、任务状态分开"),
     Column("source_modified_at", TIMESTAMP, comment="来源系统修改时间，用于识别旧版本"),
     Column("synced_at", TIMESTAMP, comment="本次成功保存来源数据的时间，UTC", nullable=False),
     Column(

@@ -104,24 +104,26 @@ def find_ids(connection, account, ns_ids):
     return {row.ns_internal_id: row.id for row in rows}
 
 
-def orders(connection, ids):
-    """有效子采购单及供应商、公司名称和原始数据。"""
+def orders(connection, ids, *, include_raw=True):
+    """有效子采购单与名称，摘要读取可跳过原始数据连接。"""
     if not ids:
         return []
+    source = purchase_orders.outerjoin(suppliers, suppliers.c.id == purchase_orders.c.supplier_id).outerjoin(
+        companies, companies.c.id == purchase_orders.c.company_id
+    )
+    columns = [
+        purchase_orders,
+        suppliers.c.name.label("supplier_name"),
+        suppliers.c.ns_internal_id.label("supplier_ns_id"),
+        companies.c.name.label("company_name"),
+        companies.c.ns_internal_id.label("company_ns_id"),
+    ]
+    if include_raw:
+        source = source.outerjoin(raw_records, raw_records.c.id == purchase_orders.c.raw_record_id)
+        columns.append(raw_records.c.payload.label("raw_payload"))
     query = (
-        select(
-            purchase_orders,
-            suppliers.c.name.label("supplier_name"),
-            suppliers.c.ns_internal_id.label("supplier_ns_id"),
-            companies.c.name.label("company_name"),
-            companies.c.ns_internal_id.label("company_ns_id"),
-            raw_records.c.payload.label("raw_payload"),
-        )
-        .select_from(
-            purchase_orders.outerjoin(suppliers, suppliers.c.id == purchase_orders.c.supplier_id)
-            .outerjoin(companies, companies.c.id == purchase_orders.c.company_id)
-            .outerjoin(raw_records, raw_records.c.id == purchase_orders.c.raw_record_id)
-        )
+        select(*columns)
+        .select_from(source)
         .where(purchase_orders.c.id.in_(ids), purchase_orders.c.is_active.is_(True))
         .order_by(purchase_orders.c.order_no, purchase_orders.c.id)
     )

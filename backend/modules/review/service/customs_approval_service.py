@@ -11,11 +11,12 @@ from backend.modules.source.public import (
     customs_origins_by_number,
     declaration_refs_by_number,
     declarations_by_number,
+    declarations_from_refs,
     digest,
     logistics_basis_versions,
     logistics_invoicing_issues_by_ids,
     snapshot,
-    snapshots,
+    snapshots_for_digest,
 )
 
 from ..dao import customs_approval_dao, customs_receipt_dao
@@ -27,13 +28,12 @@ from ..vo.customs_receipt_vo import CustomsApproval, CustomsApproveOutcome, Cust
 from .task_release_service import release_if_ready
 
 
-def approved_receipt_ids(connection, filters, *, origin_reader=None, logistics_reader=None):
+def approved_receipt_ids(connection, filters, *, read_origins, logistics_reader=None):
     """批量核对当前来源，沿用双审进度的版本口径；不把历史审核计入概况或分页。"""
     candidates = customs_receipt_dao.approval_candidates(connection, filters)
-    refs = declaration_refs_by_number(connection, [row["declaration_no"] for row in candidates])
-    origins = (origin_reader or customs_origins_by_number)(
-        connection, [row["declaration_no"] for row in candidates]
-    )
+    numbers = [row["declaration_no"] for row in candidates]
+    refs = declaration_refs_by_number(connection, numbers)
+    origins = read_origins(numbers)
     approved = set()
     logistics_ids = {
         origin["sourceId"] for origin in origins.values() if origin["sourceSystem"] == "logistics"
@@ -74,25 +74,22 @@ def approval_view(connection, head, rows):
     return _approval_view(head, status, declaration_id, result, content, source_sha, active)
 
 
-def approval_views(connection, heads, lines):
+def approval_views(connection, heads, lines, *, refs=None, history=None):
     """列表共用一批当前来源；提交仍在写锁内重新读取、比对并验证版本。"""
-    candidates = declarations_by_number(connection, [head["declaration_no"] for head in heads])
+    candidates = (
+        declarations_by_number(connection, [head["declaration_no"] for head in heads])
+        if refs is None
+        else declarations_from_refs(connection, refs)
+    )
     compared = {
         head["id"]: compare(candidates.get(head["declaration_no"], []), lines[head["id"]]) for head in heads
     }
-    contents = snapshots(connection, [identity for _, identity, _ in compared.values() if identity])
-    approved = {
-        (
-            row["receipt_id"],
-            row["receipt_revision"],
-            row["receipt_sha256"],
-            row["customs_declaration_id"],
-            row["source_sha256"],
-        ): row
-        for row in customs_approval_dao.for_receipts(
+    contents = snapshots_for_digest(connection, [identity for _, identity, _ in compared.values() if identity])
+    if history is None:
+        history = customs_approval_dao.for_receipts(
             connection, [head["id"] for head in heads if compared[head["id"]][1] in contents]
         )
-    }
+    approved = {approval_version(row): row for row in history}
     result = {}
     for head in heads:
         status, identity, comparison = compared[head["id"]]
@@ -105,6 +102,16 @@ def approval_views(connection, heads, lines):
         )
         result[head["id"]] = _approval_view(head, status, identity, comparison, content, sha, active)
     return result
+
+
+def approval_version(row):
+    return (
+        row["receipt_id"],
+        row["receipt_revision"],
+        row["receipt_sha256"],
+        row["customs_declaration_id"],
+        row["source_sha256"],
+    )
 
 
 def _approval_view(head, status, declaration_id, result, content, source_sha, active):
@@ -145,9 +152,31 @@ def logistics_approval_view(connection, head, rows, origin, logistics_reader):
     source = (logistics_reader(connection, [source_id]) if logistics_reader and source_id else {}).get(
         source_id
     )
-    status, _, result = compare_logistics([source] if source else [], rows)
     source_sha = (source or {}).get("contentSha256") or ""
     active = customs_approval_dao.current(connection, head, source_id, source_sha) if source else None
+    return _logistics_view(head, rows, source_id, source, active)
+
+
+def logistics_approval_views(heads, lines, origins, sources, history):
+    approved = {approval_version(row): row for row in history}
+    result = {}
+    for head in heads:
+        source_id = origins[head["declaration_no"]]["sourceId"]
+        source = sources.get(source_id)
+        sha = (source or {}).get("contentSha256") or ""
+        active = (
+            approved.get((head["id"], head["revision"], head["content_sha256"], source_id, sha))
+            if source
+            else None
+        )
+        view = _logistics_view(head, lines[head["id"]], source_id, source, active)[0]
+        result[head["id"]] = (view, source, active)
+    return result
+
+
+def _logistics_view(head, rows, source_id, source, active):
+    status, _, result = compare_logistics([source] if source else [], rows)
+    source_sha = (source or {}).get("contentSha256") or ""
     token = hashlib.sha256(
         f"{head['id']}:{head['revision']}:{head['content_sha256']}:{source_id}:{source_sha}:{status}".encode()
     ).hexdigest()

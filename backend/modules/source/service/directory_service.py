@@ -131,6 +131,12 @@ class SourceDirectory:
         """业务线下的主档身份，含停用项，供群绑定历史查询隔离。"""
         return self._read(lambda connection: supplier_dao.line_ids(connection, business_line))
 
+    def active_supplier_counts(self, account, business_line, scopes):
+        """同一账套与业务线范围内一次统计有效供应商及给定 ID 集合的交集。"""
+        return self._read(
+            lambda connection: supplier_dao.active_counts(connection, account, business_line, scopes)
+        )
+
     def suppliers(
         self,
         account,

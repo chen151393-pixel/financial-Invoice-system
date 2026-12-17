@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 import pytest
-from backend.modules.invoice.entity import headers, items, versions
+from backend.modules.invoice.entity import headers, items, raw_records, versions
 from backend.tests.sync.lemon_detail_fixtures import full_invoice
 from backend.tests.sync.test_lemon_invoices import BASE, body, count
 from backend.tests.sync.test_lemon_invoices import setup as setup
@@ -16,17 +16,25 @@ def pull(world):
 
 def test_header_completion_repeat_and_reordering_keep_ids(setup):
     assert pull(setup).json()["result"]["pendingDetails"] == 1
-    setup.upstream.rows = [full_invoice()]
+    raw = full_invoice(PdfUrl="https://example.invalid/export")
+    raw["Detail"]["upstreamDisplay"] = "drop"
+    setup.upstream.rows = [raw]
     result = pull(setup).json()["result"]
     assert result["updated"] == result["completeDetails"] == 1 and result["pendingDetails"] == 0
     with setup.engine.connect() as connection:
         original = connection.execute(select(items)).mappings().one()
         assert str(original["tax_rate"]) == "0.130000"
         assert str(original["amount_including_tax"]) == "113.00"
+        evidence = connection.scalar(select(raw_records.c.payload).order_by(raw_records.c.id.desc()).limit(1))
+    assert "PdfUrl" not in evidence and "upstreamDisplay" not in evidence["Detail"]
+    entry = evidence["Detail"]["invoiceEntries"][0]
+    assert "sn" not in entry and entry["taxRate"] == "13"
+    evidence_count = count(setup.engine, raw_records)
     assert pull(setup).json()["result"]["unchanged"] == 1
     assert count(setup.engine, headers) == 1 and count(setup.engine, versions) == 2
     setup.upstream.rows[0]["Detail"]["invoiceEntries"][0]["sn"] = 99
     assert pull(setup).json()["result"]["unchanged"] == 1
+    assert count(setup.engine, raw_records) == evidence_count
     with setup.engine.connect() as connection:
         assert connection.scalar(select(items.c.id)) == original["id"]
 

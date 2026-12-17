@@ -11,7 +11,7 @@ from backend.modules.source.public import declaration_ids_created
 from ..dao import declaration_snapshot_dao
 from ..policy.auto_review_policy import margin_flags
 from ..policy.calculation_policy import FAILED_REASON, PENDING_REASON, calculation_key
-from ..vo.review_vo import AutoReview, Declaration, ReviewList, SupplierOption
+from ..vo.review_vo import AutoReview, Declaration, DeclarationDetails, ReviewList, SupplierOption
 from .approval_progress_reader import read_progress
 from .customs_approved_reader import approved_declaration_ids
 
@@ -24,10 +24,52 @@ def month_bounds_utc(now):
     return tuple(bound.astimezone(UTC).replace(tzinfo=None) for bound in (local, following))
 
 
+def _show_calculation(group, row):
+    group.calculatedAt = row["calculated_at"].replace(tzinfo=UTC).isoformat()
+    if row["fresh"]:
+        return
+    reason = FAILED_REASON if row["last_error"] else PENDING_REASON
+    group.calculationStatus = "failed" if row["last_error"] else "pending"
+    group.autoReview = AutoReview(eligible=False, reasons=[reason])
+    group.review.allowed = False
+    group.review.reason = reason
+    group.marginAlert = group.unitMismatch = group.quantityMismatch = False
+    for line in group.customsLines:
+        line.margin, line.marginStatus, line.marginNote = "", "unavailable", reason
+        line.grossMargin = ""
+        line.declaredUnitPriceCny, line.originalUnitPriceCny = "", ""
+        line.originalPrice = line.purchaseUnitPriceUsd = line.declaredUnitPriceUsd = ""
+        line.purchasePriceNote = reason
+
+
 class ReviewQueryService:
     def __init__(self, engine, tolerance, task_reader=None):
         self.engine, self.key = engine, calculation_key(tolerance)
         self.task_reader = task_reader
+
+    def details(self, ids):
+        try:
+            with self.engine.connect() as connection:
+                rows = declaration_snapshot_dao.detail_rows(
+                    connection, sorted({int(value) for value in ids}), self.key
+                )
+        except SQLAlchemyError:
+            raise ApiError(503, "报关明细读取失败，请稍后重试") from None
+        details = []
+        for row in rows:
+            group = Declaration.model_validate_json(row["payload"])
+            _show_calculation(group, row)
+            details.append(
+                DeclarationDetails(
+                    id=group.id,
+                    contentSha256=group.contentSha256,
+                    calculatedAt=group.calculatedAt,
+                    calculationStatus=group.calculationStatus,
+                    customsLines=group.customsLines,
+                    unlinkedLines=group.unlinkedLines,
+                )
+            )
+        return details
 
     def browse(self, query):
         try:
@@ -65,24 +107,16 @@ class ReviewQueryService:
             actor = group.review.reviewedBy
             group.review.reviewedByName = reviewer_names.get(actor) if actor else None
             group.approvalProgress = progress[group.id]
-            group.calculatedAt = row["calculated_at"].replace(tzinfo=UTC).isoformat()
-            if not row["fresh"]:
-                reason = FAILED_REASON if row["last_error"] else PENDING_REASON
-                group.calculationStatus = "failed" if row["last_error"] else "pending"
-                group.autoReview = AutoReview(eligible=False, reasons=[reason])
-                group.review.allowed = False
-                group.review.reason = reason
-                for line in group.customsLines:
-                    line.margin, line.marginStatus, line.marginNote = "", "unavailable", reason
-                    line.grossMargin = ""
-                    line.declaredUnitPriceCny, line.originalUnitPriceCny = "", ""
-                    line.originalPrice = line.purchaseUnitPriceUsd = line.declaredUnitPriceUsd = ""
-                    line.purchasePriceNote = reason
-            # 兼容旧快照中混合的 marginAlert；只归类已有逐行结果，不重算金额。
-            flags = margin_flags({"status": line.marginStatus} for line in group.customsLines)
-            group.marginAlert = flags["marginAlert"]
-            group.unitMismatch = flags["unitMismatch"]
-            group.quantityMismatch = flags["quantityMismatch"]
+            if query.includeDetails:
+                flags = margin_flags({"status": line.marginStatus} for line in group.customsLines)
+                group.marginAlert = flags["marginAlert"]
+                group.unitMismatch = flags["unitMismatch"]
+                group.quantityMismatch = flags["quantityMismatch"]
+            else:
+                group.marginAlert = bool(row["margin_alert"])
+                group.unitMismatch = bool(row["unit_mismatch"])
+                group.quantityMismatch = bool(row["quantity_mismatch"])
+            _show_calculation(group, row)
         notices = [
             f"账套 {job['ns_account']}：{FAILED_REASON if job['last_error'] else PENDING_REASON}。"
             "当前显示上次完成的单据快照和状态统计；异常及可自动审核计数暂不包含该账套。"

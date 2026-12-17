@@ -38,6 +38,15 @@ def snapshot(connection, declaration_id):
 
 def snapshots(connection, declaration_ids):
     """同一连接批量读取完整来源，不跨请求缓存，也不省略失效头关联的有效行。"""
+    return _snapshots(connection, declaration_ids, for_digest=False)
+
+
+def snapshots_for_digest(connection, declaration_ids):
+    """只读海关审批摘要所需的字段，不取母采购单位依据或销售单快照。"""
+    return _snapshots(connection, declaration_ids, for_digest=True)
+
+
+def _snapshots(connection, declaration_ids, *, for_digest):
     heads = customs_declaration_dao.heads(connection, declaration_ids)
     if not heads:
         return {}
@@ -47,14 +56,18 @@ def snapshots(connection, declaration_ids):
     for line in customs_declaration_dao.lines_by_declarations(connection, list(heads)):
         customs[line["customs_declaration_id"]].append(line)
     order_ids = sorted({link["purchase_order_id"] for group in links.values() for link in group})
-    orders = purchase_order_dao.orders(connection, order_ids)
+    orders = purchase_order_dao.orders(connection, order_ids, include_raw=not for_digest)
     purchase_lines = purchase_order_dao.lines(connection, order_ids)
-    sales = sales_order_dao.by_ids(
-        connection, [order["sales_order_id"] for order in orders if order["sales_order_id"]]
-    )
-    evidence = raw_record_dao.latest_by_keys(
-        connection, EVIDENCE_TYPE, [(head["ns_account"], head["ns_internal_id"]) for head in heads.values()]
-    )
+    sales, evidence = {}, {}
+    if not for_digest:
+        sales = sales_order_dao.by_ids(
+            connection, [order["sales_order_id"] for order in orders if order["sales_order_id"]]
+        )
+        evidence = raw_record_dao.latest_by_keys(
+            connection,
+            EVIDENCE_TYPE,
+            [(head["ns_account"], head["ns_internal_id"]) for head in heads.values()],
+        )
     result = {}
     for identity, head in heads.items():
         linked_ids = {link["purchase_order_id"] for link in links[identity]}
@@ -71,11 +84,12 @@ def snapshots(connection, declaration_ids):
                 if order["sales_order_id"] in sales
             },
             evidence.get((head["ns_account"], head["ns_internal_id"])),
+            with_parent_units=not for_digest,
         )
     return result
 
 
-def _snapshot(head, customs, links, orders, purchase_lines, sales, evidence):
+def _snapshot(head, customs, links, orders, purchase_lines, sales, evidence, *, with_parent_units=True):
     return {
         "declaration": head,
         "customs_lines": customs_display_lines(head, customs),
@@ -83,7 +97,9 @@ def _snapshot(head, customs, links, orders, purchase_lines, sales, evidence):
         "orders": orders,
         # 销售单头（币种、汇率）只用于申报幅度，不参与内容摘要
         "sales_orders": sales,
-        "purchase_lines": parent_purchase_units(orders, purchase_lines, evidence),
+        "purchase_lines": parent_purchase_units(orders, purchase_lines, evidence)
+        if with_parent_units
+        else purchase_lines,
         "evidence": evidence,
     }
 
@@ -96,12 +112,6 @@ def digest(content):
         content["purchase_lines"],
         content["links"],
     )
-
-
-def comparison(content):
-    """NS v3 整单关联（同步时已校验）；没有时返回 None。"""
-    evidence = content.get("evidence") or {}
-    return (evidence.get("comparison") or {}).get("payload")
 
 
 class DeclarationService:

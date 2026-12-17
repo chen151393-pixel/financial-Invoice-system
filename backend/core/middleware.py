@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from .errors import ApiError
+from .query_metrics import measure_queries
 
 logger = logging.getLogger("ns_api")
 
@@ -22,6 +23,12 @@ class RequestGuard:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        if scope["path"].startswith("/api/"):
+            with measure_queries() as metrics:
+                return await self._respond(scope, receive, send, metrics)
+        return await self._respond(scope, receive, send, None)
+
+    async def _respond(self, scope, receive, send, metrics):
         started = False
         started_at = time.monotonic()
         error_type = "HTTPResponse"
@@ -31,25 +38,31 @@ class RequestGuard:
             if message["type"] == "http.response.start":
                 started = True
                 status = message["status"]
+                duration = (time.monotonic() - started_at) * 1000
+                db = metrics.snapshot() if metrics is not None else (0, 0.0, 0.0)
                 if status >= 400:
                     # 使用路由模板，不记录路径参数、查询条件、正文或异常原文。
                     route = getattr(scope.get("route"), "path", "<unmatched>")
                     logger.log(
                         logging.ERROR if status >= 500 else logging.WARNING,
-                        "request_failed method=%s route=%s status=%s type=%s duration_ms=%.1f",
+                        "request_failed method=%s route=%s status=%s type=%s duration_ms=%.1f "
+                        "db_count=%s db_ms=%.1f db_max_ms=%.1f",
                         scope["method"],
                         route,
                         status,
                         error_type,
-                        (time.monotonic() - started_at) * 1000,
+                        duration,
+                        *db,
                     )
-                elif scope["path"].startswith("/api/"):
+                elif metrics is not None:
                     logger.info(
-                        "request_completed method=%s route=%s status=%s duration_ms=%.1f",
+                        "request_completed method=%s route=%s status=%s duration_ms=%.1f "
+                        "db_count=%s db_ms=%.1f db_max_ms=%.1f",
                         scope["method"],
                         getattr(scope.get("route"), "path", "<unmatched>"),
                         status,
-                        (time.monotonic() - started_at) * 1000,
+                        duration,
+                        *db,
                     )
                 headers = list(message.get("headers", []))
                 headers = [
@@ -75,9 +88,8 @@ class RequestGuard:
                         ),
                     ]
                 )
-                if scope["path"].startswith("/api/"):
-                    # 只公开应用处理耗时，不包含查询条件、身份、SQL 或业务数据。
-                    duration = (time.monotonic() - started_at) * 1000
+                if metrics is not None:
+                    # 浏览器只接收应用处理耗时，数据库耗时留在服务端日志。
                     headers.append((b"server-timing", f"app;dur={duration:.1f}".encode("ascii")))
                 if self.secure:
                     headers.append((b"strict-transport-security", b"max-age=31536000"))

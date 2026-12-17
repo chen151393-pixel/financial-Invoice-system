@@ -1,13 +1,15 @@
 import { CurrencyEvidenceForm } from "./CurrencyEvidenceForm";
 import { useState } from "react";
-import { Button } from "../../../shared/components/ui";
+import { Button, ErrorState, Skeleton } from "../../../shared/components/ui";
 import type { ReviewLinks } from "../approval-progress";
 import { useDialog } from "../hooks/useDialog";
+import { useReviewDetails } from "../hooks/useReviewDetails";
 import type { ComparisonGroup, CurrencyEvidence } from "../types";
 import { ApprovalProgressDetail } from "./ApprovalProgressCells";
 
 export function ReviewDialog({
-  group,
+  group: summary,
+  needsDetails = false,
   busy,
   error,
   onClose,
@@ -15,6 +17,7 @@ export function ReviewDialog({
   links,
 }: {
   group: ComparisonGroup;
+  needsDetails?: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -24,6 +27,9 @@ export function ReviewDialog({
   const ref = useDialog();
   const [note, setNote] = useState("");
   const [evidence, setEvidence] = useState<CurrencyEvidence[]>([]);
+  const details = useReviewDetails(needsDetails ? [summary] : []);
+  const detail = needsDetails ? details.get(summary) : summary;
+  const group = detail ?? summary;
   const approved = group.review.status === "approved";
   const reviewLines = [
     ...group.customsLines.flatMap((row) =>
@@ -82,6 +88,16 @@ export function ReviewDialog({
             {group.customsCount} 条报关行 · {group.purchaseCount} 条采购明细
           </span>
         </div>
+        {!detail &&
+          (details.error ? (
+            <ErrorState
+              title="审核明细暂时无法加载"
+              message={details.error}
+              action={<Button onClick={details.retry}>重试</Button>}
+            />
+          ) : (
+            <Skeleton label="正在读取本次审核的明细" />
+          ))}
         <ul className="fr-scope-lines">
           {reviewLines.map(({ line, label, key }) => (
             <li key={key}>
@@ -173,7 +189,7 @@ export function ReviewDialog({
         {!approved && (
           <Button
             variant="primary"
-            disabled={busy || !group.review.allowed}
+            disabled={busy || !detail || !group.review.allowed}
             onClick={() => onApprove(note, evidence)}
           >
             {busy ? "保存中…" : "整单审核通过"}

@@ -6,6 +6,55 @@ from ..entity import headers
 from .import_mapper import checked, invoice_key, json_safe, payload_digest
 from .lemon_detail_mapper import item_values
 
+HEADER_FIELDS = {
+    "InvoiceId",
+    "InvoiceCategory",
+    "InvoiceType",
+    "InvoiceTypeText",
+    "Code",
+    "Number",
+    "InvoiceDate",
+    "InvoiceDateText",
+    "Name",
+    "TaxpayerNumber",
+    "IsInvalid",
+    "BusinessType",
+    "BusinessTypeText",
+    "Amount",
+    "Tax",
+    "AdValoremTaxTotals",
+    "Note",
+}
+DETAIL_FIELDS = {
+    "invoiceId",
+    "invoiceType",
+    "number",
+    "code",
+    "invoiceDate",
+    "amount",
+    "tax",
+    "name",
+    "isInvalid",
+    "businessType",
+    "note",
+}
+ENTRY_FIELDS = {"name", "model", "unit", "quality", "amount", "tax", "taxRate"}
+
+
+def raw_payload(raw):
+    """保留已校验的身份、金额和原始税率；明细缺失与返回空明细含义不同。"""
+    payload = {key: value for key, value in raw.items() if key in HEADER_FIELDS}
+    if "Detail" in raw:
+        detail = raw["Detail"]
+        payload["Detail"] = {
+            **{key: value for key, value in detail.items() if key in DETAIL_FIELDS},
+            "invoiceEntries": [
+                {key: value for key, value in entry.items() if key in ENTRY_FIELDS}
+                for entry in detail["invoiceEntries"]
+            ],
+        }
+    return json_safe(payload)
+
 
 def prepare(raw, values, account, detail_rows=(), detail_status="pending", account_name=""):
     seller = raw.get("Name") or None
@@ -36,7 +85,7 @@ def prepare(raw, values, account, detail_rows=(), detail_status="pending", accou
         "detail_status": detail_status,
     }
     checked(headers, header, raw["Number"])
-    payload = json_safe(raw)
+    payload = raw_payload(raw)
     return {
         "header": header,
         "rows": item_values(detail_rows, raw["Number"]),

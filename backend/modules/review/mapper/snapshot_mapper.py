@@ -1,5 +1,7 @@
 """将已计算的展示结果转换成财务查询投影。"""
 
+from ..policy.auto_review_policy import margin_flags
+
 
 def snapshot_rows(content, group, changed, active, now):
     head = content["declaration"]
@@ -9,6 +11,7 @@ def snapshot_rows(content, group, changed, active, now):
     for line in content["purchase_lines"]:
         tokens.extend(str(line.get(key) or "") for key in ("item_name", "declaration_name"))
     tokens.extend(order.get("order_no") or "" for order in content["orders"])
+    flags = margin_flags({"status": line.marginStatus} for line in group.customsLines)
     row = dict(
         customs_declaration_id=head["id"],
         ns_account=head["ns_account"],
@@ -17,6 +20,8 @@ def snapshot_rows(content, group, changed, active, now):
         source_changed=changed,
         approved_at=active["approved_at"] if active else None,
         margin_alert=group.marginAlert,
+        margin_negative=flags["marginAlert"],
+        unit_mismatch=flags["unitMismatch"],
         auto_eligible=group.autoReview.eligible,
         search_text="\n".join(tokens),
         payload=group.model_dump_json(),

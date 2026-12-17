@@ -64,9 +64,7 @@ def retire_after_confirm(connection, invoice_id, line_ids, now):
 
 def retire_taken(connection, invoice_ids, now):
     """重新生成前：这些发票的待审核建议中，子采购明细已被其他发票通过的整组失效。"""
-    proposed = [
-        row for row in allocation_dao.by_invoices(connection, invoice_ids) if row["status"] == "proposed"
-    ]
+    proposed = allocation_dao.by_invoices(connection, invoice_ids, status="proposed")
     confirmed = allocation_dao.confirmed_invoices_by_lines(
         connection, [row["purchase_line_id"] for row in proposed]
     )

@@ -4,8 +4,13 @@ from fastapi import APIRouter
 
 from backend.core.dependencies import Owner
 
-from ..dto.review_dto import ApproveRequest, BatchApproveRequest, DeclarationListQuery
-from ..vo.review_vo import BatchApproveResult, Declaration, ReviewList
+from ..dto.review_dto import (
+    ApproveRequest,
+    BatchApproveRequest,
+    DeclarationDetailsQuery,
+    DeclarationListQuery,
+)
+from ..vo.review_vo import BatchApproveResult, Declaration, DeclarationDetails, ReviewList
 
 
 def create_router(service):
@@ -14,6 +19,10 @@ def create_router(service):
     @router.post("/declarations/query", response_model=ReviewList)
     def declarations(body: DeclarationListQuery, owner: Owner):
         return service.browse(body)
+
+    @router.post("/declarations/details/query", response_model=list[DeclarationDetails])
+    def declaration_details(body: DeclarationDetailsQuery, owner: Owner):
+        return service.details(body.ids)
 
     # 固定路径登记在 {declaration_id} 路由之前
     @router.post("/declarations/approve-batch", response_model=BatchApproveResult)

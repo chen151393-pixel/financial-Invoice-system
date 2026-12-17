@@ -1,15 +1,9 @@
-"""NS关联结果的业务完整性；同步与审核共用，不包含操作者权限。"""
+"""在同步时校验 NS 关联结果的业务完整性。"""
 
 import hashlib
 import json
 import re
 from decimal import Decimal, InvalidOperation
-
-from pydantic import ValidationError
-
-from backend.core.errors import ApiError
-
-from ..vo.pl_comparison import ScriptGroup
 
 
 def source_digest(payload):
@@ -55,30 +49,3 @@ def incomplete_reason(raw, version):
         if row["side"] == "purchase" and not row.get("currency"):
             return "采购币种缺失，不能确认审核金额"
     return ""
-
-
-def comparison_view(evidence, head):
-    comparison = evidence.get("comparison")
-    if not comparison or evidence.get("mode") == "evidence_backfill":
-        return None
-    try:
-        payload = comparison["payload"]
-        group = ScriptGroup.model_validate(payload["group"])
-        customs = [row for row in group.rows if row.side == "customs"]
-        purchases = [row for row in group.rows if row.side == "purchase"]
-        if (
-            payload["version"] != 3
-            or group.declarationId != head["ns_internal_id"]
-            or group.recordNumber != head["record_no"]
-            or any(len(row.cells) != 17 for row in group.rows)
-            or len({row.id for row in group.rows}) != len(group.rows)
-            or group.customsCount != len(customs)
-            or group.purchaseCount != len(purchases)
-            or any(row.customsRowId and row.customsRowId not in {c.id for c in customs} for row in purchases)
-            or comparison["digest"] != source_digest(payload)
-            or comparison["ready"] != (not incomplete_reason(payload["group"], 3))
-        ):
-            raise ValueError()
-        return {key: comparison[key] for key in ("payload", "digest", "ready", "reason")}
-    except (KeyError, TypeError, ValueError, ValidationError):
-        raise ApiError(503, "已保存的逐行关联契约或身份不一致，请重新同步该报关单") from None

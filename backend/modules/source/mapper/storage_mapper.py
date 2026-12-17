@@ -27,6 +27,7 @@ from ..policy.parent_reference_policy import PARENT_FIELD
 from ..policy.tax_rate_policy import parse_tax_rate
 from ..policy.unit_price_policy import normalize as normalize_unit_price
 from .ns_fields import normalize, reference, text
+from .source_fields import HEAD_FIELDS, LINE_FIELDS, record_fields, record_values
 
 # 非列目标：供应商、申报公司引用
 SUPPLIER_ID, SUPPLIER_NAME = "supplier.ns_internal_id", "supplier.name"
@@ -196,14 +197,18 @@ def party(references, id_key, name_key, prefix=""):
     return {"ns_internal_id": f"{prefix}{identity}", "name": references.get(name_key) or identity}
 
 
-def raw_payload(spec, line_spec, record_id, record, raw_lines):
+def raw_payload(kind, spec, line_spec, record_id, record, raw_lines):
+    fields = record_fields(spec, HEAD_FIELDS[kind])
+    line_fields = record_fields(line_spec, LINE_FIELDS[kind])
     return normalize(
         {
             "recordType": spec.type,
             "recordId": record_id,
-            "record": record,
+            "record": record_values(record, fields),
             "lineType": line_spec.type,
-            "lines": [{"id": line_id, "record": line} for line_id, line in raw_lines],
+            "lines": [
+                {"id": line_id, "record": record_values(line, line_fields)} for line_id, line in raw_lines
+            ],
         }
     )
 
@@ -256,7 +261,7 @@ def map_customs(bundle, config, now):
                 # 申报主体的 NS 记录类型未配置，用独立前缀避免与采购公司身份混淆。
                 "declarant": party(references, DECLARANT_ID, DECLARANT_NAME, prefix="declarant:"),
                 "lines": lines,
-                "raw": raw_payload(spec, line_spec, record_id, record, raw_lines),
+                "raw": raw_payload("customs", spec, line_spec, record_id, record, raw_lines),
             }
         )
     return documents
@@ -321,7 +326,7 @@ def map_purchases(bundle, config, now):
                 # 对应销售单（custrecord_swc_subpo_so）：申报价按其汇率换算
                 "sales_order_ns_id": reference(record.get("custrecord_swc_subpo_so")) or None,
                 "lines": lines,
-                "raw": raw_payload(spec, line_spec, record_id, record, raw_lines),
+                "raw": raw_payload("purchase", spec, line_spec, record_id, record, raw_lines),
             }
         )
     return documents

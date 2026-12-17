@@ -41,14 +41,13 @@ class InvoiceStatsService:
             with self.engine.connect() as connection:
                 statuses = header_dao.status_counts(connection, query)
                 accounts = header_dao.account_counts(connection, query)
-                dates = header_dao.date_counts(connection, query)
-                others = header_dao.other_currency_count(connection, query)
+                months = header_dao.month_counts(connection, query, MONTHS)
         except SQLAlchemyError:
             raise ApiError(503, "发票统计读取失败，请检查业务数据库及迁移状态") from None
         return InvoiceStats(
             total=sum(row["count"] for row in statuses),
-            otherCurrencyCount=others or 0,
-            months=_months(dates, query.date_to or today or date.today()),
+            otherCurrencyCount=sum(row["other_count"] for row in accounts),
+            months=_months(months, query.date_to or today or date.today()),
             statuses=_statuses(statuses),
             accounts=[
                 AccountCount(account=row["account"], count=row["count"], gross=_money(row["gross"]))
@@ -59,16 +58,14 @@ class InvoiceStatsService:
 
 def _months(rows, fallback):
     # 终点取筛选结果中最新的开票月份；无发票时取筛选截止日或今天所在月
-    last = max((row["date"] for row in rows), default=fallback)
-    window = _month_window(last)
-    counts = dict.fromkeys(window, 0)
-    gross = {key: Decimal(0) for key in window}
-    for row in rows:
-        key = f"{row['date'].year:04d}-{row['date'].month:02d}"
-        if key in counts:
-            counts[key] += row["count"]
-            gross[key] += Decimal(str(row["gross"] or 0))
-    return [MonthCount(month=key, count=value, gross=_money(gross[key])) for key, value in counts.items()]
+    last = date(rows[0]["year"], rows[0]["month"], 1) if rows else fallback
+    by_month = {f"{row['year']:04d}-{row['month']:02d}": row for row in rows}
+    return [
+        MonthCount(month=key, count=by_month[key]["count"], gross=_money(by_month[key]["gross"]))
+        if key in by_month
+        else MonthCount(month=key, count=0, gross="0.00")
+        for key in _month_window(last)
+    ]
 
 
 def _statuses(rows):

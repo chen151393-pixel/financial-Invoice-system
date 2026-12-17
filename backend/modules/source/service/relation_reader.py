@@ -139,10 +139,8 @@ class RelationReader:
                 "issues": [],
                 "rawLines": [],
                 "packingLines": [],
-                "rawPackingLinks": [],
                 "purchaseLinks": [],
                 "parentLines": [],
-                "childOrders": [],
             }
             for identity in customs
         }
@@ -181,30 +179,16 @@ class RelationReader:
         links = self.ns.relation_rows("purchase_links", sales) if sales else []
         if any(source_id(row.get("previousdoc")) not in sales for row in links):
             raise ApiError(502, "销售采购行关系超出读取范围")
-        children = {identity: [] for identity in customs}
+        parents_by_declaration = {identity: set() for identity in customs}
         parent_ids = {source_id(row.get("nextdoc")) for row in links} - {""}
-        for identity, head, rows in bundle["purchases"]:
+        for _, head, _ in bundle["purchases"]:
             declaration_id = reference(head.get(mapping["purchase"]["customs"]))
-            if declaration_id not in children:
+            if declaration_id not in parents_by_declaration:
                 continue
             parent_id = source_id(head.get("custrecord_swc_subpo_mainpo"))
             if parent_id:
                 parent_ids.add(parent_id)
-            children[declaration_id].append(
-                {
-                    "id": identity,
-                    "parentPurchaseId": parent_id,
-                    "lines": [
-                        {
-                            "id": line_id,
-                            "parentLineRef": str(line.get("custrecord_swc_subpo_item_mainpo_lineid") or ""),
-                            "itemId": source_id(line.get("custrecord_swc_subpo_item_item")),
-                            "record": line,
-                        }
-                        for line_id, line in rows
-                    ],
-                }
-            )
+                parents_by_declaration[declaration_id].add(parent_id)
         parent_ids.update(
             row["parentPurchaseId"] for rows in raw.values() for row in rows if row["parentPurchaseId"]
         )
@@ -214,7 +198,6 @@ class RelationReader:
             raise ApiError(502, "母采购行来源超出读取范围")
         for identity, value in evidence.items():
             value["rawLines"] = raw.get(identity, [])
-            value["childOrders"] = children[identity]
             pack_ids = {
                 source_id(row.get("id")) for row in packing if source_id(row.get(PACK_CUSTOMS)) == identity
             }
@@ -229,7 +212,7 @@ class RelationReader:
                 for row in links
                 if (source_id(row.get("previousdoc")), str(row.get("previousline", ""))) in sales_lines
             ]
-            parents = {child["parentPurchaseId"] for child in children[identity]}
+            parents = set(parents_by_declaration[identity])
             parents.update(row["parentPurchaseId"] for row in value["rawLines"])
             parents.update(source_id(row.get("nextdoc")) for row in value["purchaseLinks"])
             value["parentLines"] = [
@@ -249,7 +232,6 @@ class RelationReader:
                     continue
                 if row["plId"] and source_id(target.get(PACK_PL)) != row["plId"]:
                     raise ApiError(502, "原始行与Packing的PL引用不一致，未保存本页")
-                value["rawPackingLinks"].append({"rawLineId": row["id"], "packingId": row["packingId"]})
             value["issues"] = list(dict.fromkeys(value["issues"]))
             # collected 仅代表来源已读取，不表示汇总行归属/分摊已核实或财务已审核。
             value["status"] = "partial" if value["issues"] else "collected"

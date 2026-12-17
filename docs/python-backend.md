@@ -148,7 +148,7 @@ NS 回写（预览、执行、未知结果保护、`recover` 恢复命令）已�
 
 ## 接口与测试
 
-通过 `npm.cmd start` 或 `npm.cmd run dev:api` 启动时，终端记录 API 成功请求的 `request_completed`（INFO），以及失败请求的 `request_failed`（4xx 为 WARNING、5xx 为 ERROR），包含方法、路由模板、状态码和响应头发出前的耗时。日志不包含查询值、正文、令牌或原始异常内容。Uvicorn 原始访问日志保持关闭，避免重复输出及原始 URL 泄露。修改启动日志配置后须停止并重新启动命令，仅热重载业务文件不会更新父进程日志配置。
+通过 `npm.cmd start` 或 `npm.cmd run dev:api` 启动时，终端记录 API 成功请求的 `request_completed`（INFO），以及失败请求的 `request_failed`（4xx 为 WARNING、5xx 为 ERROR），包含方法、路由模板、状态码和响应头发出前的耗时。日志不包含查询值、正文、令牌或原始异常内容。接口日志还记录驱动执行次数 `db_count`、总耗时 `db_ms` 和最长单次耗时 `db_max_ms`。可用 `python -m scripts.api_performance` 从日志生成路由排行。Uvicorn 原始访问日志保持关闭，避免重复输出及原始 URL 泄露。修改启动日志配置后须停止并重新启动命令，仅热重载业务文件不会更新父进程日志配置。
 
 | 接口 | 用途 |
 | --- | --- |

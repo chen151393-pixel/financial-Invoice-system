@@ -51,8 +51,17 @@ class TaskService:
 
     def list(self, criteria):
         with self.engine.connect() as connection:
-            rows, total = task_dao.page(connection, criteria, GROUP_STATES.get(criteria.group))
-            by_state = task_dao.counts_by_state(connection, criteria)
+            if connection.dialect.name == "mysql":
+                connection = connection.execution_options(isolation_level="REPEATABLE READ")
+            with connection.begin():
+                by_state = task_dao.counts_by_state(connection, criteria)
+                states = GROUP_STATES.get(criteria.group)
+                total = sum(
+                    count
+                    for state, count in by_state.items()
+                    if (not criteria.state or state == criteria.state) and (states is None or state in states)
+                )
+                rows = task_dao.page(connection, criteria, states) if total else []
         return {
             "businessLine": criteria.businessLine,
             "availability": {"allowed": True, "reason": ""},

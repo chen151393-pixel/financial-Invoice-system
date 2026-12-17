@@ -42,6 +42,13 @@ type Query = typeof emptyFilters & {
   version: number;
 };
 
+function distributionFilters(query: Query) {
+  const filters = new URLSearchParams();
+  for (const key of Object.keys(emptyFilters) as (keyof typeof emptyFilters)[])
+    if (query[key]) filters.set(key, query[key]);
+  return filters;
+}
+
 // 匹配状态分段：张数由后端按其他筛选条件统计，不随所选状态变化
 const MATCH_OPTIONS: readonly [MatchFilter, string][] = [
   ["all", "全部"],
@@ -90,6 +97,8 @@ export function InvoiceListPage() {
   const [detailError, setDetailError] = useState("");
   const [generated, setGenerated] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const accounts = useInvoiceAccounts(query.version);
+  const filters = distributionFilters(query);
+  const summaryKey = JSON.stringify([filters.toString(), query.version]);
 
   function updateQuery(next: Query) {
     setLoading(true);
@@ -98,11 +107,16 @@ export function InvoiceListPage() {
     setData(null);
     setMatching({});
     setNotice("");
-    setTotals(null);
-    setTotalsLoading(true);
-    setTotalsError("");
-    setStats(null);
-    setStatsError("");
+    const filtersChanged = distributionFilters(next).toString() !== filters.toString();
+    if (filtersChanged) {
+      setTotals(null);
+      setTotalsLoading(true);
+      setStats(null);
+    }
+    if (next.version !== query.version || filtersChanged) {
+      setTotalsError("");
+      setStatsError("");
+    }
     setQuery(next);
   }
   const refresh = () => updateQuery({ ...query, version: query.version + 1 });
@@ -126,9 +140,8 @@ export function InvoiceListPage() {
       setMatching({});
       setData(null);
       setLoading(true);
-      setTotals(null);
-      setTotalsLoading(true);
       setTotalsError("");
+      setStatsError("");
       setQuery((current) => ({ ...current, version: current.version + 1 }));
     }
     window.addEventListener("pageshow", restore);
@@ -154,7 +167,7 @@ export function InvoiceListPage() {
     },
   });
   const totalLive = useLiveQuery({
-    queryKey: JSON.stringify(query),
+    queryKey: summaryKey,
     paused,
     interval: 15000,
     read: (signal) => getInvoiceTotals(query, signal),
@@ -169,15 +182,10 @@ export function InvoiceListPage() {
     },
   });
   const statsLive = useLiveQuery({
-    queryKey: JSON.stringify(query),
+    queryKey: summaryKey,
     paused,
     interval: 15000,
-    read: (signal) => {
-      const filters = new URLSearchParams();
-      for (const key of Object.keys(emptyFilters) as (keyof typeof emptyFilters)[])
-        if (query[key]) filters.set(key, query[key]);
-      return getInvoiceStats(filters, signal);
-    },
+    read: (signal) => getInvoiceStats(filters, signal),
     receive: (response) => {
       setStats(response);
       setStatsError("");
@@ -263,7 +271,7 @@ export function InvoiceListPage() {
             options={MATCH_OPTIONS.map(([value, label]) => ({ value, label, count: matchCounts?.[value] }))}
             onChange={(matchStatus) => {
               changeMatch(matchStatus);
-              changeQuery({ ...query, matchStatus, page: 1, version: query.version + 1 });
+              changeQuery({ ...query, matchStatus, page: 1 });
             }}
           />
           <span>概况卡与分布图按票面条件统计，不随匹配状态变化</span>

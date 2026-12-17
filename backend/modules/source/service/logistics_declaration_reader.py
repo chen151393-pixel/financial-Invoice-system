@@ -43,6 +43,10 @@ def ecommerce_review_listing(connection, scope, **filters):
     return ecommerce_review_dao.listing(connection, scope, FINAL_PROTOCOL, **filters)
 
 
+def ecommerce_review_purchase_counts(connection, scope, declaration_ids):
+    return ecommerce_review_dao.purchase_counts(connection, scope, declaration_ids)
+
+
 def ecommerce_review_purchase_line_ids(connection, scope, declaration_ids):
     return ecommerce_review_dao.active_purchase_line_ids(connection, scope, declaration_ids)
 

@@ -14,6 +14,7 @@ from .core.frontend import create_router as frontend_router
 from .core.health import HealthCheck
 from .core.health import create_router as health_router
 from .core.middleware import RequestGuard, register_error_handlers
+from .core.query_metrics import install_query_metrics
 from .integrations.contract_archive import ContractArchive
 from .integrations.feishu import FeishuClient
 from .integrations.lemon.existing_account import LemonExistingAccount
@@ -255,6 +256,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
         if not settings.business_database_url:
             raise ValueError("请配置 BUSINESS_DATABASE_URL 或 BUSINESS_MYSQL_*，正式运行统一使用业务MySQL")
         engine = make_business_engine(settings.business_database_url)
+    install_query_metrics(engine)
     owns_lemon = lemon is None
     lemon = lemon or LemonExistingAccount(settings)
     owns_lemon_invoices = lemon_invoices is None

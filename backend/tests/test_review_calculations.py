@@ -151,6 +151,11 @@ def test_dirty_results_cannot_advertise_auto_review(review, ns, engine):
         for line in group.customsLines
     )
     assert review.browse(query(status="auto")).total == 0
+    expected = group.model_copy(update={"customsLines": [], "unlinkedLines": []})
+    assert review.browse(query(includeDetails=False)).groups == [expected]
+    detail = review.details([group.id])[0]
+    assert detail.calculatedAt == group.calculatedAt and detail.calculationStatus == "pending"
+    assert detail.customsLines == group.customsLines
     CalculationWorker(calculations).run_once()
     refreshed = review.browse(query(status="margin_alert"))
     assert refreshed.total == 1 and refreshed.groups[0].marginAlert

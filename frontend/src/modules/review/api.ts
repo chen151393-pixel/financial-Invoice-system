@@ -4,10 +4,14 @@ import type {
   ComparisonGroup,
   ComparisonResult,
   CurrencyEvidence,
+  DeclarationDetails,
   DeclarationListQuery,
 } from "./types";
 
-export const queryDeclarations = (criteria: DeclarationListQuery, signal?: AbortSignal) =>
+export const queryDeclarations = (
+  criteria: DeclarationListQuery & { includeDetails?: boolean },
+  signal?: AbortSignal,
+) =>
   http<ComparisonResult>(
     "/review/declarations/query",
     "POST",
@@ -18,6 +22,9 @@ export const queryDeclarations = (criteria: DeclarationListQuery, signal?: Abort
     },
     signal,
   );
+
+export const queryDeclarationDetails = (ids: string[], signal: AbortSignal) =>
+  http<DeclarationDetails[]>("/review/declarations/details/query", "POST", { ids }, signal);
 
 // 只提交报关单身份、页面所见内容摘要与备注；后端在锁内重读来源并核对摘要。
 export const approveDeclaration = (

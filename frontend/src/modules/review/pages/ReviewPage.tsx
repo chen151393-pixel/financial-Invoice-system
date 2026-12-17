@@ -58,6 +58,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   // 最近一次成功结果的计数；重新查询时保留，概况卡与状态切换不闪烁
   const [counts, setCounts] = useState<ComparisonResult["counts"] | null>(null);
   const [review, setReview] = useState<ComparisonGroup | null>(null);
+  const [reviewNeedsDetails, setReviewNeedsDetails] = useState(false);
   const [batch, setBatch] = useState<ComparisonGroup[] | null>(null);
   const [batchResult, setBatchResult] = useState<BatchApproveResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -67,7 +68,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
     start: () => setState({ kind: "loading" }),
     queryKey: JSON.stringify([query, refresh]),
     paused: submitting || review !== null || batch !== null,
-    read: (signal) => queryDeclarations(query, signal),
+    read: (signal) => queryDeclarations({ ...query, includeDetails: false }, signal),
     receive: (result, background) => {
       setState({ kind: "ready", result });
       if (!background) setLoads((value) => value + 1);
@@ -183,8 +184,10 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
               : undefined
           }
           busy={busy}
-          onReview={(group) => {
+          lazyDetails
+          onReview={(group, needsDetails) => {
             setApprovalError("");
+            setReviewNeedsDetails(Boolean(needsDetails));
             setReview(group);
           }}
           onBatchApprove={(groups) => {
@@ -216,6 +219,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
         <ReviewDialog
           key={`${review.id}-${review.contentSha256}`}
           group={review}
+          needsDetails={reviewNeedsDetails}
           links={links}
           busy={submitting}
           error={approvalError}

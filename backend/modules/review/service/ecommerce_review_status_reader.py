@@ -75,7 +75,7 @@ def _batch(connection, scope, rows, task_reader, *, month):
 
 
 def _row_status(row, receipt, origin, source, lines, *, key, finance, finance_changed, outcome, month):
-    generated = bool(row["line_count"])
+    generated = row["has_purchase_lines"]
     statuses = {"all", "generated" if generated else "pending"}
     progress = _progress(
         ApprovalStatus(

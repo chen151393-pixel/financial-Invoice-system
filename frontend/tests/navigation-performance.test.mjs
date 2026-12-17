@@ -224,6 +224,27 @@ test("自动查询串行执行，恢复可见事件合并，隐藏与卸载取�
   assert.equal(clock.listeners.size, 0);
 });
 
+test("可见页面的普通焦点或输入事件不会加快轮询", async () => {
+  const clock = liveClock();
+  let calls = 0;
+  const control = liveQuery.startLiveQuery({
+    environment: clock.environment,
+    interval: () => 15000,
+    read: async () => ++calls,
+    receive: () => {},
+    fail: () => assert.fail("不应失败"),
+  });
+  await clock.advance(0);
+  for (let second = 0; second < 14; second++) {
+    clock.wake();
+    await clock.advance(1000);
+  }
+  assert.equal(calls, 1);
+  await clock.advance(1000);
+  assert.equal(calls, 2);
+  control.stop();
+});
+
 test("编辑和审核期间不发送或应用后台查询，退出操作后恢复", async () => {
   const clock = liveClock(),
     received = [],

@@ -50,8 +50,12 @@ def workbench_tasks(connection, now, *, task_ids=None, business_line=None):
     for line in lines:
         grouped[line["task_id"]].append(line)
     # 此入口只消费节点，不展示来源阻断原因；金额仍基于完整任务行，节点沿用同一套事实规则。
+    open_tasks = [task for task in tasks if task["status"] in OPEN_STATUSES]
     facts = board_facts(
-        connection, [task for task in tasks if task["status"] in OPEN_STATUSES], node_only=True
+        connection,
+        open_tasks,
+        node_only=True,
+        known_lines=[line for task in open_tasks for line in grouped[task["id"]]],
     )
     # 真实通知按发送记录判定，不受节点越过（未通知即收票）影响
     notified = set(notification_dao.latest_sent_by_tasks(connection, [task["id"] for task in tasks]))
