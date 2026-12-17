@@ -26,7 +26,7 @@ def test_ecommerce_title_waits_for_logistics_and_matches_after_sync(schema_engin
     result = import_rows(receipts, [row(NUMBER, "01", "相纸", "张", 10)])
     assert result.declarations[0].statusLabel == "待匹配物流"
     # 其他公司仍按真实来源判定。
-    receipts.title_reader = lambda: [{"id": "100", "name": "上海绎色数码科技有限公司"}]
+    receipts.title_reader = lambda: [{"id": "100", "name": "上海毅鑫实业有限公司"}]
     import_rows(receipts, [row("223120260005207259", "01", "相纸", "张", 10)])
     query = CustomsReceiptQuery(businessLine="ecommerce", status="ns_missing")
     page = receipts.browse(query)

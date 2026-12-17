@@ -4,6 +4,7 @@ from datetime import UTC
 from decimal import Decimal
 
 from ..policy.customs_match_policy import CONSISTENT, STATUS_LABELS, amount_text, text
+from ..policy.customs_origin_policy import shared_pending
 from ..vo.customs_receipt_vo import (
     CompareGroup,
     Consignee,
@@ -89,13 +90,15 @@ def receipt(head, rows, approval):
     ]
     # 未找到 NS 报关单时没有分组，仍逐项展示海关明细
     if not groups:
-        ecommerce = result.get("businessLine") == "ecommerce"
+        use_origin = result.get("businessLine") == "ecommerce" or shared_pending(
+            head.get("title_name"), result
+        )
         reason = result.get("sourceReason") or result.get("note", "")
         groups = [
             CompareGroup(
                 status="missing_in_ns",
-                label=result.get("sourceLabel", "待匹配物流") if ecommerce else "NS 无对应行",
-                note=reason if ecommerce else "无可对应的 NS 报关单",
+                label=result.get("sourceLabel", "待匹配物流") if use_origin else "NS 无对应行",
+                note=reason if use_origin else "无可对应的 NS 报关单",
                 consistent=False,
                 nsLines=[],
                 items=list(items.values()),

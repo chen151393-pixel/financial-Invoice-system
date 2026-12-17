@@ -30,7 +30,13 @@ from ..policy.customs_match_policy import (
     compare_logistics,
     difference_kinds,
 )
-from ..policy.customs_origin_policy import apply_origin, ecommerce_title, receipt_origin
+from ..policy.customs_origin_policy import (
+    apply_origin,
+    ecommerce_title,
+    receipt_origin,
+    shared_pending,
+    title_visible,
+)
 from ..vo.customs_import_vo import CustomsTitles
 from ..vo.customs_receipt_vo import (
     CustomsCounts,
@@ -183,7 +189,7 @@ class CustomsReceiptService:
         except SQLAlchemyError:
             raise ApiError(503, "抬头选项读取失败，请稍后重试") from None
         if business_line:
-            titles = [row for row in titles if ecommerce_title(row["name"]) == (business_line == "ecommerce")]
+            titles = [row for row in titles if title_visible(row["name"], business_line)]
         term = search.strip().casefold()
         return CustomsTitles(
             items=[row for row in titles if term in row["name"].casefold() or term in row["id"]]
@@ -295,7 +301,9 @@ class CustomsReceiptService:
                     result=result,
                     resultLabel=RESULT_LABELS[result],
                     status=match["match_status"],
-                    statusLabel=labels[match["match_status"]],
+                    statusLabel=origin["sourceLabel"]
+                    if shared_pending(title_name, origin)
+                    else labels[match["match_status"]],
                     consignee=consignee(saved, match["match_result"].get("nsRecordNo", "")),
                 )
             )
@@ -329,12 +337,19 @@ class CustomsReceiptService:
                 if query.businessLine in ("trade", "ecommerce"):
                     scope = dao.scope_heads(connection, filters)
                     origins = read_origins([row["declaration_no"] for row in scope])
-                    filters["business_numbers"] = [
-                        row["declaration_no"]
-                        for row in scope
-                        if receipt_origin(row["title_name"], origins[row["declaration_no"]])["businessLine"]
-                        == query.businessLine
-                    ]
+                    visible, pending = [], []
+                    for row in scope:
+                        number = row["declaration_no"]
+                        origin = receipt_origin(row["title_name"], origins[number])
+                        if shared_pending(row["title_name"], origin):
+                            # 来源刚变化、后台尚未重算时，也要移出一致/差异筛选。
+                            if row["match_status"] not in STATUS_FILTERS["ns_missing"]:
+                                pending.append(number)
+                        elif origin["businessLine"] != query.businessLine:
+                            continue
+                        visible.append(number)
+                    filters["business_numbers"] = visible
+                    filters["pending_numbers"] = pending
                     titles = {row["title_name"] for row in scope}
                 else:
                     titles = dao.linked_titles(connection)
@@ -382,7 +397,9 @@ class CustomsReceiptService:
                     h for h in heads if origins[h["declaration_no"]]["businessLine"] != "ecommerce"
                 ]
                 receipts = {head["declaration_no"]: head for head in other_heads}
-                refs = declaration_refs_by_number(connection, receipts)
+                refs = declaration_refs_by_number(
+                    connection, [number for number in receipts if origins[number]["sourceSystem"] == "ns"]
+                )
                 history = customs_approval_dao.for_receipts(connection, [head["id"] for head in heads])
                 progress = read_progress(
                     connection,
@@ -418,7 +435,8 @@ class CustomsReceiptService:
                         current = dict(
                             head, ns_declaration_id=ns_id, match_status=status, match_result=result
                         )
-                    if ecommerce or origin["sourceSystem"] == "ambiguous":
+                    pending = shared_pending(head["title_name"], origin)
+                    if ecommerce or origin["sourceSystem"] == "ambiguous" or pending:
                         # 电商比对本轮接入：明细取回执当前版本，来源取物流快照，与保存结论口径一致。
                         current.update(
                             _match_values(
@@ -435,7 +453,7 @@ class CustomsReceiptService:
                     if origin["sourceSystem"] != "logistics":
                         item.approval = apply_origin(item.approval, origin, current["ns_declaration_id"])
                     item.approvalProgress = (
-                        None if origin["sourceSystem"] == "ambiguous" else progress.get(head["id"])
+                        None if pending or origin["sourceSystem"] == "ambiguous" else progress.get(head["id"])
                     )
                     if ecommerce:
                         # 业务线已知但来源未就绪时，保留电商双审进度，禁止提交。
@@ -449,8 +467,8 @@ class CustomsReceiptService:
                             )
                         item.statusLabel = LOGISTICS_STATUS_LABELS.get(item.status, item.statusLabel)
                         item.statusNote = item.approval.reason
-                    elif origin["sourceSystem"] == "ambiguous":
-                        item.statusLabel = "来源待核实"
+                    elif pending or origin["sourceSystem"] == "ambiguous":
+                        item.statusLabel = origin["sourceLabel"]
                         item.statusNote = origin["sourceReason"]
                     views.append(item)
         except SQLAlchemyError:

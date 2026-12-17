@@ -204,15 +204,21 @@ def linked_titles(connection):
 
 def _effective_status(filters):
     titles = filters.get("conflicting_titles")
-    if not titles:
+    conflicts = []
+    if titles:
+        conflicts.append(and_(receipts.c.ns_declaration_id.is_not(None), receipts.c.title_name.in_(titles)))
+    if filters.get("pending_numbers"):
+        conflicts.append(receipts.c.declaration_no.in_(filters["pending_numbers"]))
+    if not conflicts:
         return receipts.c.match_status
-    conflict = and_(receipts.c.ns_declaration_id.is_not(None), receipts.c.title_name.in_(titles))
-    return case((conflict, "ns_duplicate"), else_=receipts.c.match_status)
+    return case((or_(*conflicts), "ns_duplicate"), else_=receipts.c.match_status)
 
 
 def scope_heads(connection, filters):
     """先应用票面筛选，再对有效候选判定实时业务归属。"""
-    query = select(receipts.c.declaration_no, receipts.c.title_name).where(*_conditions(filters))
+    query = select(receipts.c.declaration_no, receipts.c.title_name, receipts.c.match_status).where(
+        *_conditions(filters)
+    )
     return list(connection.execute(query).mappings())
 
 

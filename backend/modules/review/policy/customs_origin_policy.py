@@ -2,6 +2,7 @@
 
 from backend.core.names import normalize_name
 
+SHARED_TITLES = {"上海绎色数码科技有限公司", "上海绎视数码科技有限公司"}
 ECOMMERCE_TITLES = {
     "上海毅烁供应链管理有限公司": "毅烁",
     "上海泽尔电子商务有限公司": "泽尔",
@@ -12,8 +13,20 @@ def ecommerce_title(title):
     return normalize_name(title) in ECOMMERCE_TITLES
 
 
+def title_visible(title, business_line):
+    name = normalize_name(title)
+    return name in SHARED_TITLES or (name in ECOMMERCE_TITLES) == (business_line == "ecommerce")
+
+
+def shared_pending(title, origin):
+    """共用抬头只扩大待核实回执的可见范围，不赋予任何一端审核权。"""
+    return origin.get("businessLine") == "" and normalize_name(title) in SHARED_TITLES
+
+
 def receipt_origin(title, origin):
     """指定抬头固定走电商；找不到唯一有效物流单时保留待匹配或冲突状态。"""
+    if shared_pending(title, origin):
+        return {**origin, "sourceLabel": "来源待核实"}
     short_name = ECOMMERCE_TITLES.get(normalize_name(title))
     if origin["sourceSystem"] == "logistics" or not short_name:
         return origin
@@ -37,10 +50,8 @@ def receipt_origin(title, origin):
 
 
 def approval_origin_reason(origin, ns_id):
-    # 电商（物流来源）明细比对已接入，海关审核在本阶段放开；不再因来源归属直接拒绝。
-    if origin["sourceSystem"] == "ambiguous" or (
-        origin["businessLine"] == "ecommerce" and origin["sourceSystem"] != "logistics"
-    ):
+    # 双端可见的待核实回执也必须先匹配到唯一来源。
+    if origin["sourceSystem"] in ("ambiguous", "unresolved"):
         return origin["sourceReason"]
     if origin["sourceSystem"] == "ns" and origin["sourceId"] != ns_id:
         return "报关来源归属已变化，请刷新后核对"
