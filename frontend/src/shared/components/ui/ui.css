@@ -437,132 +437,6 @@ button.ui-metric:focus-visible {
   background: var(--color-primary-soft);
 }
 
-/* StageTabs：流程分区条 */
-.ui-stages {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.8fr) minmax(0, 6fr);
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-.ui-stages__list {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ui-stages__list:only-child {
-  grid-column: 1 / -1;
-}
-.ui-stages__list li {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  border-left: 1px solid var(--color-border);
-}
-/* 阶段之间的箭头：画在下一个阶段的左边线上；终态前用实线分隔，不画箭头 */
-.ui-stages__list li:not(:first-child):not([data-terminal])::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: -6px;
-  z-index: 1;
-  width: 10px;
-  height: 10px;
-  border-top: 1px solid var(--color-border);
-  border-right: 1px solid var(--color-border);
-  background: var(--color-surface);
-  transform: translateY(-50%) rotate(45deg);
-}
-.ui-stages__list li[data-terminal] {
-  border-left: 1px dashed var(--color-input-border);
-}
-.ui-stages__total,
-.ui-stages__item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 0;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-.ui-stages__total {
-  background: var(--color-primary-soft);
-}
-.ui-stages__item:hover {
-  background: color-mix(in srgb, var(--color-primary-soft) 55%, var(--color-surface));
-}
-.ui-stages__total[aria-pressed="true"],
-.ui-stages__item[aria-pressed="true"] {
-  background: var(--color-primary-soft);
-  box-shadow: inset 0 -3px 0 var(--color-primary);
-}
-.ui-stages__total:focus-visible,
-.ui-stages__item:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-.ui-stages__label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.ui-stages__label b {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--color-canvas);
-  font-size: 10px;
-  font-weight: 600;
-}
-.ui-stages__total .ui-stages__label {
-  color: var(--color-primary-strong);
-}
-[aria-pressed="true"] > .ui-stages__label {
-  color: var(--color-primary);
-}
-[aria-pressed="true"] > .ui-stages__label b {
-  background: var(--color-primary);
-  color: var(--color-surface);
-}
-.ui-stages strong {
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.ui-stages__total strong {
-  color: var(--color-primary-strong);
-}
-.ui-stages__item[data-empty] strong {
-  color: var(--color-muted);
-}
-.ui-stages__hint {
-  color: var(--color-muted);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
 /* Progress */
 .ui-progress {
   --ui-progress: var(--color-primary);
@@ -1206,35 +1080,11 @@ button.ui-metric:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-stages__total,
-  .ui-stages__item {
-    transition: none;
-  }
   .ui-skeleton__row span {
     animation: none;
   }
   button.ui-metric {
     transition: none;
-  }
-}
-@media (max-width: 1100px) {
-  .ui-stages {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ui-stages__list {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .ui-stages__list li {
-    border-top: 1px solid var(--color-border);
-  }
-  .ui-stages__list li::before {
-    display: none;
-  }
-}
-@media (max-width: 760px) {
-  .ui-stages__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {

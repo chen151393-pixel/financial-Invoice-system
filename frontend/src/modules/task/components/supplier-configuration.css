@@ -65,8 +65,7 @@
   min-height: 34px;
   align-items: center;
 }
-.supplier-configuration__group-control,
-.supplier-configuration__group-meta {
+.supplier-configuration__group-control {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -76,10 +75,6 @@
   flex: 1 1 240px;
   min-width: 0;
   max-width: none;
-}
-.supplier-configuration__group-meta {
-  align-items: center;
-  justify-content: space-between;
 }
 .supplier-configuration__notifications {
   padding-bottom: var(--space-control);
@@ -151,9 +146,6 @@
 }
 .supplier-configuration-dialog .supplier-configuration__actions button[type="submit"] {
   min-width: 100px;
-}
-.supplier-configuration__picker {
-  padding-bottom: var(--space-control);
 }
 .supplier-configuration > .ui-card__content {
   display: grid;

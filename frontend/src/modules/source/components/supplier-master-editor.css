@@ -1,0 +1,9 @@
+.supplier-master-editor .ui-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.supplier-master-editor .ui-field input {
+  width: 100%;
+}

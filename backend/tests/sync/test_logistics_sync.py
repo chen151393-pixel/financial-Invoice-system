@@ -210,6 +210,7 @@ def test_full_schedule_includes_old_loading_date_and_repeated_scan_only_marks_se
             assert flow.calls[-1].url.params == httpx.QueryParams({"limit": "20"})
             result = flow.jobs.list("admin", 1, 20)["items"][0]["result"]
             assert result["created"] == result["updated"] == result["missing"] == 0
+            assert result["unchanged"] == 1
             assert result["invoicingFailed"] == 1
     finally:
         event.remove(flow.context.engine, "before_cursor_execute", capture)
@@ -226,9 +227,12 @@ def test_same_version_refresh_keeps_formal_history_and_reconciles_disappearance(
     raw = record()
     run(flow, [raw])
     raw["rows"][0]["sources"] = [{"packingLineId": "new-source"}]
-    assert run(flow, [raw])["result"]["updated"] == 1
-    assert run(flow, [raw])["result"]["updated"] == 0
-    assert run(flow, [])["result"]["missing"] == 1
+    changed = run(flow, [raw])["result"]
+    assert (changed["updated"], changed["unchanged"]) == (1, 0)
+    repeated = run(flow, [raw])["result"]
+    assert (repeated["updated"], repeated["unchanged"]) == (0, 1)
+    disappeared = run(flow, [])["result"]
+    assert (disappeared["missing"], disappeared["unchanged"]) == (1, 0)
     assert run(flow, [])["result"]["missing"] == 0
     head = flow.sources.list("admin", "", 1, 20)["items"][0]
     detail = flow.sources.detail("admin", head["id"])

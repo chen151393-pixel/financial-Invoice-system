@@ -40,6 +40,7 @@ export type LogisticsJob = {
     created: number;
     updated: number;
     missing: number;
+    unchanged?: number;
     invoicingFailed?: number;
     invoicingIssues?: {
       pageNo: number;

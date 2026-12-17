@@ -6,14 +6,9 @@ export function SupplierOwnersRedirect() {
   const next = new URLSearchParams({
     businessLine: params.get("businessLine") === "ecommerce" ? "ecommerce" : "trade",
   });
-  const fields: Record<string, string> = {
-    supplierName: "supplierName",
-    page: "page",
-    pageSize: "pageSize",
-  };
-  for (const [key, target] of Object.entries(fields)) {
+  for (const key of ["supplierName", "page", "pageSize"]) {
     const value = params.get(key);
-    if (value) next.set(target, value);
+    if (value) next.set(key, value);
   }
   const status = params.get("status");
   if (status === "assigned" || status === "unassigned") next.set("status", status);

@@ -5,22 +5,26 @@ PHASES = {"queued": "排队中", "running": "拉取中", "completed": "完整完
 
 
 def job_view(row):
-    result = row["result"] or {}
+    is_final = row["protocol"] == "customs-final-v2"
+    result = row["result"]
+    if row["phase"] == "completed" and is_final and result is not None:
+        # 失效资料未被本轮读到，开票诊断可与新增、更新或未变更重叠。
+        result = {**result, "unchanged": max(0, row["read_count"] - result["created"] - result["updated"])}
     return {
         "requestId": row["request_id"],
         "protocol": row["protocol"],
-        "protocolLabel": "两表最终版" if row["protocol"] == "customs-final-v2" else "旧回传轮次",
+        "protocolLabel": "两表最终版" if is_final else "旧回传轮次",
         "containerNo": row["container_no"],
         "startDate": row["start_date"],
         "endDate": row["end_date"],
         "phase": row["phase"],
         "statusLabel": "部分资料缺少开票来源"
-        if row["phase"] == "completed" and result.get("invoicingFailed")
+        if row["phase"] == "completed" and result and result.get("invoicingFailed")
         else PHASES[row["phase"]],
         "triggerLabel": "定时" if row["trigger_type"] == "schedule" else "手动",
         "pages": row["page_count"],
         "read": row["read_count"],
-        "result": row["result"],
+        "result": result,
         "error": row["error"],
         "createdAt": row["created_at"].isoformat() + "Z",
         "finishedAt": row["finished_at"].isoformat() + "Z" if row["finished_at"] else None,

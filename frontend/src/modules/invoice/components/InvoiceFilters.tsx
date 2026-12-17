@@ -86,7 +86,7 @@ export function InvoiceFilters({
         <Field label="账套">
           <select
             value={draft.account}
-            disabled={accounts?.loading || (!accounts?.items.length && !!accounts?.error)}
+            disabled={accounts?.loading || !accounts?.items.length}
             onChange={(event) => onChange({ ...draft, account: event.target.value })}
           >
             <option value="">{accounts?.loading ? "正在读取账套…" : "全部账套"}</option>

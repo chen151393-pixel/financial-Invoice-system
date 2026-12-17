@@ -62,8 +62,15 @@ const columns: Column<LogisticsJob>[] = [
     header: "新增 / 更新 / 失效 / 开票资料失败",
     width: "21%",
     align: "right",
-    render: (row) =>
-      row.result ? `${row.result.created} / ${row.result.updated} / ${row.result.missing} / ${row.result.invoicingFailed ?? 0}` : "—",
+    render: ({ result }) =>
+      result ? (
+        <>
+          {result.created} / {result.updated} / {result.missing} / {result.invoicingFailed ?? 0}
+          {!!result.unchanged && <small>已存在，内容未变更 {result.unchanged} 份</small>}
+        </>
+      ) : (
+        "—"
+      ),
   },
   {
     key: "issues",

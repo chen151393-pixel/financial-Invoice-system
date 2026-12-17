@@ -32,11 +32,11 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 | --- | --- | --- |
 | `/login`、`/settings/access`、`/settings/access/roles` | 飞书登录与应急管理员登录；人员角色授权、页面权限配置、菜单与接口访问校验 | 会话保存在单进程内存中；页面访问与具体业务操作权限分开，部署前须执行 `0041_identity_role_pages` 迁移 |
 | `/sync/ns` | NS 手动分页读取、持久保存记录及每日定时回扫计划 | 手动整段翻页仍由页面推进；按创建日期回扫，修改时间增量游标未启用；计划启用与真实范围验收另行核实，见 [sync](backend/modules/sync/README.md) |
-| `/workbench`（默认首页） | [总体工作台](docs/invoice-workbench.md)：关键指标、业务流程分布、待办处理、供应商待收金额与已开票趋势 | 仅汇总已入库数据，口径见页面说明；超期暂不展示 |
+| `/workbench`（默认首页） | [总体工作台](docs/invoice-workbench.md)：关键指标、业务流程分布、待办处理、供应商待收金额与已开票趋势 | 汇总已入库数据；供应商待收排行按统计口径标示等待超期 |
 | `/settlement/overview` | [收汇总览](backend/modules/settlement/README.md#收汇总览2026-11-19)：应收、客户实收、未收金额及香港中转 / 直接收汇拆分，按币种和收货人查询 | 累计已登记数据；香港汇回不重复计入客户实收，手续费单列，不代表订单收齐或结汇状态 |
 | `/review`（原 `/finance-reconciliation`） | NS 同步后后台计算并保存申报幅度，列表直接查询快照并在数据库分页；整单人工审核冻结开票口径 | 来源变化后需重新审核；后台更新中显示提示，部署补算见 [review 说明](backend/modules/review/README.md#后台计算与数据库分页2026-10-27) |
 | `/tasks`（原 `/invoice-followup`、`/tasks/board`） | 统一节点式开票跟进、合并任务面板且流程默认展开；海关与财务审核均通过后自动按供应商×采购公司×币种生成任务、审核后只读 NS、本地生成 Excel 合同并归档到共享盘、供应商群配置、通知版本和人工发送登记 | 收票进度由发票比对通过的分配自动汇总，完成后任务自动结束；已接入企微群发提交与回执，仍需群主确认；默认关闭，启用前须完成定向验收 |
-| `/suppliers`、`/suppliers/owners`（兼容跳转）、`/suppliers/external-groups` | 六类供应商筛选；同页维护通知、企微群和负责人；电商可新增、更换或取消抬头分工；保留分工历史与批量维护 | 电商抬头分工维护需迁移 `0090_task_owner_title_changes`；同名不同线分别维护 |
+| `/suppliers`（`/suppliers/owners` 兼容跳转） | 六类供应商筛选；同页维护通知、企微群和负责人；电商可新增、更换或取消抬头分工；保留分工历史与批量维护 | 电商抬头分工维护需迁移 `0090_task_owner_title_changes`；同名不同线分别维护 |
 | `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，附件尚未接入 |
 | `/matching`、`/matching/:invoiceId` | 比对建议审核队列、逐项比对、人工通过 / 驳回 / 取消、人工分配、版本复核与原子替换；通过后自动更新任务收票进度 | 子采购币种待核实时不能通过；不写 NS |
 

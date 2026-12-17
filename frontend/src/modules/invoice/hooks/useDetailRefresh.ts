@@ -6,7 +6,11 @@ import type { DetailAction, DetailRun } from "../api/detail-refresh";
 const STORAGE_KEY = "invoice-detail-refresh-request";
 export function useDetailRefresh(ids: string[], onSaved: () => void) {
   const scope = ids.join(",");
-  const [permissions, setPermissions] = useState<{ scope: string; rows: DetailAction[] } | null>(null);
+  const [permissions, setPermissions] = useState<{
+    scope: string;
+    rows: DetailAction[];
+    error?: string;
+  } | null>(null);
   const [selection, setSelection] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,15 +39,23 @@ export function useDetailRefresh(ids: string[], onSaved: () => void) {
           if (data.latest?.status === "running") setRun(data.latest);
         })
         .catch((cause: unknown) => {
-          if (active) setError(cause instanceof Error ? cause.message : "补拉权限读取失败");
+          if (!active) return;
+          if (cause instanceof HttpError && cause.status === 403) {
+            setPermissions({ scope, rows: [] });
+            return;
+          }
+          setPermissions({
+            scope,
+            rows: [],
+            error: cause instanceof Error ? cause.message : "补拉权限读取失败",
+          });
         });
     return () => {
       active = false;
     };
   }, [scope, version]);
-  const actions = Object.fromEntries(
-    (permissions?.scope === scope ? permissions.rows : []).map((row) => [row.invoiceId, row]),
-  );
+  const currentPermissions = permissions?.scope === scope ? permissions : null;
+  const actions = Object.fromEntries((currentPermissions?.rows ?? []).map((row) => [row.invoiceId, row]));
   const selected = selection.scope === scope ? selection.ids : [];
   function select(id: string, checked: boolean) {
     setSelection({ scope, ids: checked ? [...selected, id] : selected.filter((value) => value !== id) });
@@ -107,7 +119,7 @@ export function useDetailRefresh(ids: string[], onSaved: () => void) {
     // 勾选是列表的通用选择（补拉商品明细、批量重新匹配共用），不受补拉权限限制；补拉时只提交其中允许的发票
     selectAll: (checked: boolean) => setSelection({ scope, ids: checked ? ids : [] }),
     busy,
-    error,
+    error: error || currentPermissions?.error || "",
     run,
     pending,
     blocked: busy || Boolean(pending) || run?.status === "running",

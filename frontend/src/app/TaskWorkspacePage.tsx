@@ -5,7 +5,6 @@ import { useSession } from "../modules/identity/session-context";
 import { AppFrame } from "./WorkspaceFrame";
 import { navigation } from "./navigation";
 import { paths } from "./paths";
-import { SupplierOwnersRedirect } from "./SupplierOwnersRedirect";
 import { useViewNavigate } from "./useViewNavigate";
 import { saveSupplierMaster } from "../modules/source/api/supplier-api";
 import type { SupplierMasterEditorProps } from "../modules/task/pages/SupplierGroupsPage";
@@ -40,8 +39,7 @@ export default function TaskWorkspacePage() {
       : params.get("businessLine") === "trade"
         ? "trade"
         : "all";
-  const ownerPage = useMatch(paths.supplierOwners) !== null;
-  const groupsPage = useMatch(paths.supplierGroups) !== null || ownerPage;
+  const groupsPage = useMatch(paths.supplierGroups) !== null;
   const { taskId } = useParams();
   const supplierTask = useMatch(`${paths.supplierTasks}/:taskId`) !== null;
   const boardParams = new URLSearchParams(params);
@@ -59,23 +57,19 @@ export default function TaskWorkspacePage() {
         ) : undefined
       }
       description={
-        ownerPage
-          ? "按业务归属、供应商与采购抬头维护负责人，保留人员变更历史"
-          : groupsPage
-            ? "维护当前业务端的供应商、采购负责人、企微开票群和通知设置"
-            : taskId
-              ? user?.activeLine === "ecommerce"
-                ? "预览子采购合同、通知供应商、跟进收票和合同回签"
-                : "按任务当前节点处理合同归档、通知供应商、收票与补资料"
-              : user?.activeLine === "ecommerce"
-                ? "合同随开票通知生成，按当前节点跟进通知、收票与回签"
-                : "按任务当前节点跟进合同归档、通知供应商、收票与补资料，等待最久的任务排在最前"
+        groupsPage
+          ? "维护当前业务端的供应商、采购负责人、企微开票群和通知设置"
+          : taskId
+            ? user?.activeLine === "ecommerce"
+              ? "预览子采购合同、通知供应商、跟进收票和合同回签"
+              : "按任务当前节点处理合同归档、通知供应商、收票与补资料"
+            : user?.activeLine === "ecommerce"
+              ? "合同随开票通知生成，按当前节点跟进通知、收票与回签"
+              : "按任务当前节点跟进合同归档、通知供应商、收票与补资料，等待最久的任务排在最前"
       }
     >
       <Suspense fallback={<Skeleton rows={5} label="正在加载页面…" />}>
-        {ownerPage ? (
-          <SupplierOwnersRedirect />
-        ) : groupsPage ? (
+        {groupsPage ? (
           <SupplierGroupsPage
             key={supplierScope}
             renderMasterEditor={(props: SupplierMasterEditorProps) =>

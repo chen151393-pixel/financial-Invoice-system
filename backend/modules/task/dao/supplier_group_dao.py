@@ -14,7 +14,10 @@ def by_supplier(connection, supplier_id, *, lock=False):
 
 
 def by_suppliers(connection, supplier_ids):
-    query = select(supplier_groups).where(supplier_groups.c.supplier_id.in_(supplier_ids))
+    """档案查询传入 None 时读取全部群绑定；空供应商列表仍返回空结果。"""
+    query = select(supplier_groups)
+    if supplier_ids is not None:
+        query = query.where(supplier_groups.c.supplier_id.in_(supplier_ids))
     return {row["supplier_id"]: dict(row) for row in connection.execute(query).mappings()}
 
 
@@ -47,41 +50,6 @@ def page(connection, *, status, keyword, supplier_ids, offset, limit, scope_ids=
         .limit(limit)
     )
     return total, [dict(row) for row in connection.execute(query).mappings()]
-
-
-def supplier_ids(connection, *, enabled=None, keyword="", group_names=(), owners=()):
-    query = select(supplier_groups.c.supplier_id)
-    if enabled is not None:
-        query = query.where(supplier_groups.c.enabled.is_(enabled))
-    if group_names:
-        query = query.where(
-            or_(*(supplier_groups.c.group_name.contains(term, autoescape=True) for term in group_names))
-        )
-    if owners:
-        query = query.where(
-            or_(
-                *(
-                    column.contains(term, autoescape=True)
-                    for term in owners
-                    for column in (supplier_groups.c.owner_name, supplier_groups.c.owner_userid)
-                )
-            )
-        )
-    if keyword:
-        query = query.where(
-            or_(
-                *(
-                    column.contains(keyword, autoescape=True)
-                    for column in (
-                        supplier_groups.c.group_name,
-                        supplier_groups.c.chat_id,
-                        supplier_groups.c.owner_name,
-                        supplier_groups.c.owner_userid,
-                    )
-                )
-            )
-        )
-    return list(connection.execute(query).scalars())
 
 
 def insert_group(connection, values, now):

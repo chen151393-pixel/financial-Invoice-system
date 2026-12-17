@@ -9,6 +9,7 @@ import { SidebarExpansionProvider } from "../shared/components/Sidebar";
 import { homePath, legacyPaths, paths, type View } from "./paths";
 import { WorkspaceLoading } from "./WorkspaceLoading";
 import { RouteErrorPage } from "./RouteErrorPage";
+import { SupplierOwnersRedirect } from "./SupplierOwnersRedirect";
 
 // 各页面按需加载；新增页面只在这里登记路由。
 const WorkbenchWorkspacePage = lazy(() => import("./WorkbenchWorkspacePage"));
@@ -156,7 +157,7 @@ export const router = createBrowserRouter([
           },
           {
             path: paths.supplierOwners,
-            element: page("supplier-profiles", "供应商人员关联", <TaskWorkspacePage />),
+            element: page("supplier-profiles", "供应商档案", <SupplierOwnersRedirect />),
           },
           { path: legacyPaths.taskBoard, element: <TaskBoardRedirect /> },
           {

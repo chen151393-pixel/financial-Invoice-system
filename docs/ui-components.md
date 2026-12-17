@@ -47,7 +47,6 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 | `MetricCard` / `MetricGrid`                          | 指标卡与栅格                 | `featured` 主色主指标（一屏最多一个；`true` 浅主色底，`"solid"` 主色实底白字，用于总览页头号指标）；`badge` 右上角标签（如财务 / 采购）；`delta.tone` 由调用方按业务含义指定（`warning` 为需关注）；`onSelect`+`selected` 时作为筛选按钮；可带 `sparkline`、`footer` |
 | `StatCard` / `StatGrid`                              | 概况卡与栅格                 | 一个字的图块 + 标签 + 数值 + 说明；`tone`：neutral / warning（积压提醒）/ primary（合计）；`compact` 一行排开多张；`onSelect`+`selected` 作筛选；`StatGrid min` 设最小列宽 |
 | `Badge`                                              | 状态徽标                     | `tone`：warning 待处理、info 等外部、progress 部分完成、success 已完成、danger 失败/阻塞、neutral 已替代                                     |
-| `StageTabs`                                          | 流程分区条                   | 按流程顺序横排各阶段（数量 + 说明），阶段间箭头连接，左侧可放合计；`terminal` 终态不画箭头；窄屏换行为多列                                   |
 | `Tabs`                                               | 下划线标签                   | 同一区域的状态筛选或视图切换（全部 / 待审核 / 审核通过），可带计数；放在卡片顶部时由页面去掉自身底线                                         |
 | `Segmented`                                          | 2–7 个互斥选项               | 如近 7 天 / 近 30 天、节点切换，可带计数                                                                                                     |
 | `Progress`                                           | 进度条                       | `width` 为后端 0–100 展示宽度，`text` 为后端实际值文本                                                                                       |
@@ -76,17 +75,7 @@ import { Card, CardHeader, CardContent, MetricCard, MetricGrid, Badge } from "..
 
 `DataTable` 默认外观不变；`density="compact"` 使用 12px 正文与紧凑单元格留白，`rowTone(row)` 返回 `"accent"` 时使用项目浅蓝对照底色。调用方同时提供来源文字，不能只用底色区分。列宽与数值对齐仍由 `columns` 控制，顺序由后端数据决定。
 
-## 首个使用者
-
 `DataTable` 可选 `maxHeight` 接受 CSS 最大高度（数字按 px 或 CSS 字符串），开启表内纵向滚动和固定表头；横向与纵向共用一个可键盘聚焦的滚动区域。不传时沿用原有布局。
-
-开票跟进 `/tasks`（原采购开票任务台，`frontend/src/modules/task/pages/TaskBoardPage.tsx`）：`StatCard`（节点卡，2026-10-27 起替代 `StageTabs`）、`Card`+`CardHeader`+`FilterBar embedded`（列表卡片）、`Badge`+`Stepper`+`Progress`+`Alert`（每个任务的状态与默认展开流程）、`Skeleton`/`EmptyState`/`ErrorState`、`Pagination`。旧 `/tasks/board` 重定向到 `/tasks`。
-
-## 验证
-
-以下为历史验证记录，涉及的组件展示页已于 2026-10-28 移除。
-
-2026-10-25 在本地隔离 SQLite（合成数据）预览：`/ui-kit` 与 `/tasks/board` 在 1440px 与 375px 下检查，无页面横向溢出；任务台节点筛选与地址同步、来源变化提示、已完成分区可用。未做浏览器以外的视觉回归基线；暗色模式未适配（项目当前无暗色主题）。
 
 ## 2026-10-27 补充
 

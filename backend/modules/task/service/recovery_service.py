@@ -33,7 +33,7 @@ READ_ERROR = "应收看板读取失败，请稍后重试"
 
 
 def current_owners(records, today):
-    """{供应商: 今天已生效的最新负责人}；记录已按生效日期、ID 升序，历史抬头维度自动取最新。"""
+    """读取今天已生效的供应商默认分工；记录已按生效日期、ID 升序。"""
     owners = {}
     for row in records:
         if not row.get("purchase_title") and row["effective_date"] <= today:

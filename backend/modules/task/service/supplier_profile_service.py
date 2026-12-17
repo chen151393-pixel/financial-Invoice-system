@@ -37,7 +37,7 @@ class SupplierProfileService:
                 owner_map = {}
                 for item in owner_rows:
                     owner_map.setdefault(item.supplierId, []).append(item)
-                index = procurement.load(connection, owner_rows)
+                index = procurement.load(connection)
                 included = (
                     procurement.matching(
                         index,
@@ -108,22 +108,17 @@ class SupplierProfileService:
             counts=counts,
         )
 
-    def _counts(self, account, business_line="trade", assigned=(), index=None):
+    def _counts(self, account, business_line, assigned, index):
         """概况计数：只数来源中有效的供应商（ID 集合交给来源门面过滤后计数）。"""
-        with self.engine.connect() as connection:
-            bound = supplier_group_dao.supplier_ids(connection)
-            notify_off = supplier_setting_dao.disabled_ids(connection)
-        if index is not None:
-            bound, notify_off = index["bound"], index["muted"]
 
         def total(**scope):
             return self.directory.suppliers(account, "", 1, 1, business_line=business_line, **scope)["total"]
 
         return {
             "all": total(),
-            "bound": total(include_ids=bound),
-            "unbound": total(exclude_ids=bound),
-            "notifyOff": total(include_ids=notify_off),
+            "bound": total(include_ids=index["bound"]),
+            "unbound": total(exclude_ids=index["bound"]),
+            "notifyOff": total(include_ids=index["muted"]),
             "assigned": total(include_ids=assigned),
             "unassigned": total(exclude_ids=assigned),
         }
