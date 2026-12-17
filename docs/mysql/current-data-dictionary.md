@@ -216,7 +216,7 @@ flowchart LR
 | `ns_account`     | `VARCHAR(100)`    | 否   | —                    | NS 账套标识，用于隔离正式、沙箱等来源                       |
 | `record_type`    | `VARCHAR(100)`    | 否   | —                    | NS 原始记录类型；关联依据使用 relation_evidence             |
 | `ns_internal_id` | `VARCHAR(190)`    | 否   | —                    | NS 来源身份；与账套组合识别记录。公司身份可能带记录类型前缀 |
-| `payload`        | `JSON`            | 否   | —                    | 未经业务投影的来源正文或关联依据 JSON，供追溯               |
+| `payload`        | `JSON`            | 否   | —                    | 来源业务原值及关联重建依据 JSON，供追溯                       |
 | `payload_sha256` | `CHAR(64)`        | 否   | —                    | 原始内容 SHA-256；相同来源身份及摘要不重复存储              |
 | `fetched_at`     | `DATETIME(6)`     | 否   | —                    | 取得该原始数据的时间，UTC                                   |
 | `created_at`     | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录创建时间，UTC                                       |
@@ -247,7 +247,6 @@ flowchart LR
 | `company_id`           | `BIGINT UNSIGNED` | 是   | —                    | 采购公司本地主键，指向 source_companies.id                                                |
 | `currency`             | `VARCHAR(20)`     | 是   | —                    | 业务币种代码，例如 CNY；不是汇率                                                          |
 | `total_amount`         | `DECIMAL(24, 6)`  | 是   | —                    | 来源单头的整单金额；不能与行金额重复累加                                                  |
-| `source_status`        | `VARCHAR(100)`    | 是   | —                    | NS 原始业务状态，与本系统审核、任务状态分开                                               |
 | `source_modified_at`   | `DATETIME(6)`     | 是   | —                    | 来源系统修改时间，用于识别旧版本                                                          |
 | `ns_created_at`        | `DATETIME(6)`     | 是   | —                    | NS 报关单创建时间（created），UTC；归档月份按中国时间取（迁移 0027）                     |
 | `synced_at`            | `DATETIME(6)`     | 否   | —                    | 本次成功保存来源数据的时间，UTC                                                           |
@@ -401,7 +400,6 @@ flowchart LR
 | `unit_price`           | `DECIMAL(24, 8)`  | 是   | —                    | 子采购含税单价；NS ratewithrate 是单价，不是汇率                          |
 | `amount`               | `DECIMAL(24, 6)`  | 是   | —                    | 该行金额；采购审核、任务分配使用含税口径，来源缺失保留 NULL               |
 | `amount_status`        | `VARCHAR(24)`     | 否   | matched              | 金额来源状态：matched 已取得；source_missing 来源缺失；不表示发票匹配通过 |
-| `parent_line_id`       | `BIGINT UNSIGNED` | 是   | —                    | 母采购行本地主键，指向 source_parent_order_lines.id                       |
 | `is_active`            | `BOOL`            | 否   | 1                    | 当前是否有效；停用保留历史记录，不物理删除                                |
 | `created_at`           | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录创建时间，UTC                                                     |
 | `updated_at`           | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录最后更新时间，UTC；由 DAO 更新                                    |
@@ -410,7 +408,6 @@ flowchart LR
 
 - 主键：`id`。
 - 唯一约束 `uq_source_purchase_line`：`(purchase_order_id, source_line_key)`。
-- 数据库外键：`parent_line_id` → `source_parent_order_lines.id`。
 - 数据库外键：`purchase_order_id` → `source_purchase_orders.id`。
 - 数据库检查：`amount_status IN ('matched','source_missing')`。
 
@@ -883,7 +880,7 @@ flowchart LR
 | `source`         | `VARCHAR(24)`     | 否   | —                    | 数据来源；具体取值见本表说明                                               |
 | `lemon_account`  | `VARCHAR(100)`    | 否   | —                    | 柠檬云来源账套命名空间；当前 Excel 固定为 lemon，不能直接视为任意 API 账套 |
 | `external_id`    | `VARCHAR(190)`    | 否   | —                    | 外部来源记录 ID；原始 Excel 记录使用发票去重键，票头 API ID 可为空         |
-| `payload`        | `JSON`            | 否   | —                    | 未经业务投影的来源正文或关联依据 JSON，供追溯                              |
+| `payload`        | `JSON`            | 否   | —                    | 发票来源身份、金额和税率等业务原值 JSON，供核对                                |
 | `payload_sha256` | `CHAR(64)`        | 否   | —                    | 原始内容 SHA-256；相同来源身份及摘要不重复存储                             |
 | `fetched_at`     | `DATETIME(6)`     | 否   | —                    | 取得该原始数据的时间，UTC                                                  |
 | `created_at`     | `DATETIME(6)`     | 否   | CURRENT_TIMESTAMP(6) | 本地记录创建时间，UTC                                                      |
@@ -1582,10 +1579,12 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `review_status` | `VARCHAR(24)` | 审核状态：pending 或 approved |
 | `source_changed` | `BOOLEAN` | 来源是否变化且需要重审 |
 | `approved_at` | `DATETIME` | 有效审核时间，UTC；用于北京时间自然月统计 |
-| `margin_alert` | `BOOLEAN` | 是否有报关行采购单价超出人民币容差 |
+| `margin_alert` | `BOOLEAN` | 兼容早期混合告警的展示字段 |
+| `margin_negative` | `BOOLEAN` | 独立申报幅度异常标记，空值兼容尚未回填的历史快照 |
+| `unit_mismatch` | `BOOLEAN` | 独立单位不一致标记，空值兼容尚未回填的历史快照 |
 | `auto_eligible` | `BOOLEAN` | 是否满足自动审核预判条件；不代表自动批准 |
 | `search_text` | `TEXT` | CD、报关单号、PL、子采购单号和品名搜索文本 |
-| `payload` | `TEXT` | 完整展示快照 JSON；含逐行幅度、状态、原因和人民币单价 |
+| `payload` | `LONGTEXT` | 完整展示快照 JSON，包含行级金额和审核计算明细 |
 | `calculated_at` | `DATETIME` | 后台计算时间，UTC |
 | `created_at` | `DATETIME` | 本地记录创建时间，UTC |
 | `updated_at` | `DATETIME` | 本地记录最后更新时间，UTC；由 DAO 更新 |

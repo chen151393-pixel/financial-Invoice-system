@@ -20,22 +20,16 @@ LABELS = {
 }
 
 
-def match_status(display_status, allocations, active_item_count):
-    """display_status：发票票面展示状态；allocations：该发票的全部分配；返回
-    {status, label, proposed, confirmed, best_confidence}。"""
-    proposed = [row for row in allocations if row["status"] == "proposed"]
-    confirmed_items = {
-        row["invoice_item_id"]
-        for row in allocations
-        if row["status"] == "confirmed" and row["verification_status"] == "valid"
-    }
-    if any(row["status"] == "confirmed" and row["verification_status"] != "valid" for row in allocations):
+def match_status(
+    display_status, active_item_count, *, proposed=0, confirmed=0, needs_review=False, best_confidence=None
+):
+    if needs_review:
         status = "needs_review"
     elif display_status != "normal":
         status = "excluded"
-    elif confirmed_items and active_item_count and len(confirmed_items) >= active_item_count:
+    elif active_item_count and confirmed >= active_item_count:
         status = "confirmed"
-    elif confirmed_items:
+    elif confirmed:
         status = "partial"
     elif proposed:
         status = "proposed"
@@ -44,9 +38,7 @@ def match_status(display_status, allocations, active_item_count):
     return {
         "status": status,
         "label": LABELS[status],
-        "proposed": len(proposed),
-        "confirmed": len(confirmed_items),
-        "best_confidence": max(
-            (row["confidence"] for row in proposed if row["confidence"] is not None), default=None
-        ),
+        "proposed": proposed,
+        "confirmed": confirmed,
+        "best_confidence": best_confidence,
     }

@@ -12,7 +12,7 @@ from backend.modules.source.service.contract_service import SubpoContractSource
 from backend.modules.source.service.contract_stamp_service import ContractStampService
 from backend.modules.task.dao import task_dao, task_line_dao
 from backend.modules.task.service.ecommerce_contract_context_reader import generate_contracts
-from backend.tests.review.test_ecommerce_supplier_orders import approve_two
+from backend.tests.review.test_ecommerce_supplier_orders import OTHER_BUYER_TITLE, approve_two
 from backend.tests.source.test_contract_excel import connection, workbook
 from backend.tests.source.test_contract_excel import raw as raw
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
@@ -22,7 +22,6 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 FIRST = "上海毅烁供应链管理有限公司"
-SECOND = "另一家采购公司"
 IMAGE = "xl/media/image1.png"
 
 
@@ -48,17 +47,20 @@ def test_ecommerce_uses_each_buyer_stamp_and_unconfigured_file_has_no_template_s
         tasks = task_dao.by_ids(conn, task_ids)
         lines = task_line_dao.by_tasks(conn, task_ids)
         generated = generate_contracts(conn, ids, tasks, lines)
+    buyers = set()
     for file in generated.values():
         name = workbook(file["content"]).active["A1"].value
+        buyers.add(name)
         with ZipFile(BytesIO(file["content"])) as book:
             if name == FIRST:
                 assert file["has_stamp"] and book.read(IMAGE) == first
             else:
-                assert name == SECOND and not file["has_stamp"]
+                assert name == OTHER_BUYER_TITLE and not file["has_stamp"]
                 assert IMAGE not in book.namelist()
                 assert b"<drawing" not in book.read("xl/worksheets/sheet1.xml")
+    assert buyers == {FIRST, OTHER_BUYER_TITLE}
     old = {order_id: file["sha256"] for order_id, file in generated.items() if not file["has_stamp"]}
-    service.save(body(SECOND, second), "admin")
+    service.save(body(OTHER_BUYER_TITLE, second), "admin")
     with schema_engine.connect() as conn:
         generated = generate_contracts(conn, ids, tasks, lines)
     for order_id, digest in old.items():

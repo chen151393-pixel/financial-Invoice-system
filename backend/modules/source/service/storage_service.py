@@ -26,6 +26,7 @@ from ..dao import (
 from ..entity import SOURCE_TABLES, sales_orders
 from ..mapper.admission_filter import skip_unshipped
 from ..mapper.bundle_mapper import map_bundle
+from ..mapper.source_fields import saved_page
 from ..mapper.storage_mapper import column_value, validate_storage_config
 from ..policy.currency_policy import currency_code
 from ..policy.currency_policy import resolve as resolve_currency
@@ -82,8 +83,11 @@ class StorageService:
 
         def collect():
             nonlocal page
-            page = read_page()
-            return PlReader(self.ns, progress).collect_records(kind, page["rows"])
+            source_page = read_page()
+            reader = PlReader(self.ns, progress)
+            bundle = reader.collect_records(kind, source_page["rows"])
+            page = saved_page(source_page, kind, reader.config)
+            return bundle
 
         saved = self.save(collect, read_relations=True, progress=progress)
         return {**page, "storage": saved, "message": saved["message"]}

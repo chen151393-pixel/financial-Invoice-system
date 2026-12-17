@@ -127,6 +127,7 @@ allocations = Table(
     UniqueConstraint("active_invoice_item_id", "purchase_line_id", name="uq_matching_active_pair"),
     Index("ix_matching_purchase", "purchase_line_id", "status"),
     Index("ix_matching_invoice_item", "invoice_item_id", "status"),
+    Index("ix_matching_invoice_status", "invoice_id", "status"),
     Index("ix_matching_queue", "status", "confidence"),
     CheckConstraint("status IN ('proposed','confirmed','rejected','cancelled')", name="ck_matching_status"),
     comment="发票行与子采购行的比对与分配",

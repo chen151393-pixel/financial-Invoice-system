@@ -17,15 +17,21 @@ from ..vo.approval_progress_vo import ApprovalProgress, ApprovalStatus
 from ..vo.review_vo import ReviewState
 
 
-def read_progress(connection, targets, task_reader=None, *, finance_views=None):
+def read_progress(
+    connection, targets, task_reader=None, *, finance_views=None, refs=None, receipts=None, approvals=None
+):
     """targets 的键为返回行 ID，值为（真实报关单号，已知 NS 本地 ID）；海关回执可只提供单号。"""
     if not targets:
         return {}
     numbers = sorted({number for number, _ in targets.values() if number})
-    refs = declaration_refs_by_number(connection, numbers)
-    receipts = customs_receipt_dao.heads_by_numbers(connection, numbers)
+    if refs is None:
+        refs = declaration_refs_by_number(connection, numbers)
+    if receipts is None:
+        receipts = customs_receipt_dao.heads_by_numbers(connection, numbers)
+    if approvals is None:
+        approvals = customs_approval_dao.for_receipts(connection, [row["id"] for row in receipts.values()])
     history = defaultdict(list)
-    for row in customs_approval_dao.for_receipts(connection, [row["id"] for row in receipts.values()]):
+    for row in approvals:
         history[row["receipt_id"]].append(row)
 
     ids = {row["id"] for matches in refs.values() for row in matches}

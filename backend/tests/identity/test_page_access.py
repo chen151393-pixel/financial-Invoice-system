@@ -94,8 +94,8 @@ def test_invoice_upload_shared_with_followup_without_granting_matching(
     assert grant(admin, headers, "finance", [page]).status_code == 200
     calls = []
 
-    def upload(self, body, actor):
-        calls.append((body.files[0].filename, actor))
+    def upload(self, body, actor, *, line=None):
+        calls.append((body.files[0].filename, actor, line))
         return {"items": []}
 
     monkeypatch.setattr(InvoiceFileService, "upload", upload)

@@ -125,7 +125,6 @@ def page(connection, criteria, states=None):
         clauses.append(tasks.c.state == criteria.state)
     if states is not None:
         clauses.append(tasks.c.state.in_(states))
-    total = connection.execute(select(func.count()).select_from(tasks).where(*clauses)).scalar_one()
     rows = connection.execute(
         select(tasks)
         .where(*clauses)
@@ -133,7 +132,7 @@ def page(connection, criteria, states=None):
         .offset((criteria.page - 1) * criteria.pageSize)
         .limit(criteria.pageSize)
     ).mappings()
-    return [dict(row) for row in rows], total
+    return [dict(row) for row in rows]
 
 
 def pending(connection, stamp):

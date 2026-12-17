@@ -53,6 +53,7 @@
 
   `updated_at` 由 DAO 在每次更新时写入，不使用 MySQL 专有的 `ON UPDATE`，保证 SQLite 测试与 MySQL 行为一致。
 
+- **外部来源字段**：写入端按业务映射、重算和审计需要列出字段。可从已保存的来源行取得的重复内容以引用定位。同步历史保留结果、分页与失败依据。
 - **状态**：`VARCHAR(24)` + `CHECK`，与模块 `policy/` 中的状态机一致。
 - **外键**：模块内建外键；**跨模块只存 ID，不建外键**，一致性由 Service 在事务中校验。
 - **表选项**：`ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`（下文省略）。单号、ID 类列区分大小写。
@@ -157,7 +158,6 @@ CREATE TABLE source_parent_orders (
   company_id          BIGINT UNSIGNED NULL,
   currency            VARCHAR(20) NULL,
   total_amount        DECIMAL(24,6) NULL,
-  source_status       VARCHAR(100) NULL COMMENT 'NS 原始业务状态',
   source_modified_at  DATETIME(6) NULL,
   synced_at           DATETIME(6) NOT NULL,
   is_active           BOOL NOT NULL DEFAULT 1,
@@ -243,13 +243,11 @@ CREATE TABLE source_purchase_order_lines (
   unit_price           DECIMAL(24,8) NULL COMMENT '含税单价',
   amount               DECIMAL(24,6) NULL COMMENT '含税金额；来源缺失时为空',
   amount_status        VARCHAR(24) NOT NULL DEFAULT 'matched' COMMENT 'matched / source_missing',
-  parent_line_id       BIGINT UNSIGNED NULL,
   is_active            BOOL NOT NULL DEFAULT 1,
   -- 公共列
   PRIMARY KEY (id),
   UNIQUE KEY uq_source_purchase_line (purchase_order_id, source_line_key),
   CONSTRAINT fk_source_purchase_line_order FOREIGN KEY (purchase_order_id) REFERENCES source_purchase_orders (id),
-  CONSTRAINT fk_source_purchase_line_parent FOREIGN KEY (parent_line_id) REFERENCES source_parent_order_lines (id),
   CONSTRAINT ck_source_purchase_line_amount CHECK (amount_status IN ('matched','source_missing'))
 ) COMMENT='子采购行：开票单元';
 

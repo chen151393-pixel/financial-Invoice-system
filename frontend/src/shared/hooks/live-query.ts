@@ -63,6 +63,7 @@ export function startLiveQuery<T>({
   let timer: ReturnType<typeof setTimeout> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let loaded = false;
+  let waitingToResume = false;
   let failures = 0;
   let denied = false;
   let lastStarted = -Infinity;
@@ -75,12 +76,17 @@ export function startLiveQuery<T>({
   async function run() {
     timer = undefined;
     if (disposed || denied || controller) return;
-    if (!environment.available()) return;
+    if (!environment.available()) {
+      waitingToResume = true;
+      return;
+    }
     if (loaded && blocked()) {
+      waitingToResume = true;
       onPause(true);
       schedule(1000);
       return;
     }
+    waitingToResume = false;
     onPause(false);
     const current = new AbortController();
     controller = current;
@@ -97,6 +103,8 @@ export function startLiveQuery<T>({
         failures = 0;
         loaded = true;
         receive(value, background);
+      } else if (!disposed && (!environment.available() || (background && blocked()))) {
+        waitingToResume = true;
       }
     } catch (error) {
       if (!disposed && (!current.signal.aborted || timedOut)) {
@@ -118,15 +126,18 @@ export function startLiveQuery<T>({
   function wake() {
     if (disposed || denied) return;
     if (!environment.available() || (loaded && blocked())) {
+      waitingToResume = true;
       onPause(true);
       controller?.abort();
       if (timer !== undefined) environment.cancel(timer);
       timer = undefined;
       // 暂停期间低频检查本地 UI 状态，不发送网络请求。
       if (environment.available()) schedule(1000);
-    } else if (!controller) {
-      // 聚焦、上线、恢复可见等事件合并；不在同一帧发出多个请求。
-      schedule(Math.max(250, lastStarted + 1000 - environment.now(), retryAt - environment.now()));
+    } else if (waitingToResume && !controller) {
+      // 仅从暂停恢复时提前重读；普通聚焦事件沿用已经安排的轮询。
+      waitingToResume = false;
+      const now = environment.now();
+      schedule(Math.max(250, lastStarted + 1000 - now, retryAt - now));
     }
   }
   const unsubscribe = environment.subscribe(wake);

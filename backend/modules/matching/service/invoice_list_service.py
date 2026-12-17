@@ -5,8 +5,6 @@
 这也是升级为匹配状态投影表（方案 C）的信号。
 """
 
-from collections import defaultdict
-
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.errors import ApiError
@@ -46,12 +44,14 @@ class InvoiceListService:
             batch = read_invoice_status_scope(connection, filters, before_id=before)
             if not batch:
                 break
-            allocations = defaultdict(list)
-            for row in allocation_dao.by_invoices(connection, [invoice["id"] for invoice in batch]):
-                allocations[row["invoice_id"]].append(row)
+            aggregates = allocation_dao.match_counts_by_invoice(
+                connection, [invoice["id"] for invoice in batch]
+            )
             for invoice in batch:
                 result = match_status(
-                    invoice["display_status"], allocations[invoice["id"]], invoice["active_item_count"]
+                    invoice["display_status"],
+                    invoice["active_item_count"],
+                    **aggregates.get(invoice["id"], {}),
                 )
                 judged[invoice["id"]] = result
                 counts["all"] += 1

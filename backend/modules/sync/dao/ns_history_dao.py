@@ -1,10 +1,50 @@
 """合并当前身份手动分页、当前账套计划批次（可选再合并柠檬云发票批次），在数据库中排序、筛选和分页。"""
 
-from sqlalchemy import case, func, literal, select, union_all
+from sqlalchemy import JSON, case, func, literal, select, type_coerce, union_all
 
 from ..entity.logistics_job import logistics_jobs
 from ..entity.ns_run import ns_runs
 from ..entity.sync_run import sync_runs
+
+
+def _manual_columns():
+    result = ns_runs.c.result
+    storage = result["storage"]
+    counts = result["batch"]["counts"]
+
+    def amount(value):
+        return func.coalesce(value.as_integer(), 0)
+
+    def storage_counts(section):
+        return func.json_object(
+            "created", amount(storage[section]["created"]), "updated", amount(storage[section]["updated"])
+        )
+
+    # 列表汇总和详情共用原模型，库内只取实际需要的结果标量。
+    projected = func.json_object(
+        "message",
+        result["message"].as_string(),
+        "count",
+        amount(result["count"]),
+        "storage",
+        func.json_object("customs", storage_counts("customs"), "purchase", storage_counts("purchase")),
+        "batch",
+        func.json_object(
+            "counts",
+            func.json_object("failed", amount(counts["failed"]), "skipped", amount(counts["skipped"])),
+        ),
+    )
+    return [
+        ns_runs.c.id,
+        ns_runs.c.request_id,
+        ns_runs.c.kind,
+        ns_runs.c.status,
+        ns_runs.c.request,
+        ns_runs.c.error,
+        ns_runs.c.created_at,
+        ns_runs.c.updated_at,
+        type_coerce(projected, JSON).label("result"),
+    ]
 
 
 def list_page(
@@ -71,7 +111,7 @@ def list_page(
     filtered = select(records)
     if phase:
         filtered = filtered.where(records.c.phase == phase)
-    total = connection.scalar(select(func.count()).select_from(filtered.subquery()))
+    total = counts.get(phase, 0) if phase else sum(counts.values())
     selected = (
         connection.execute(
             filtered.order_by(records.c.started_at.desc(), records.c.record_type, records.c.id.desc())
@@ -90,6 +130,7 @@ def list_page(
     ):
         ids = [row["id"] for row in selected if row["record_type"] == record_type]
         if ids:
-            for row in connection.execute(select(table).where(table.c.id.in_(ids))).mappings():
+            columns = _manual_columns() if record_type == "manual" else [table]
+            for row in connection.execute(select(*columns).where(table.c.id.in_(ids))).mappings():
                 details[record_type, row["id"]] = dict(row)
     return [(row["record_type"], details[row["record_type"], row["id"]]) for row in selected], total, counts

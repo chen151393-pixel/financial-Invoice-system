@@ -15,6 +15,7 @@ from backend.modules.source.public import (
     ecommerce_purchase_order_number,
     ecommerce_review_detail,
     ecommerce_review_listing,
+    ecommerce_review_purchase_counts,
     purchase_lines,
 )
 
@@ -205,6 +206,9 @@ class EcommerceReviewService:
                 selected, counts, page, pages = review_status_page(
                     connection, self.logistics_scope, rows, self.task_reader, query
                 )
+                purchase_counts = ecommerce_review_purchase_counts(
+                    connection, self.logistics_scope, [row["id"] for row, _, _ in selected]
+                )
         except SQLAlchemyError:
             raise ApiError(503, "电商报关单查询失败，请稍后重试") from None
         return EcommerceReviewPage(
@@ -216,12 +220,13 @@ class EcommerceReviewService:
                     title=row["customs_title"],
                     sourceVersion=row["content_sha256"],
                     loadingDate=row["loading_date"],
-                    orderCount=row["order_count"],
-                    purchaseLineCount=row["line_count"],
+                    orderCount=orders,
+                    purchaseLineCount=lines,
                     approvalProgress=progress,
                     anomalyReason=anomaly,
                 )
                 for row, progress, anomaly in selected
+                for orders, lines in (purchase_counts.get(row["id"], (0, 0)),)
             ],
             counts=counts,
             page=page,

@@ -20,12 +20,14 @@
 
 2026-12-02：对照表在“申报幅度”前增加“毛利率”列。后端 `margin` 为（申报单价 − 未含税采购单价）÷ 未含税采购单价 × 100%，`grossMargin` 为同一差额 ÷ 申报单价 × 100%；前端直接展示后端字符串，列内悬停可查看公式。两项按页面三位小数单价取值、统一币种和单位后计算，结果保留三位小数。采购价为零时申报幅度显示“—”及原因，毛利率可独立显示 100%；单位或数量核对不通过时两项均显示“—”。后台补算期间隐藏两项旧值。
 
+外贸财务列表请求 `includeDetails: false`。展开报关单时按需批量获取当前页明细，审核弹窗也会先校验明细版本。快照变化时提示刷新列表。
+
 ## 文件
 
 | 文件                                                   | 说明                                                                                                    |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `pages/ReviewPage.tsx`                                 | 打开即读取已入库报关单；分字段搜索、状态筛选、分页、刷新；单张与批量审核；忽略过期响应                  |
-| `components/FinanceSearchForm.tsx`                     | 供应商、申报抬头、CD 号 / 报关单号、子采购单号批量搜索；标签显示在输入框上方                       |
+| `components/FinanceSearchForm.tsx`                     | 供应商、申报抬头、CD 号 / 报关单号、子采购单号批量搜索；标签显示在输入框上方                            |
 | `components/FinanceComparison.tsx`                     | 报关单列表工具条（全部展开/收起、刷新、批量审核）与主行表格；点击“批量审核通过”后才出现勾选列           |
 | `components/DeclarationRow.tsx`                        | 第一层报关单行：勾选（仅后端允许审核的）、状态、单张审核入口                                            |
 | `components/CustomsRows.tsx`、`review-levels.css`      | 报关行与子采购行共用 DataTable 列头，连续紧凑对照，无内层折叠                                           |
@@ -93,16 +95,16 @@
 
 `/review/customs`，侧栏“财务”分组中位于“财务核对”上方（`app/paths.ts` 的 `reviewCustoms`，视图与页面权限代码均为 `customs-match`，路由由 `RequirePage` 校验）。导入海关回执，按真实报关单号与 NS 报关单逐行比对明细，并保存回执中的境外收货人。后端规则见[后端 review 模块](../../../../backend/modules/review/README.md#海关回执与报关单比对2026-11-12)。
 
-| 文件                                 | 说明                                                                                       |
-| ------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `pages/CustomsMatchPage.tsx`         | 概况卡、状态切换、查询栏、列表工具栏与分页；条件变化时取消旧请求；默认展开“有差异”的报关单 |
-| `components/CustomsStats.tsx`        | 海关回执 / 明细一致 / 有差异 / 未找到 NS 报关单 / 已审核通过，点击筛选；数字均为后端计数   |
-| `components/CustomsSearchForm.tsx`   | 出口报关单号（批量）、海关商品名称、境外收货人、出口日期范围                               |
-| `components/CustomsReceiptRow.tsx`   | 主行（复用财务核对报关单主行样式）与展开后的比对明细、来源文件与比对时间                   |
+| 文件                                 | 说明                                                                                                                                     |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pages/CustomsMatchPage.tsx`         | 概况卡、状态切换、查询栏、列表工具栏与分页；条件变化时取消旧请求；默认展开“有差异”的报关单                                               |
+| `components/CustomsStats.tsx`        | 海关回执 / 明细一致 / 有差异 / 未找到 NS 报关单 / 已审核通过，点击筛选；数字均为后端计数                                                 |
+| `components/CustomsSearchForm.tsx`   | 出口报关单号（批量）、海关商品名称、境外收货人、出口日期范围                                                                             |
+| `components/CustomsReceiptRow.tsx`   | 主行（复用财务核对报关单主行样式）与展开后的比对明细、来源文件与比对时间                                                                 |
 | `components/CustomsCompareTable.tsx` | 紧凑 `DataTable`：同组来源报关行（白底）在前、海关项（浅蓝底）在后，结论写在组内第一行；`sourceLabel` 由调用方按业务线传「NS」或「物流」 |
-| `components/CustomsImportDialog.tsx` | 选择或拖入 .xlsx / .xls / .csv，逐个文件上传，展示列识别与逐张结果；失败文件单独提示       |
-| `components/customs-match.css`       | 本页排布；窄屏时标题右侧操作换行                                                           |
-| `customs-api.ts`、`customs-types.ts` | `POST /api/review/customs-receipts/query`、`/import`、`/approve-batch` 与对应类型          |
+| `components/CustomsImportDialog.tsx` | 选择或拖入 .xlsx / .xls / .csv，逐个文件上传，展示列识别与逐张结果；失败文件单独提示                                                     |
+| `components/customs-match.css`       | 本页排布；窄屏时标题右侧操作换行                                                                                                         |
+| `customs-api.ts`、`customs-types.ts` | `POST /api/review/customs-receipts/query`、`/import`、`/approve-batch` 与对应类型                                                        |
 
 - 比对结论、分组、文案、计数全部来自后端；前端不合计数量、不判断一致。
 - “已审核通过”卡片与状态切换条共用 `status=approved`，展示 `counts.approved`（当前版本海关审核已通过，含人工与自动审核）。点击后保留已提交的查询条件与差异类型并回到第一页；审核完成或刷新列表时重新读取计数。沿用 `StatGrid` 自动换行及 `StatCard` 选中态、键盘操作，保持原有卡片布局风格。

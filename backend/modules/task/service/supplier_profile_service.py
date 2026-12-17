@@ -8,7 +8,7 @@ from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
 from backend.core.write_lock import transaction
 
-from ..dao import supplier_group_dao, supplier_setting_dao
+from ..dao import supplier_setting_dao
 from ..mapper.supplier_group_mapper import binding, notify
 from ..policy.supplier_assignment_policy import assigned_suppliers
 from ..vo.capability import Capability
@@ -74,9 +74,15 @@ class SupplierProfileService:
             )
             with self.engine.connect() as connection:
                 ids = [row["id"] for row in found["items"]]
-                bindings = supplier_group_dao.by_suppliers(connection, ids)
                 settings = supplier_setting_dao.by_suppliers(connection, ids)
-            counts = self._counts(query.account, query.businessLine, assigned, index)
+            bindings = index["groups"]
+            counts = self.directory.active_supplier_counts(
+                query.account,
+                query.businessLine,
+                {"bound": index["bound"], "notifyOff": index["muted"], "assigned": assigned},
+            )
+            counts["unbound"] = counts["all"] - counts["bound"]
+            counts["unassigned"] = counts["all"] - counts["assigned"]
         except SQLAlchemyError:
             raise ApiError(503, "供应商档案读取失败，请检查业务数据库") from None
         manage = SupplierGroupService.capability(actor)
@@ -107,21 +113,6 @@ class SupplierProfileService:
             ),
             counts=counts,
         )
-
-    def _counts(self, account, business_line, assigned, index):
-        """概况计数：只数来源中有效的供应商（ID 集合交给来源门面过滤后计数）。"""
-
-        def total(**scope):
-            return self.directory.suppliers(account, "", 1, 1, business_line=business_line, **scope)["total"]
-
-        return {
-            "all": total(),
-            "bound": total(include_ids=index["bound"]),
-            "unbound": total(exclude_ids=index["bound"]),
-            "notifyOff": total(include_ids=index["muted"]),
-            "assigned": total(include_ids=assigned),
-            "unassigned": total(exclude_ids=assigned),
-        }
 
     def set_notify(self, body, actor):
         """人工开启或关闭供应商通知；带版本保存，只影响之后的财务审核。"""

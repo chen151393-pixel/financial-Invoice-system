@@ -1,6 +1,6 @@
 """供应商主数据：按 NS 身份新增或更新名称。"""
 
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import case, func, insert, or_, select, update
 
 from backend.core.names import normalize_name
 
@@ -70,6 +70,24 @@ def ids_like(connection, keyword, limit):
     return list(connection.execute(query).scalars())
 
 
+def _active_scope(account, business_line):
+    lines = ("trade", "ecommerce") if business_line == "all" else (business_line,)
+    conditions = [suppliers.c.is_active.is_(True), suppliers.c.business_line.in_(lines)]
+    if account:
+        conditions.append(suppliers.c.ns_account == account)
+    return conditions
+
+
+def active_counts(connection, account, business_line, scopes):
+    counts = [func.count(case((suppliers.c.id.in_(ids), 1))).label(name) for name, ids in scopes.items()]
+    query = (
+        select(func.count().label("all"), *counts)
+        .select_from(suppliers)
+        .where(*_active_scope(account, business_line))
+    )
+    return dict(connection.execute(query).mappings().one())
+
+
 def page(
     connection,
     account,
@@ -84,10 +102,7 @@ def page(
     business_line="trade",
 ):
     """有效供应商分页（供应商群配置选择用）。"""
-    lines = ("trade", "ecommerce") if business_line == "all" else (business_line,)
-    conditions = [suppliers.c.is_active.is_(True), suppliers.c.business_line.in_(lines)]
-    if account:
-        conditions.append(suppliers.c.ns_account == account)
+    conditions = _active_scope(account, business_line)
     if name_terms:
         conditions.append(
             or_(

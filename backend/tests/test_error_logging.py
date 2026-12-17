@@ -6,11 +6,15 @@ import time
 import httpx
 import pytest
 from backend.core.config import load_settings
+from backend.core.database import make_engine
 from backend.core.errors import ApiError
 from backend.core.middleware import RequestGuard, register_error_handlers
+from backend.core.query_metrics import install_query_metrics
 from backend.integrations.netsuite.client import NetSuite
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 
 def test_successful_api_request_is_logged_without_private_data(caplog):
@@ -34,6 +38,34 @@ def test_successful_api_request_is_logged_without_private_data(caplog):
     assert "request_completed method=POST route=/api/example/{record_id} status=200" in message
     assert "duration_ms=" in message
     assert "private-" not in message
+
+
+def test_query_metrics_are_request_scoped_and_private(caplog):
+    engine = make_engine("sqlite://")
+    install_query_metrics(engine)
+    install_query_metrics(engine)
+    app = FastAPI()
+    app.add_middleware(RequestGuard, secure=False)
+
+    @app.get("/api/probe/{count}")
+    def probe(count: int):
+        with engine.connect() as db:
+            for _ in range(count):
+                db.execute(text("SELECT :private_parameter"), {"private_parameter": "private-value"})
+            if count == 2:
+                with pytest.raises(SQLAlchemyError):
+                    db.execute(text("SELECT private_column FROM private_table"))
+        return {"ok": True}
+
+    with TestClient(app) as client, caplog.at_level(logging.INFO, logger="ns_api"):
+        first = client.get("/api/probe/2")
+        second = client.get("/api/probe/1")
+    engine.dispose()
+    assert first.status_code == second.status_code == 200
+    assert "db" not in first.headers["Server-Timing"]
+    messages = [record.getMessage() for record in caplog.records if record.name == "ns_api"]
+    assert "db_count=3 db_ms=" in messages[0] and "db_count=1 db_ms=" in messages[1]
+    assert not any("private" in message or "SELECT" in message for message in messages)
 
 
 def test_startup_enables_application_info_logs(monkeypatch):

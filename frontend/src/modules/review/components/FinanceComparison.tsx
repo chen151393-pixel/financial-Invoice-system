@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button, EmptyState, ErrorState, Skeleton } from "../../../shared/components/ui";
 import type { ReviewLinks } from "../approval-progress";
+import { useReviewDetails } from "../hooks/useReviewDetails";
 import type { ComparisonGroup, ComparisonState, PurchaseLine } from "../types";
 import { DeclarationRow } from "./DeclarationRow";
 import { PurchaseDialog } from "./PurchaseDialog";
@@ -23,20 +24,27 @@ export function FinanceComparison({
   pagination,
   links,
   initialExpanded,
+  lazyDetails = false,
 }: {
   state: ComparisonState;
   busy: boolean;
-  onReview: (group: ComparisonGroup) => void;
+  onReview: (group: ComparisonGroup, needsDetails?: boolean) => void;
   onBatchApprove?: (groups: ComparisonGroup[]) => void;
   onRetry: () => void;
   pagination?: ReactNode;
   links?: ReviewLinks;
   initialExpanded?: string[];
+  lazyDetails?: boolean;
 }) {
   const [expanded, setExpanded] = useState<string[]>(initialExpanded ?? []);
   const [batch, setBatch] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const [selected, setSelected] = useState<PurchaseLine | null>(null);
+  const details = useReviewDetails(
+    lazyDetails && state.kind === "ready"
+      ? state.result.groups.filter((group) => expanded.includes(group.id))
+      : [],
+  );
   if (state.kind === "loading") return <Skeleton label="正在读取报关单与关联采购" />;
   if (state.kind !== "ready")
     return state.kind === "error" ? (
@@ -164,6 +172,7 @@ export function FinanceComparison({
             </thead>
             {result.groups.map((group) => {
               const open = expanded.includes(group.id);
+              const detail = lazyDetails ? details.get(group) : group;
               return (
                 <DeclarationRow
                   key={group.id}
@@ -182,8 +191,20 @@ export function FinanceComparison({
                       value ? [...current, group.id] : current.filter((id) => id !== group.id),
                     )
                   }
-                  onReview={() => onReview(group)}
+                  onReview={() => onReview(detail ?? group, lazyDetails && !detail)}
                   onSelectLine={setSelected}
+                  detail={detail ?? null}
+                  detailFallback={
+                    details.error ? (
+                      <ErrorState
+                        title="报关明细暂时无法加载"
+                        message={details.error}
+                        action={<Button onClick={details.retry}>重试</Button>}
+                      />
+                    ) : (
+                      <Skeleton label="正在读取报关与关联采购明细" />
+                    )
+                  }
                 />
               );
             })}

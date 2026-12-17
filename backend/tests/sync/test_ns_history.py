@@ -91,7 +91,9 @@ def test_manual_detail_preserves_failures_counts_and_request_range(engine):
         "status": "failed",
         "reason": "缺少字段",
     }
-    assert world.batches.list(ADMIN, phase="partial")["total"] == 1
+    listed = world.batches.list(ADMIN, phase="partial")
+    assert listed["total"] == 1
+    assert listed["items"] == [{key: value for key, value in detail.items() if key not in ("pages", "poll")}]
     assert world.batches.list(ADMIN, phase="completed")["total"] == 0
 
 

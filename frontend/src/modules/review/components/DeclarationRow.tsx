@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Badge, Button, type Tone } from "../../../shared/components/ui";
 import type { ReviewLinks } from "../approval-progress";
 import type { ComparisonGroup, PurchaseLine } from "../types";
@@ -11,6 +12,8 @@ const STATUS_TONE: Record<string, Tone> = { approved: "success", pending: "warni
 /** 第一层：一张报关单的单头行；展开后显示第二层报关行。批量模式才有勾选列，且只对后端允许审核的报关单开放。 */
 export function DeclarationRow({
   group,
+  detail = group,
+  detailFallback,
   open,
   checked,
   checkable,
@@ -21,6 +24,8 @@ export function DeclarationRow({
   links,
 }: {
   group: ComparisonGroup;
+  detail?: ComparisonGroup | null;
+  detailFallback?: ReactNode;
   open: boolean;
   checked: boolean;
   // 批量模式：显示勾选列
@@ -125,7 +130,7 @@ export function DeclarationRow({
                 declarationNo={group.declaration}
                 showRelatedLink={false}
               />
-              <CustomsRows group={group} selectLine={onSelectLine} />
+              {detail ? <CustomsRows group={detail} selectLine={onSelectLine} /> : detailFallback}
             </>
           )}
         </td>

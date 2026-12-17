@@ -24,13 +24,54 @@ def json_safe(value):
     return json.loads(json.dumps(value, ensure_ascii=False, default=str))
 
 
+EXCEL_RAW_HEADER_FIELDS = {
+    "发票种类",
+    "录入日期",
+    "开票日期",
+    "发票代码",
+    "发票号码",
+    "发票状态",
+    "认证日期",
+    "税款所属期",
+    "供应商名称",
+    "纳税人识别号",
+    "业务类型",
+    "合计金额",
+    "税率",
+    "合计税额",
+    "价税合计",
+    "记账期间",
+    "备注",
+}
+EXCEL_RAW_LINE_FIELDS = {
+    "商品名称",
+    "规格型号",
+    "单位",
+    "数量",
+    "金额",
+    "税率",
+    "税额",
+    "进项类型",
+    "计税方法",
+    "印花税税目",
+    "印花税子目",
+}
+
+
 def raw_payload(document):
-    """原始票头与明细（不含文件名、工作表行号），同一张票在不同文件中得到相同摘要。"""
+    """原始票面字段及税务口径。商品行由本票身份关联。"""
     return json_safe(
         {
-            "head": document["rawHead"]["values"],
+            "head": {
+                key: value
+                for key, value in document["rawHead"]["values"].items()
+                if key in EXCEL_RAW_HEADER_FIELDS
+            },
             "lines": sorted(
-                (line["values"] for line in document["rawLines"]),
+                (
+                    {key: value for key, value in line["values"].items() if key in EXCEL_RAW_LINE_FIELDS}
+                    for line in document["rawLines"]
+                ),
                 key=lambda value: json.dumps(value, ensure_ascii=False, sort_keys=True, default=str),
             ),
             "contentHash": document["head"]["content_hash"],

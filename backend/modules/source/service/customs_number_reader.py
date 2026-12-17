@@ -52,7 +52,11 @@ def declarant_names_by_number(connection, numbers):
 
 def declarations_by_number(connection, numbers):
     """返回 {真实报关单号: [报关单, ...]}；未找到的单号不出现在结果中。"""
-    refs = declaration_refs_by_number(connection, numbers)
+    return declarations_from_refs(connection, declaration_refs_by_number(connection, numbers))
+
+
+def declarations_from_refs(connection, refs):
+    """复用同一事务已读的有效报关单头，按原口径补齐比对所需明细。"""
     if not refs:
         return {}
     names = unit_dictionary_dao.unit_names(connection)

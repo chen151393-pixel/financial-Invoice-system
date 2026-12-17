@@ -23,12 +23,12 @@ from .policy.logistics_invoicing_policy import invoicing_issues as logistics_inv
 from .service.contract_service import SubpoContractSource
 from .service.customs_number_reader import declarant_names_by_number as declarant_names_by_number
 from .service.customs_number_reader import declaration_refs_by_number as declaration_refs_by_number
-from .service.customs_number_reader import declarations_by_number
+from .service.customs_number_reader import declarations_by_number, declarations_from_refs
 from .service.customs_origin_reader import (
     customs_origins_by_number,
     logistics_job_numbers,
 )
-from .service.declaration_service import DeclarationService, digest, snapshot, snapshots
+from .service.declaration_service import DeclarationService, digest, snapshot, snapshots, snapshots_for_digest
 from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
 from .service.ecommerce_contract_service import contract_rows as ecommerce_contract_rows
 from .service.ecommerce_contract_service import contracts as ecommerce_contracts
@@ -39,6 +39,7 @@ from .service.logistics_declaration_reader import (
 from .service.logistics_declaration_reader import (
     ecommerce_review_detail,
     ecommerce_review_listing,
+    ecommerce_review_purchase_counts,
     ecommerce_review_purchase_line_ids,
 )
 from .service.logistics_declaration_reader import invoicing_issues_by_ids as logistics_invoicing_issues_by_ids
@@ -64,6 +65,7 @@ __all__ = [
     "ecommerce_contract_names",
     "ecommerce_purchase_order_number",
     "ecommerce_review_listing",
+    "ecommerce_review_purchase_counts",
     "ecommerce_review_purchase_line_ids",
     "ecommerce_review_detail",
     "logistics_job_numbers",
@@ -89,6 +91,7 @@ __all__ = [
     "digest",
     "snapshot",
     "snapshots",
+    "snapshots_for_digest",
     # 来源目录（task）：供应商、采购公司、子采购单号与行品名的只读查询
     "SourceDirectory",
     # 子采购行比对上下文（matching）：purchase_lines(connection, line_ids) → {ID: 上下文含 digest}
@@ -107,6 +110,7 @@ __all__ = [
     "declaration_ids_created",
     # 海关回执比对（review）：按真实报关单号读取有效报关单与报关口径行
     "declarations_by_number",
+    "declarations_from_refs",
     "SourceChanged",
     "EcommerceInvoicingReady",
     "EcommerceOrder",

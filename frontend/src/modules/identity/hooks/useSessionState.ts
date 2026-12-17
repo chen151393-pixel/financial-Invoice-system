@@ -20,7 +20,9 @@ export function useSessionState(): SessionState {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
-  const location = useLocation();
+  const lastVerifiedAt = useRef<number | null>(null);
+  const refreshOnNavigation = useRef<(() => void) | null>(null);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (phase !== "ready") return;
@@ -31,7 +33,10 @@ export function useSessionState(): SessionState {
       refreshing = true;
       try {
         const session = await getSession();
-        if (active) setUser(bindWorkspace(session.user));
+        if (active && !submitting.current) {
+          lastVerifiedAt.current = Date.now();
+          setUser(bindWorkspace(session.user));
+        }
       } catch (failure) {
         if (active && failure instanceof HttpError && failure.status === 401) {
           setUser(null);
@@ -41,23 +46,36 @@ export function useSessionState(): SessionState {
         refreshing = false;
       }
     }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) void refresh();
+    };
     const unsubscribe = onForbidden(() => void refresh());
     window.addEventListener("focus", refresh);
-    window.addEventListener("pageshow", refresh);
-    void refresh();
+    window.addEventListener("pageshow", restore);
+    refreshOnNavigation.current = () => {
+      // 短时间连续切页复用已校验的会话；业务接口始终各自鉴权。
+      const verifiedAt = lastVerifiedAt.current;
+      if (verifiedAt === null || Date.now() - verifiedAt >= 30_000) void refresh();
+    };
     return () => {
       active = false;
+      refreshOnNavigation.current = null;
       unsubscribe();
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("pageshow", restore);
     };
-  }, [phase, location.key]);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === "ready") refreshOnNavigation.current?.();
+  }, [phase, pathname]);
 
   useEffect(() => {
     let active = true;
     getSession()
       .then((session) => {
         if (!active) return;
+        lastVerifiedAt.current = Date.now();
         setUser(bindWorkspace(session.user));
         setPhase("ready");
       })
@@ -91,6 +109,7 @@ export function useSessionState(): SessionState {
     try {
       await login(username, password, newPassword, confirmation);
       const session = await getSession();
+      lastVerifiedAt.current = Date.now();
       setUser(bindWorkspace(session.user));
       setPhase("ready");
     } catch (failure) {

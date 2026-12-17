@@ -89,8 +89,9 @@ class TaskBoardService:
 
     def _grouped_board(self, connection, query, where, offset):
         supplier_mode = query.groupBy == "supplier"
-        open_rows = task_dao.by_statuses(connection, where, OPEN_STATUSES, heads_only=True)
-        done_rows = task_dao.by_statuses(connection, where, ("completed",), heads_only=True)
+        rows = task_dao.by_statuses(connection, where, (*OPEN_STATUSES, "completed"), heads_only=True)
+        open_rows = [row for row in rows if row["status"] != "completed"]
+        done_rows = [row for row in rows if row["status"] == "completed"]
         if supplier_mode:
             # 供应商详情和合并通知按完整办理范围校验，不能只取分页后的成员。
             open_rows = supplier_task_dao.expand(connection, open_rows, heads_only=True)

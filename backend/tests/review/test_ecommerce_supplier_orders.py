@@ -52,6 +52,8 @@ from backend.tests.test_supplier_tasks import body
 from backend.tests.test_task import USER, draft
 from sqlalchemy import select, update
 
+OTHER_BUYER_TITLE = "上海绎视数码科技有限公司"
+
 
 @pytest.fixture
 def engine(schema_engine):
@@ -138,7 +140,7 @@ def approve_two(
         insert_source(connection, 2, rows=snapshot["rows"], declaration_no=second)
         values = {"container_no": "1836" if same_container else "1837"}
         if other_title:
-            values["customs_title"] = "上海绎视数码科技有限公司"
+            values["customs_title"] = OTHER_BUYER_TITLE
         connection.execute(
             update(logistics_declarations).where(logistics_declarations.c.id == 2).values(**values)
         )

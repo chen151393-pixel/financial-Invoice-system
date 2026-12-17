@@ -52,6 +52,7 @@
 | [企微通知](wecom-supplier-notification-plan.md) | 群发提交与回执；群主确认、幂等和未知结果保护 |
 | [企微 RPA 方案](wecom-rpa-channel-plan.md) | 独立方案与保留成果；未因工作树清理并入正式通知链路 |
 | [总体工作台](invoice-workbench.md)、[发票状态筛选](invoice-match-status-filter.md) | 已有页面统计口径与操作 |
+| [系统实现与查询审查](system-performance-audit-2026-12-16.md) | 接口分段计时、联表审查、索引和字段清理 |
 | [MySQL 资料入口](mysql/README.md) | 当前迁移入口与历史 SQL 的区分 |
 
 docs/mysql 中早期六表、八表及增量 SQL 是设计资料，不是统一升级入口。表结构变更只进 backend/migrations；已有 v2 数据与历史审计不按旧“测试数据不迁移”说明清空。

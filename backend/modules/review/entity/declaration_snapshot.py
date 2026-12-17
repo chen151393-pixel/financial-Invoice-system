@@ -30,7 +30,9 @@ declaration_snapshots = Table(
     Column("review_status", String(24), nullable=False, comment="审核状态：pending 或 approved"),
     Column("source_changed", Boolean, nullable=False, comment="来源是否变化且需要重审"),
     Column("approved_at", TIMESTAMP, comment="有效审核时间，UTC；用于北京时间自然月统计"),
-    Column("margin_alert", Boolean, nullable=False, comment="是否有报关行采购单价超出人民币容差"),
+    Column("margin_alert", Boolean, nullable=False, comment="兼容早期混合告警的展示字段"),
+    Column("margin_negative", Boolean, comment="独立统计：报关行采购单价超出人民币容差；空值兼容旧快照写入"),
+    Column("unit_mismatch", Boolean, comment="独立统计：报关单位与原始采购单位不一致；空值兼容旧快照写入"),
     Column("auto_eligible", Boolean, nullable=False, comment="是否满足自动审核预判条件；不代表自动批准"),
     Column("search_text", document, nullable=False, comment="CD、报关单号、PL、子采购单号和品名搜索文本"),
     Column(

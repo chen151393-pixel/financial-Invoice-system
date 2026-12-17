@@ -1,6 +1,6 @@
 """发票票头：去重查询、新增、列表、详情与加锁。"""
 
-from sqlalchemy import case, func, insert, or_, select
+from sqlalchemy import case, extract, func, insert, literal_column, or_, select
 
 from ..entity import headers, items, raw_records
 
@@ -126,7 +126,12 @@ CNY_GROSS = func.sum(case((headers.c.currency == "CNY", headers.c.amount_includi
 
 def account_counts(connection, query):
     result = connection.execute(
-        select(headers.c.lemon_account.label("account"), func.count().label("count"), CNY_GROSS)
+        select(
+            headers.c.lemon_account.label("account"),
+            func.count().label("count"),
+            CNY_GROSS,
+            func.count(case((headers.c.currency != "CNY", 1))).label("other_count"),
+        )
         .where(*_conditions(query))
         .group_by(headers.c.lemon_account)
         .order_by(func.count().desc(), headers.c.lemon_account)
@@ -134,15 +139,27 @@ def account_counts(connection, query):
     return [dict(row) for row in result]
 
 
-def other_currency_count(connection, query):
-    """当前筛选下非人民币发票张数（不计入人民币金额图）。"""
-    return connection.scalar(
-        select(func.count()).select_from(headers).where(*_conditions(query), headers.c.currency != "CNY")
-    )
+def month_counts(connection, query, limit):
+    # 以筛选后最新开票月为终点，通过开票日期索引限制参与聚合的范围。
+    conditions = _conditions(query)
+    latest = select(func.max(headers.c.invoice_date)).where(*conditions).correlate(None).scalar_subquery()
+    if connection.dialect.name == "sqlite":
+        first = func.date(latest, "start of month", f"-{limit - 1} months")
+    else:
+        first = func.date_format(func.timestampadd(literal_column("MONTH"), 1 - limit, latest), "%Y-%m-01")
+    year = extract("year", headers.c.invoice_date).label("year")
+    month = extract("month", headers.c.invoice_date).label("month")
+    result = connection.execute(
+        select(year, month, func.count().label("count"), CNY_GROSS)
+        .where(*conditions, headers.c.invoice_date >= first)
+        .group_by(year, month)
+        .order_by(year.desc(), month.desc())
+    ).mappings()
+    return [dict(row) for row in result]
 
 
 def date_counts(connection, query, *, currency=None):
-    """当前筛选下按开票日期计数（月份在服务层汇总，避免依赖数据库日期函数）。"""
+    """工作台使用的逐日开票张数及人民币合计。"""
     result = connection.execute(
         select(headers.c.invoice_date.label("date"), func.count().label("count"), CNY_GROSS)
         .where(
@@ -215,8 +232,8 @@ def page(connection, query, include_ids=None):
     if include_ids is not None and not include_ids:
         return 0, [], []
     conditions = _conditions(query) + ([headers.c.id.in_(include_ids)] if include_ids is not None else [])
-    total = connection.scalar(select(func.count()).select_from(headers).where(*conditions))
     totals = amounts(connection, query, include_ids)
+    total = sum(row["count"] for row in totals)
     line_count = (
         select(func.count())
         .select_from(items)
@@ -225,7 +242,23 @@ def page(connection, query, include_ids=None):
         .scalar_subquery()
     )
     rows = connection.execute(
-        select(headers, line_count.label("line_count"))
+        select(
+            headers.c.id,
+            headers.c.invoice_no,
+            headers.c.invoice_date,
+            headers.c.seller_name,
+            headers.c.seller_tax_no,
+            headers.c.invoice_type,
+            headers.c.business_type,
+            headers.c.status,
+            headers.c.currency,
+            headers.c.amount_excluding_tax,
+            headers.c.tax_amount,
+            headers.c.amount_including_tax,
+            headers.c.imported_at,
+            headers.c.source,
+            line_count.label("line_count"),
+        )
         .where(*conditions)
         .order_by(headers.c.invoice_date.desc(), headers.c.id.desc())
         .offset((query.page - 1) * query.page_size)

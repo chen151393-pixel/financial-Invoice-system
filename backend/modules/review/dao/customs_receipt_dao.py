@@ -97,8 +97,6 @@ def current_lines(connection, receipt_ids):
     """各回执当前版本的明细：{回执 ID: [行, ...]}，按项号排序。"""
     if not receipt_ids:
         return {}
-    if not receipt_ids:
-        return {}
     query = (
         select(lines)
         .select_from(
@@ -212,23 +210,29 @@ def _effective_status(filters):
     return case((conflict, "ns_duplicate"), else_=receipts.c.match_status)
 
 
-def status_counts(connection, filters):
-    """按比对状态计数（不含状态筛选）：{状态: 张数}。"""
+def scope_heads(connection, filters):
+    """先应用票面筛选，再对有效候选判定实时业务归属。"""
+    query = select(receipts.c.declaration_no, receipts.c.title_name).where(*_conditions(filters))
+    return list(connection.execute(query).mappings())
+
+
+def distribution_counts(connection, filters, kinds):
+    """一次按有效状态汇总张数及差异类别，每张回执可以有多类差异。"""
     query = (
-        select(_effective_status(filters).label("effective_status"), func.count())
+        select(
+            _effective_status(filters).label("effective_status"),
+            func.count(),
+            *(func.count(case((receipts.c[kind].is_(True), 1))) for kind in kinds),
+        )
         .where(*_conditions(filters))
         .group_by("effective_status")
     )
-    return {status: count for status, count in connection.execute(query)}
-
-
-def difference_counts(connection, filters, kinds):
-    """按差异类型计数（不含状态筛选）：{类型: 张数}；一张回执可计入多类。"""
-    query = select(*(func.sum(case((receipts.c[kind] == true(), 1), else_=0)) for kind in kinds)).where(
-        *_conditions(filters), _effective_status(filters) == "different"
-    )
-    row = connection.execute(query).one()
-    return {kind: int(value or 0) for kind, value in zip(kinds, row, strict=True)}
+    counts, differences = {}, dict.fromkeys(kinds, 0)
+    for status, count, *by_kind in connection.execute(query):
+        counts[status] = count
+        if status == "different":
+            differences = dict(zip(kinds, by_kind, strict=True))
+    return counts, differences
 
 
 def item_count(connection, filters):
@@ -271,7 +275,7 @@ def approval_candidates(connection, filters):
     return list(connection.execute(query).mappings())
 
 
-def page(connection, filters, statuses, offset, limit, *, kind=None, approved_ids=None):
+def page(connection, filters, statuses, offset, limit, *, kind=None, approved_ids=None, total=None):
     conditions = _conditions(filters)
     if statuses:
         conditions.append(_effective_status(filters).in_(statuses))
@@ -279,7 +283,10 @@ def page(connection, filters, statuses, offset, limit, *, kind=None, approved_id
         conditions.extend([receipts.c[kind] == true(), _effective_status(filters) == "different"])
     if approved_ids is not None:
         conditions.append(receipts.c.id.in_(approved_ids))
-    total = connection.execute(select(func.count()).select_from(receipts).where(*conditions)).scalar_one()
+    if total is None:
+        total = connection.execute(select(func.count()).select_from(receipts).where(*conditions)).scalar_one()
+    if offset >= total:
+        return total, []
     query = (
         select(receipts)
         .where(*conditions)

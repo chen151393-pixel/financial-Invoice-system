@@ -70,6 +70,11 @@ export interface CustomsLine extends UnitPriceMargin {
   purchaseCount: number;
   purchaseLines: PurchaseLine[];
 }
+export type DeclarationDetails = Pick<
+  ComparisonGroup,
+  "id" | "contentSha256" | "calculatedAt" | "calculationStatus" | "customsLines" | "unlinkedLines"
+>;
+
 export interface ComparisonGroup {
   approvalProgress?: ApprovalProgress | null;
   purchaseOrderNumbers?: string[];

@@ -2,11 +2,12 @@
 
 - 单头级关联（ns_reference）：来自子采购单上的 NS 报关引用；一张子采购单同一时刻只指向一张报关单。
 - 行级关联（local_packing）：沿用原有规则，按已保存的子采购原始行与 Packing 依据定位唯一报关汇总行。
-- NS v3 整单关联（comparison）作为依据原样保存；其行身份格式确认后再生成 ns_v3 行级关联。
+- NS v3 整单关联保留核对状态、摘要与请求身份。
 - 本次未完整同步、但关联的子采购单已更新的报关单：依据标为 partial 并重算摘要，提示重新同步与审核。
 """
 
 from ..dao import customs_declaration_dao, customs_purchase_link_dao, purchase_order_dao, raw_record_dao
+from ..mapper.relation_evidence_mapper import stored_relation_evidence
 from ..policy.local_relation_policy import LOCAL_RELATION_VERSION, local_line_relations
 from .declaration_service import EVIDENCE_TYPE, digest, snapshot
 
@@ -58,7 +59,14 @@ def refresh_declaration(connection, account, declaration_id, order_ids, evidence
     )
     customs_declaration_dao.update_relation(connection, declaration_id, status, issues, now)
     if evidence:
-        raw_record_dao.save(connection, account, EVIDENCE_TYPE, evidence["declarationId"], evidence, now)
+        raw_record_dao.save(
+            connection,
+            account,
+            EVIDENCE_TYPE,
+            evidence["declarationId"],
+            stored_relation_evidence(evidence),
+            now,
+        )
 
 
 def line_links(connection, declaration_id, order_ids, evidence):

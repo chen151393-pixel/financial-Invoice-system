@@ -49,15 +49,44 @@ def update_status(connection, allocation_id, values, now):
     )
 
 
-def by_invoices(connection, invoice_ids):
+def by_invoices(connection, invoice_ids, *, status=None):
     if not invoice_ids:
         return []
-    query = (
-        select(allocations)
-        .where(allocations.c.invoice_id.in_(invoice_ids))
-        .order_by(allocations.c.invoice_item_id, allocations.c.id)
-    )
+    query = select(allocations).where(allocations.c.invoice_id.in_(invoice_ids))
+    if status is not None:
+        query = query.where(allocations.c.status == status)
+    query = query.order_by(allocations.c.invoice_item_id, allocations.c.id)
     return [dict(row) for row in connection.execute(query).mappings()]
+
+
+def match_counts_by_invoice(connection, invoice_ids):
+    if not invoice_ids:
+        return {}
+    proposed = allocations.c.status == "proposed"
+    confirmed = allocations.c.status == "confirmed"
+    valid = allocations.c.verification_status == "valid"
+    query = (
+        select(
+            allocations.c.invoice_id,
+            func.count(case((proposed, 1))).label("proposed"),
+            func.count(case((confirmed & valid, allocations.c.invoice_item_id)).distinct()).label(
+                "confirmed"
+            ),
+            func.count(case((confirmed & ~valid, 1))).label("needs_review"),
+            func.max(case((proposed, allocations.c.confidence))).label("best_confidence"),
+        )
+        .where(allocations.c.invoice_id.in_(invoice_ids), allocations.c.status.in_(("proposed", "confirmed")))
+        .group_by(allocations.c.invoice_id)
+    )
+    return {
+        invoice_id: {
+            "proposed": proposed_count,
+            "confirmed": confirmed_count,
+            "needs_review": bool(review_count),
+            "best_confidence": best,
+        }
+        for invoice_id, proposed_count, confirmed_count, review_count, best in connection.execute(query)
+    }
 
 
 def confirmed_for_totals(connection, invoice_ids):

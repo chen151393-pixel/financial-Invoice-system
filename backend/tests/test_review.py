@@ -319,6 +319,7 @@ def test_http_query_and_approve(context, seeded, engine):
     app.state.review_calculations.rebuild()
     with TestClient(app) as client:
         assert client.post("/api/review/declarations/query", json={}).status_code == 401
+        assert client.post("/api/review/declarations/details/query", json={"ids": ["1"]}).status_code == 401
         login = client.post(
             "/api/session",
             headers={"Origin": context.settings.origin},
@@ -328,7 +329,39 @@ def test_http_query_and_approve(context, seeded, engine):
         headers = {"Origin": context.settings.origin}
         listed = client.post("/api/review/declarations/query", json={"status": "pending"}, headers=headers)
         assert listed.status_code == 200
-        item = listed.json()["groups"][0]
+        full = listed.json()
+        item = full["groups"][0]
+        assert item["customsLines"]
+        compact = client.post(
+            "/api/review/declarations/query",
+            json={"status": "pending", "includeDetails": False},
+            headers=headers,
+        )
+        assert compact.status_code == 200
+        assert compact.json() == {
+            **full,
+            "groups": [{**group, "customsLines": [], "unlinkedLines": []} for group in full["groups"]],
+        }
+        details_path = "/api/review/declarations/details/query"
+        details = client.post(
+            details_path,
+            json={"ids": [item["id"], item["id"], "999999", "18446744073709551615"]},
+            headers=headers,
+        )
+        expected_fields = (
+            "id",
+            "contentSha256",
+            "calculatedAt",
+            "calculationStatus",
+            "customsLines",
+            "unlinkedLines",
+        )
+        assert details.status_code == 200
+        assert details.json() == [{key: item[key] for key in expected_fields}]
+        assert (
+            client.post(details_path, json={"ids": ["18446744073709551616"]}, headers=headers).status_code
+            == 400
+        )
         assert (
             client.post(
                 "/api/review/declarations/query", json={"pageSize": 1000}, headers=headers

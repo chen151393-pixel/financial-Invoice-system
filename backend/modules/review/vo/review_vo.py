@@ -130,6 +130,15 @@ class Declaration(StrictModel):
     approvalProgress: ApprovalProgress | None = None
 
 
+class DeclarationDetails(StrictModel):
+    id: str
+    contentSha256: str
+    calculatedAt: str | None
+    calculationStatus: Literal["ready", "pending", "failed"]
+    customsLines: list[CustomsLine]
+    unlinkedLines: list[PurchaseGroup]
+
+
 class SupplierOption(StrictModel):
     id: str
     name: str

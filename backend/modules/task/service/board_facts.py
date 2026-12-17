@@ -20,16 +20,18 @@ from .basis_guard import CHANGED, changed_task_ids
 from .notification_guard import title_blocks
 
 
-def board_facts(connection, rows, *, node_only=False, node_facts=None):
+def board_facts(connection, rows, *, node_only=False, node_facts=None, known_lines=None):
     """批量读取判定节点所需的事实：合同归档、最新通知、报关资料、回签合同与来源是否变化。"""
     if not rows:
         return {}
     task_ids = [row["id"] for row in rows]
-    lines = (
-        task_line_dao.orders_by_tasks(connection, task_ids)
-        if node_only
-        else task_line_dao.by_tasks(connection, task_ids)
-    )
+    lines = known_lines
+    if lines is None:
+        lines = (
+            task_line_dao.orders_by_tasks(connection, task_ids)
+            if node_only
+            else task_line_dao.by_tasks(connection, task_ids)
+        )
     own = defaultdict(list)
     for line in lines:
         own[line["task_id"]].append(line)

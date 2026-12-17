@@ -58,6 +58,18 @@ def test_invalid_unit_price_does_not_discard_other_committed_groups(batch, engin
     assert len(rows(engine, "SELECT id FROM source_purchase_orders")) == 20
 
 
+@pytest.mark.parametrize("save_method", ["sync_page", "sync_partial_page"])
+def test_saved_page_reuses_only_application_fields(batch, engine, save_method):
+    ns, page, _, _ = batch
+    page[0]["record"]["upstreamMetadata"] = "drop"
+    save = getattr(StorageService(ns, engine), save_method)
+    result = save("customs-declarations", lambda: page_result(page[:1]))
+    assert result["count"] == 1 and result["storage"]["customs"]["created"] == 1
+    assert result["rows"][0]["record"]["name"] == page[0]["record"]["name"]
+    assert "upstreamMetadata" not in result["rows"][0]["record"]
+    assert page[0]["record"]["upstreamMetadata"] == "drop"
+
+
 def test_failed_refresh_keeps_previous_complete_group(batch, engine):
     ns, page, records, _ = batch
     service = StorageService(ns, engine)

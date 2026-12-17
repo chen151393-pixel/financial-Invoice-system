@@ -17,6 +17,7 @@ from backend.manage import upgrade_schema
 from backend.modules.source.service.declaration_service import DeclarationService, digest, snapshot
 from backend.modules.source.service.link_service import DEPENDENCY_ISSUE
 from backend.modules.source.service.storage_service import StorageService
+from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from sqlalchemy import text
 
 ACCOUNT = "prod"
@@ -282,6 +283,44 @@ def test_resave_same_content_keeps_digest_and_raw_records(ns, engine):
     result = save(ns, engine, data)
     assert result["purchase"] == {"created": 0, "updated": 1, "linesCreated": 0, "linesUpdated": 2}
     assert declaration(engine)["content_sha256"] == first
+    assert len(rows(engine, "SELECT id FROM source_raw_records")) == raw_count
+
+
+def test_source_persists_only_business_fields_and_ignores_transport_changes(ns, schema_engine):
+    engine = schema_engine
+    data = bundle([purchase()], [customs()])
+    purchase_head = data["purchases"][0][1]
+    purchase_line = data["purchases"][0][2][0][1]
+    purchase_head["transportMetadata"] = {"page": 1}
+    purchase_head["custrecord_swc_subpo_mainpo"]["links"] = [{"href": "https://example.invalid"}]
+    purchase_line["externalUnused"] = "drop"
+    evidence = data["relation_evidence"]["870"]
+    evidence.update(
+        childOrders=[{"lines": [{"record": purchase_line}]}],
+        rawPackingLinks=[{"rawLineId": "1", "packingId": "2"}],
+        comparison={"payload": {"rows": [purchase_line]}, "digest": "source-version", "ready": True},
+    )
+    evidence["packingLines"][0]["custrecord_swc_sublist_warehouse"] = "drop"
+    save(ns, engine, data)
+    stored = {
+        row["record_type"]: json.loads(row["payload"])
+        for row in rows(engine, "SELECT record_type, payload FROM source_raw_records")
+    }
+    purchase_snapshot = stored[ns.settings.pl_lookup["purchase"]["type"]]
+    assert "transportMetadata" not in purchase_snapshot["record"]
+    assert purchase_snapshot["record"]["custrecord_swc_subpo_mainpo"] == {"id": "100", "refName": "PO-100"}
+    assert "externalUnused" not in purchase_snapshot["lines"][0]["record"]
+    relation = stored["relation_evidence"]
+    assert relation["comparison"] == {"digest": "source-version", "ready": True}
+    assert set(relation).isdisjoint({"childOrders", "rawPackingLinks"})
+    assert "custrecord_swc_sublist_warehouse" not in relation["packingLines"][0]
+    assert relation["packingLines"][0]["custrecord_swc_sublist_itemid"] == "1"
+    raw_count = len(rows(engine, "SELECT id FROM source_raw_records"))
+    before = declaration(engine)["content_sha256"]
+    purchase_head["transportMetadata"]["page"] = 2
+    purchase_line["externalUnused"] = "changed"
+    save(ns, engine, data)
+    assert declaration(engine)["content_sha256"] == before
     assert len(rows(engine, "SELECT id FROM source_raw_records")) == raw_count
 
 

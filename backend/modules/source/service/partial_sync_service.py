@@ -14,6 +14,7 @@ from backend.integrations.netsuite.read_batch import quiet_progress
 
 from ..mapper.group_bundle import split_groups
 from ..mapper.ns_fields import reference
+from ..mapper.source_fields import saved_page
 from ..mapper.storage_mapper import validate_storage_config
 from ..policy.ns_config import parse_config
 from ..vo.partial_sync_result import PartialResult
@@ -44,7 +45,7 @@ class PartialSyncService:
         try:
             with write_lock.locked(storage.engine, lock, ledger=False) as connection:
                 page = read_page()
-                result = PartialResult(page)
+                result = PartialResult(saved_page(page, kind, config))
                 context = (connection, kind, config, account, lock, report, result)
                 groups = self._read_whole_page(kind, page["rows"], config, report, result)
                 if groups is None:

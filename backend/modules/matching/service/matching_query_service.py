@@ -55,14 +55,14 @@ def summary_row(invoice_id, judged):
 
 def summary_rows(connection, invoice_ids, invoices):
     """按 ID 顺序给出发票的匹配状态摘要；invoices 为 read_invoices 的结果（按 ID 索引）。"""
-    rows = allocation_dao.by_invoices(connection, invoice_ids)
+    aggregates = allocation_dao.match_counts_by_invoice(connection, invoice_ids)
     result = []
     for invoice_id in invoice_ids:
         invoice = invoices[invoice_id]
         judged = match_status(
             invoice_display_status(invoice),
-            [row for row in rows if row["invoice_id"] == invoice_id],
             sum(item["is_active"] for item in invoice["items"]),
+            **aggregates.get(invoice_id, {}),
         )
         result.append(summary_row(invoice_id, judged))
     return result

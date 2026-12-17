@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0091_ecommerce_archives`；共 91 个迁移、89 张实体表。
+当前最新迁移：`0094_review_margin_flags`；共 94 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -21,8 +21,8 @@
 | `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
 | `source_logistics_versions` | 本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本 | `0062` | `0068` | [查看](current-data-dictionary.md#source_logistics_versions本地观察到的物流更正消失和恢复历史不保证捕获上游中间版本) |
 | `source_parent_order_lines` | 母采购行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_parent_order_lines) |
-| `source_parent_orders` | 母采购单 | `0001` | `0004`、`0005`、`0010` | [查看](current-data-dictionary.md#source_parent_orders) |
-| `source_purchase_order_lines` | 子采购行：开票单元 | `0001` | `0010`、`0038` | [查看](current-data-dictionary.md#source_purchase_order_lines) |
+| `source_parent_orders` | 母采购单 | `0001` | `0004`、`0005`、`0010`、`0093` | [查看](current-data-dictionary.md#source_parent_orders) |
+| `source_purchase_order_lines` | 子采购行：开票单元 | `0001` | `0010`、`0038`、`0093` | [查看](current-data-dictionary.md#source_purchase_order_lines) |
 | `source_purchase_orders` | 子采购单 | `0001` | `0002`、`0004`、`0005`、`0010`、`0029`、`0075`、`0077` | [查看](current-data-dictionary.md#source_purchase_orders) |
 | `source_raw_records` | NS 原始数据；内容变化时追加一行，主表指向最新一行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_raw_records) |
 | `source_sales_orders` | 销售单单头（币种、汇率），用于申报幅度与发票价格校验；不参与报关单内容摘要 | `0029` | — | [查看](current-data-dictionary.md#source_sales_orders) |
@@ -37,7 +37,7 @@
 | `review_customs_import_jobs` | 海关回执异步导入队列及结果 | `0057` | `0059`、`0064` | [查看](current-data-dictionary.md#review_customs_import_jobs海关回执后台导入) |
 | `review_customs_receipt_lines` | 海关回执报关明细，按版本保留 | `0042` | — | [查看](current-data-dictionary.md#review_customs_receipt_lines) |
 | `review_customs_receipts` | 海关回执报关单头与比对结果 | `0042` | `0056`、`0059`、`0064` | [查看](current-data-dictionary.md#review_customs_receipts) |
-| `review_declaration_snapshots` | 财务报关单查询快照，后台计算后原子更新，列表只读取本表 | `0032` | — | [查看](current-data-dictionary.md#review_declaration_snapshots) |
+| `review_declaration_snapshots` | 财务报关单查询快照，后台计算后原子更新，列表只读取本表 | `0032` | `0094` | [查看](current-data-dictionary.md#review_declaration_snapshots) |
 | `review_ecommerce_finance_approvals` | 电商财务审核不可变记录 | `0088` | — | [查看](current-data-dictionary.md#review_ecommerce_finance_approvals电商财务审核不可变记录) |
 | `review_lines` | 审核冻结的子采购行范围，不可修改 | `0001` | `0006`、`0011` | [查看](current-data-dictionary.md#review_lines) |
 | `review_purchase_bases` | 全局开票依据版本 | `0006` | `0011`、`0081` | [查看](current-data-dictionary.md#review_purchase_bases) |
@@ -81,7 +81,7 @@
 
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
-| `matching_allocations` | 发票行与子采购行的比对与分配 | `0001` | `0009`、`0014` | [查看](current-data-dictionary.md#matching_allocations) |
+| `matching_allocations` | 发票行与子采购行的比对与分配 | `0001` | `0009`、`0014`、`0092` | [查看](current-data-dictionary.md#matching_allocations) |
 | `matching_invoice_files` | 发票文件归档记录，按发票×报关单一份，不保存文件正文 | `0031` | `0091` | [查看](current-data-dictionary.md#matching_invoice_files) |
 
 ### sync
@@ -240,3 +240,6 @@
 | [`0089_task_ecommerce_owners`](../../backend/migrations/versions/0089_task_ecommerce_owners.py) | — | `task_supplier_owners` | 电商供应商按采购抬头保存分工版本。 |
 | [`0090_task_owner_title_changes`](../../backend/migrations/versions/0090_task_owner_title_changes.py) | — | `task_supplier_owners` | 供应商采购抬头分工可追加取消版本，保留既有记录。 |
 | [`0091_ecommerce_archives`](../../backend/migrations/versions/0091_ecommerce_archives.py) | — | `matching_invoice_files`、`task_signed_contracts` | 回签与进项发票区分外贸报关单和电商物流来源，保留已有归档路径。 |
+| [`0092_matching_invoice_index`](../../backend/migrations/versions/0092_matching_invoice_index.py) | — | `matching_allocations` | 为按发票读取匹配分配和金额统计补齐索引。 |
+| [`0093_source_empty_columns`](../../backend/migrations/versions/0093_source_empty_columns.py) | — | `source_parent_orders`、`source_purchase_order_lines` | 移除两列从未被正式流程使用的空字段，检测到数据时拒绝迁移。 |
+| [`0094_review_margin_flags`](../../backend/migrations/versions/0094_review_margin_flags.py) | — | `review_declaration_snapshots` | 用独立字段保存财务列表的申报幅度和单位异常标记。 |

@@ -51,7 +51,7 @@ def test_unit_filter_counts_whole_declarations_before_pagination(schema_engine, 
             payload["review"]["status"] = "approved" if i == 4 else "pending"
             connection.execute(
                 text(
-                    "UPDATE review_declaration_snapshots SET payload=:payload, margin_alert=:alert, "
+                    "UPDATE review_declaration_snapshots SET payload=:payload, margin_negative=NULL, unit_mismatch=NULL, margin_alert=:alert, "
                     "review_status=:status WHERE id=:id"
                 ),
                 {
@@ -82,6 +82,13 @@ def test_unit_filter_counts_whole_declarations_before_pagination(schema_engine, 
     assert quantity.groups[0].quantityMismatch
     assert not quantity.groups[0].marginAlert and not quantity.groups[0].unitMismatch
     assert quantity.counts["marginAlert"] == quantity.counts["unitMismatch"] == 0
+    for filters in ({}, {"status": "unit_mismatch", "pageSize": 1, "page": 2}):
+        complete = review.browse(DeclarationListQuery(**filters))
+        summary = review.browse(DeclarationListQuery(**filters, includeDetails=False))
+        expected = [
+            group.model_copy(update={"customsLines": [], "unlinkedLines": []}) for group in complete.groups
+        ]
+        assert summary == complete.model_copy(update={"groups": expected})
     with engine.begin() as connection:
         connection.execute(text("UPDATE review_calculation_jobs SET requested_revision=requested_revision+1"))
     dirty = review.browse(DeclarationListQuery(status="unit_mismatch"))

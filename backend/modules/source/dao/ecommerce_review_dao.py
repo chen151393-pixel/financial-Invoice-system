@@ -32,7 +32,7 @@ def _contains(column, terms):
 
 
 def listing(connection, scope, protocol, *, document, container, title, supplier, order_no, start, end):
-    """只返回匹配搜索条件的报关单头及采购数量，审核状态由 review 统一筛选。"""
+    """返回匹配搜索条件的报关单头及是否已有有效采购行。"""
     loading_date = heads.c.snapshot["actualLoadingDate"].as_string()
     filters = list(_current(scope, protocol))
     if document:
@@ -64,34 +64,40 @@ def listing(connection, scope, protocol, *, document, container, title, supplier
     if supplier or order_no:
         filters.append(matched_purchase.exists())
 
-    metrics = (
-        select(
-            orders.c.logistics_declaration_id.label("declaration_id"),
-            func.count(distinct(orders.c.id)).label("order_count"),
-            func.count(lines.c.id).label("line_count"),
-        )
-        .join(lines, lines.c.purchase_order_id == orders.c.id)
-        .where(*_purchases(scope))
-        .group_by(orders.c.logistics_declaration_id)
-        .subquery()
-    )
     query = (
         select(
             heads.c.id,
-            heads.c.scope_key,
             heads.c.container_no,
             heads.c.declaration_no,
             heads.c.customs_title,
             heads.c.content_sha256,
             loading_date.label("loading_date"),
-            func.coalesce(metrics.c.order_count, 0).label("order_count"),
-            func.coalesce(metrics.c.line_count, 0).label("line_count"),
+            purchase.exists().label("has_purchase_lines"),
         )
-        .outerjoin(metrics, metrics.c.declaration_id == heads.c.id)
         .where(*filters)
         .order_by(heads.c.id.desc())
     )
     return connection.execute(query).mappings().all()
+
+
+def purchase_counts(connection, scope, declaration_ids):
+    """当前页才读取采购单数和有效明细数，供应商/订单搜索不缩小单张报关单的计数范围。"""
+    if not declaration_ids:
+        return {}
+    query = (
+        select(
+            orders.c.logistics_declaration_id,
+            func.count(distinct(orders.c.id)),
+            func.count(lines.c.id),
+        )
+        .join(lines, lines.c.purchase_order_id == orders.c.id)
+        .where(*_purchases(scope), orders.c.logistics_declaration_id.in_(declaration_ids))
+        .group_by(orders.c.logistics_declaration_id)
+    )
+    return {
+        declaration_id: (order_count, line_count)
+        for declaration_id, order_count, line_count in connection.execute(query)
+    }
 
 
 def active_purchase_line_ids(connection, scope, declaration_ids):

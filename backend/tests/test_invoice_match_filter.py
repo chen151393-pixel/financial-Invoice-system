@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 from backend.app import create_app
+from backend.modules.matching.dao.allocation_dao import match_counts_by_invoice
 from backend.modules.matching.dto.invoice_list_dto import InvoiceListQuery
 from backend.modules.matching.dto.matching_dto import CancelBody, SummaryBody
 from backend.modules.matching.policy.invoice_match_policy import match_status
@@ -18,33 +19,23 @@ from backend.tests.test_matching import world as world
 from backend.tests.test_task import USER
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sqlalchemy import text
 
 MATCHED = "26000000000000007701"
 OTHER = "26000000000000007702"
 VOID = "26000000000000007703"
 
 
-def allocation(status, item=1, valid=True, confidence=None):
-    return {
-        "status": status,
-        "invoice_item_id": item,
-        "verification_status": "valid" if valid else "invalidated",
-        "confidence": confidence,
-    }
-
-
 def test_policy_order_and_labels():
-    assert match_status("normal", [], 2)["status"] == "none"
-    proposed = match_status("normal", [allocation("proposed", confidence=Decimal(90))], 2)
+    assert match_status("normal", 2)["status"] == "none"
+    proposed = match_status("normal", 2, proposed=1, best_confidence=Decimal(90))
     assert (proposed["status"], proposed["label"], proposed["best_confidence"]) == ("proposed", "待审核", 90)
-    assert match_status("normal", [allocation("confirmed", 1)], 2)["status"] == "partial"
-    full = [allocation("confirmed", 1), allocation("confirmed", 2)]
-    assert match_status("normal", full, 2)["label"] == "已匹配"
-    assert match_status("normal", [], 0)["status"] == "none"  # 没有有效行不算已匹配
-    assert match_status("void", full, 2)["label"] == "不参与比对"
-    assert match_status("red_letter", [], 1)["status"] == "excluded"
-    # 复核失效的占用优先提示，作废发票也不隐藏
-    assert match_status("void", [allocation("confirmed", valid=False)], 1)["label"] == "待复核"
+    assert match_status("normal", 2, confirmed=1)["status"] == "partial"
+    assert match_status("normal", 2, confirmed=2)["label"] == "已匹配"
+    assert match_status("normal", 0)["status"] == "none"
+    assert match_status("void", 2, confirmed=2)["label"] == "不参与比对"
+    assert match_status("red_letter", 1)["status"] == "excluded"
+    assert match_status("void", 1, needs_review=True)["label"] == "待复核"
 
 
 def query(**values):
@@ -107,6 +98,57 @@ def test_progress_through_partial_confirmed_and_review(engine, world, listed):
     import_invoices(world, [invoice(MATCHED, [INK, FLUID], remark="SUB-200 换版")], name="changed.xlsx")
     review = listed.query(query(matchStatus="needs_review"))
     assert numbers(review) == [MATCHED] and review.counts["needs_review"] == 1
+
+
+def test_sql_deduplicates_confirmed_lines_and_omits_inactive_history(engine, world, listed):
+    match_id = invoice_id(engine, MATCHED)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE matching_allocations SET status='confirmed', verification_status='valid' "
+                "WHERE invoice_id=:id"
+            ),
+            {"id": match_id},
+        )
+        row = connection.execute(
+            text(
+                "SELECT invoice_item_id, purchase_line_id FROM matching_allocations WHERE invoice_id=:id LIMIT 1"
+            ),
+            {"id": match_id},
+        ).one()
+        sql = text(
+            "INSERT INTO matching_allocations (invoice_id, invoice_item_id, purchase_line_id, quantity, "
+            "amount, status, confidence, verification_status, proposed_by, proposed_at, request_id) "
+            "VALUES (:id, :item, :purchase, 1, 1, :status, :confidence, :verification, 'test', "
+            "CURRENT_TIMESTAMP, :request)"
+        )
+        for i, (status, confidence, verification) in enumerate(
+            [
+                ("confirmed", None, "valid"),
+                ("confirmed", None, "invalid"),
+                ("proposed", 80, "valid"),
+                ("proposed", None, "valid"),
+                ("cancelled", 99, "invalid"),
+                ("rejected", 100, "invalid"),
+            ],
+            start=1,
+        ):
+            connection.execute(
+                sql,
+                dict(
+                    id=match_id,
+                    item=row[0],
+                    purchase=row[1] + 100 + i,
+                    status=status,
+                    confidence=confidence,
+                    verification=verification,
+                    request=f"00000000-0000-0000-0000-{i:012d}",
+                ),
+            )
+        aggregates = match_counts_by_invoice(connection, [match_id, invoice_id(engine, VOID)])
+        assert aggregates == {match_id: dict(proposed=2, confirmed=2, needs_review=True, best_confidence=80)}
+    result = listed.query(query(matchStatus="needs_review"))
+    assert numbers(result) == [MATCHED] and result.summaries[0].confirmed == 2
 
 
 def test_pagination_inside_selected_status(engine, world, listed):

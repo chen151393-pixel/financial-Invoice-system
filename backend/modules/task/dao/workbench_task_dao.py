@@ -19,6 +19,7 @@ def read(connection, task_ids=None, *, business_line=None):
         for row in connection.execute(
             select(
                 task_lines.c.task_id,
+                task_lines.c.purchase_order_id,
                 task_lines.c.purchase_line_id,
                 task_lines.c.expected_amount,
                 task_lines.c.received_amount,

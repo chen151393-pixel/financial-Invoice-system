@@ -40,6 +40,7 @@ def test_ecommerce_title_waits_for_logistics_and_matches_after_sync(schema_engin
     assert "NS" not in item.groups[0].note + item.statusNote + item.approval.reason
     assert item.approvalProgress.finance.label == "待海关审核"
     assert item.approvalProgress.status == "blocked"
+    assert item.approvalProgress.reason == item.approvalProgress.customs.reason == item.approval.reason
     assert not item.approval.allowed and not item.approval.autoAllowed
     approvals = CustomsApprovalService(schema_engine, None, origin_reader=receipts.origin_reader)
     for method in ("manual", "auto"):

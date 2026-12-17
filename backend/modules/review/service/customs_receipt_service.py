@@ -13,8 +13,13 @@ from backend.core import write_lock
 from backend.core.errors import ApiError
 from backend.core.search_terms import search_terms
 from backend.modules.identity.public import actor_names
-from backend.modules.source.public import customs_origins_by_number, declarations_by_number
+from backend.modules.source.public import (
+    customs_origins_by_number,
+    declaration_refs_by_number,
+    declarations_by_number,
+)
 
+from ..dao import customs_approval_dao
 from ..dao import customs_receipt_dao as dao
 from ..mapper.customs_receipt_mapper import consignee, import_source, receipt
 from ..policy.customs_match_policy import (
@@ -36,10 +41,10 @@ from ..vo.customs_receipt_vo import (
     RematchResult,
 )
 from .approval_progress_reader import read_progress
-from .customs_approval_service import approval_views, approved_receipt_ids, logistics_approval_view
+from .customs_approval_service import approval_views, approved_receipt_ids, logistics_approval_views
 from .customs_receipt_parser import parse
 from .ecommerce_basis_service import invalidate_changed
-from .ecommerce_review_reader import task_progress
+from .ecommerce_review_reader import task_progresses
 
 STATUS_FILTERS = {
     "all": (),
@@ -196,17 +201,6 @@ class CustomsReceiptService:
         if self.engine is None:
             raise ApiError(503, "业务数据库未配置")
 
-    def _business_numbers(self, connection, business_line):
-        """按实时来源归属返回该业务线的回执报关号集合，供列表与计数按业务线过滤。"""
-        heads = dao.ids(connection)
-        origins = self.origin_reader(connection, [row["declaration_no"] for row in heads])
-        result = []
-        for row in heads:
-            number = row["declaration_no"]
-            if receipt_origin(row["title_name"], origins[number])["businessLine"] == business_line:
-                result.append(number)
-        return result
-
     def import_file(self, body, owner):
         _require_operator(owner)
         self._require_engine()
@@ -324,31 +318,59 @@ class CustomsReceiptService:
                 # 审核、回执和任务必须来自同一读视图。
                 if connection.dialect.name == "mysql":
                     connection = connection.execution_options(isolation_level="REPEATABLE READ")
+                sources = {}
+
+                def read_origins(numbers):
+                    missing = set(numbers) - sources.keys()
+                    if missing:
+                        sources.update(self.origin_reader(connection, sorted(missing)))
+                    return {number: sources[number] for number in numbers}
+
                 if query.businessLine in ("trade", "ecommerce"):
-                    filters["business_numbers"] = self._business_numbers(connection, query.businessLine)
-                filters["conflicting_titles"] = [
-                    title for title in dao.linked_titles(connection) if ecommerce_title(title)
-                ]
-                counts = dao.status_counts(connection, filters)
-                kinds = dao.difference_counts(connection, filters, KIND_FILTERS)
-                items = dao.item_count(connection, filters)
-                approved_ids = approved_receipt_ids(
-                    connection,
-                    filters,
-                    origin_reader=self.origin_reader,
-                    logistics_reader=self.logistics_reader,
+                    scope = dao.scope_heads(connection, filters)
+                    origins = read_origins([row["declaration_no"] for row in scope])
+                    filters["business_numbers"] = [
+                        row["declaration_no"]
+                        for row in scope
+                        if receipt_origin(row["title_name"], origins[row["declaration_no"]])["businessLine"]
+                        == query.businessLine
+                    ]
+                    titles = {row["title_name"] for row in scope}
+                else:
+                    titles = dao.linked_titles(connection)
+                filters["conflicting_titles"] = sorted(title for title in titles if ecommerce_title(title))
+                counts, kinds = dao.distribution_counts(connection, filters, KIND_FILTERS)
+                items = dao.item_count(connection, filters) if counts else 0
+                approved_ids = (
+                    approved_receipt_ids(
+                        connection, filters, read_origins=read_origins, logistics_reader=self.logistics_reader
+                    )
+                    if counts
+                    else []
                 )
+                statuses = STATUS_FILTERS[query.status]
+                if query.status == "approved":
+                    page_total = None if query.difference else len(approved_ids)
+                elif query.difference:
+                    page_total = kinds[query.difference] if not statuses or "different" in statuses else 0
+                else:
+                    page_total = (
+                        sum(counts.get(status, 0) for status in statuses)
+                        if statuses
+                        else sum(counts.values())
+                    )
                 total, heads = dao.page(
                     connection,
                     filters,
-                    STATUS_FILTERS[query.status],
+                    statuses,
                     (query.page - 1) * query.pageSize,
                     query.pageSize,
                     kind=query.difference or None,
                     approved_ids=approved_ids if query.status == "approved" else None,
+                    total=page_total,
                 )
                 lines = dao.current_lines(connection, [head["id"] for head in heads])
-                sources = self.origin_reader(connection, [head["declaration_no"] for head in heads])
+                read_origins([head["declaration_no"] for head in heads])
                 origins = {
                     head["declaration_no"]: receipt_origin(
                         head["title_name"], sources[head["declaration_no"]]
@@ -359,21 +381,37 @@ class CustomsReceiptService:
                 other_heads = [
                     h for h in heads if origins[h["declaration_no"]]["businessLine"] != "ecommerce"
                 ]
+                receipts = {head["declaration_no"]: head for head in other_heads}
+                refs = declaration_refs_by_number(connection, receipts)
+                history = customs_approval_dao.for_receipts(connection, [head["id"] for head in heads])
                 progress = read_progress(
                     connection,
                     {head["id"]: (head["declaration_no"], None) for head in other_heads},
                     self.task_reader,
+                    refs=refs,
+                    receipts=receipts,
+                    approvals=history,
                 )
                 views = []
-                approvals = approval_views(connection, other_heads, lines)
+                approvals = approval_views(connection, other_heads, lines, refs=refs, history=history)
+                ecommerce_heads = [
+                    head for head in heads if origins[head["declaration_no"]]["businessLine"] == "ecommerce"
+                ]
+                ecommerce_views = logistics_approval_views(
+                    ecommerce_heads, lines, origins, logistics, history
+                )
+                ecommerce_progress = task_progresses(
+                    connection,
+                    ecommerce_views,
+                    {head["id"]: origins[head["declaration_no"]] for head in ecommerce_heads},
+                    self.task_reader,
+                )
                 for head in heads:
                     origin = origins[head["declaration_no"]]
                     ecommerce = origin["businessLine"] == "ecommerce"
                     if ecommerce:
                         # 缺少物流来源时也按电商口径构建待核实视图，不读取同号外贸审核。
-                        view = logistics_approval_view(
-                            connection, head, lines[head["id"]], origin, self.logistics_reader
-                        )[0]
+                        view = ecommerce_views[head["id"]][0]
                         current = dict(head)
                     else:
                         view, ns_id, _, status, result = approvals[head["id"]]
@@ -401,14 +439,7 @@ class CustomsReceiptService:
                     )
                     if ecommerce:
                         # 业务线已知但来源未就绪时，保留电商双审进度，禁止提交。
-                        item.approvalProgress = task_progress(
-                            connection,
-                            head,
-                            item.approval,
-                            origin,
-                            logistics.get(origin["sourceId"]),
-                            self.task_reader,
-                        )
+                        item.approvalProgress = ecommerce_progress[head["id"]]
                         if view.approved and item.approvalProgress.status == "no_task":
                             item.approval = view.model_copy(
                                 update={

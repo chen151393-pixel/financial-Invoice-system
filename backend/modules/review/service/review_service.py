@@ -57,6 +57,9 @@ class ReviewService:
     def browse(self, query):
         return ReviewQueryService(self.engine, self.tolerance, self.task_reader).browse(query)
 
+    def details(self, ids):
+        return ReviewQueryService(self.engine, self.tolerance, self.task_reader).details(ids)
+
     def _declarations(self, declaration_ids, states, actives):
         """按 ID 组装报关单页面数据（同一连接读取开票依据与单位名称）；来源缺失的跳过。"""
         if not declaration_ids:

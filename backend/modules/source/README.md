@@ -1,5 +1,9 @@
 # source 模块：来源数据
 
+电商财务核对先读取当前来源是否存在有效采购行。完成审核状态筛选与分页后，通过 `ecommerce_review_purchase_counts` 批量读取当前页完整单据的采购单数和行数。
+
+来源表中未启用的 `source_parent_orders.source_status`、`source_purchase_order_lines.parent_line_id` 由 `0093_source_empty_columns` 清理。迁移发现历史值时会中止。母采购单身份、原始版本和行级追溯继续按来源规则读取。
+
 ## 采购合同印章
 
 系统管理员在「系统 → 人员与权限 → 采购合同印章」按合同需方全称上传或更换 PNG。配置由迁移 `0082_source_contract_stamps` 存入业务库，保存时核对版本。仅管理员可以读取配置和原图。图片须为静态 PNG，最大 2 MB，边长不超过 1600 像素。
@@ -48,6 +52,8 @@
 公开门面 `snapshots(connection, declaration_ids)` 返回 `{ID: 完整来源}`，缺失 ID 不出现在结果中；单张 `snapshot` 与 `DeclarationService.details` 复用同一组装逻辑，后者仍按传入顺序保留缺失项 `None`。有效关联、采购行顺序、母采购单位、最新依据与内容摘要口径不变。最新依据批量按来源身份选最大主键，再取 JSON 正文，避免正文参与排序。
 
 `workbench_line_labels(connection, line_ids)` 只返回子采购行的供应商名称与单号（含停用记录），用于任务工作台展示；不生成也不替代比对摘要。`declarations_by_number` 批量读取报关行，保留重号与单位、币种规则。全部复用调用方连接，不跨请求缓存。验证见 `tests/test_navigation_query_performance.py` 与 `tests/source/test_raw_records*.py`。
+
+海关列表用 `snapshots_for_digest` 读取计算审核摘要所需的来源字段，跳过子采购原文、销售辅助数据和母采购单位依据。提交审核继续读取锁定的完整快照。
 
 ## 任务组合搜索门面（2026-10-28）
 
@@ -109,7 +115,7 @@
 - 原部分保存模式先按报关关联组拆分，再对每组重复执行整条 NS 读取链（报关明细、反查子采购、PL、母单核实、原始行、Packing、销售/母采购行、v3 比对、母单单头）。20 组一页约需 250–300 次串行 NS 请求，这是线上单批 120 秒级耗时的主要来源（按代码路径估算，未在真实 NS 计时）。
 - 现在 `PartialSyncService` 先对整页调用一次 `StorageService.read_bundle`，再由纯转换 `mapper/group_bundle.py` 按 NS 反查的报关—子采购成员关系拆成关联组，每组仍单独 `commit`（映射校验 + 短事务写入）。映射或写入失败只影响本组；2026-10-30 起数据库结果不明也仅标记本组待核实并跳过，连接和账户锁可恢复时继续后续组与分页，不重发当前异常组。
 - 整页读取遇到业务错误（任一组的读取、追溯或核实失败）时，记录 `ns_sync_whole_page_fallback` 日志后改为原逐组读取，保持“失败只影响本组”；此时比原来多一次整页尝试。
-- 母单缺失提示改由 `policy/parent_reference_policy.py` 的 `missing_parent_warnings` 按组生成，避免整页提示串组。单头仍为 REST 整条读取，`source_raw_records` 保存内容不变。
+- 母单缺失提示改由 `policy/parent_reference_policy.py` 的 `missing_parent_warnings` 按组生成，避免整页提示串组。单头仍为 REST 整条读取，实际落库字段按下文保存规则选择。
 - 验证：`tests/source/test_line_batch_save.py` 断言 20 组一页的列表查询从 60 次降至 3 次、明细批次从 40 次降至 2 次；`tests/sync/test_sync_timing.py` 覆盖整页读取失败回退逐组；`test_sync_partial_save.py` 覆盖组失败隔离、提交后响应丢失、事务回滚及连接/锁恢复；`tests/sync/test_ns_plan.py` 覆盖异常组后的下一页仍执行。
 
 ### 单组异常后继续（2026-10-30）
@@ -125,7 +131,8 @@
 - 字段映射沿用服务器配置 `NETSUITE_PL_LOOKUP` 的 `storage_fields` 键名，对应新表列见 `mapper/storage_mapper.py` 的 `FIELDS`；默认缺字段、超长、精度不符时拒绝整页；规格型号缺失、子采购含税单价缺失、已核实无母单及单价展示精度例外见对应章节。
 - **开票口径**：子采购行 `unit` / `quantity` 取配置键 `unit_name` / `quantity`。按 2026-10-10 的决定，`unit_name` 应映射到 NS `custrecord_swc_subpo_item_unit`（采购单位）；报关单位另存 `declared_unit`。
 - 供应商取子采购单上的 NS 供应商引用；采购公司取 `company_record_type` 记录（身份为 `类型:ID`）；申报主体记录类型未配置，身份前缀为 `declarant:`，与采购公司分开。
-- 原始数据（NS 单据正文、关联依据）存 `source_raw_records`，内容不变不重复保存。
+- `source_raw_records` 保存本地业务映射、计算、离线重建和来源核对需要的字段。单据保留已配置的业务字段、来源行身份、关联引用和金额原值，额外的 REST 链接与无关字段在入库前裁剪。有效字段相同不另存一版。
+- 关联依据保留原始报关行、Packing 归属和数量、采购行链接、有效母采购商品行及核对诊断。子采购行只在自己的来源快照保存，原始报关行直接保留 Packing 引用。v3 关联结果用于当次校验，持久化摘要、状态、原因与请求身份。
 
 ## 原始行追溯与基础保存（2026-10-16）
 
@@ -161,7 +168,7 @@
 | --- | --- | --- |
 | 单头级 `ns_reference` | 子采购单的 NS 报关引用 | 同一子采购单同一时刻只指向一张报关单；改挂时旧关联置为 stale |
 | 行级 `local_packing` | `policy/local_relation_policy.py`（原有规则） | 按子采购原始行、Packing、母采购行唯一定位报关汇总行；不按品名猜配 |
-| 行级 `ns_v3` | NS v3 整单关联 | **尚未生成**：v3 行身份 `sourceKey` 的格式需从 NS 共用脚本确认；v3 结果先作为依据原样保存 |
+| 行级 `ns_v3` | NS v3 整单关联 | 尚未生成。当前同步校验 v3 结果并保存核对摘要和请求身份 |
 
 ### 同名报关行单位消歧（2026-11-11）
 

@@ -4,6 +4,7 @@
 """
 
 import base64
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from backend.modules.invoice.service.import_service import ImportService
 from backend.modules.invoice.service.invoice_service import InvoiceService
 from backend.modules.invoice.service.invoice_stats_service import InvoiceStatsService
 from backend.tests.invoice_files import invoice, workbook
+from backend.tests.test_navigation_query_performance import measured
 from backend.tests.test_source_storage import engine as engine  # 共用夹具
 from backend.tests.test_source_storage import rows
 from fastapi.testclient import TestClient
@@ -54,7 +56,18 @@ def test_preview_then_confirm_saves_headers_items_and_raw(engine, imports, publi
     assert headers[0]["invoice_key"] == ":26000000000000000001" and headers[0]["currency"] == "CNY"
     assert headers[0]["seller_name_normalized"] == "隔离测试供应商" and headers[0]["source"] == "lemon_excel"
     assert len(rows(engine, "SELECT id FROM invoice_items")) == 4
-    assert len(rows(engine, "SELECT id FROM invoice_raw_records")) == 3
+    evidence = rows(engine, "SELECT payload FROM invoice_raw_records")
+    assert len(evidence) == 3
+    for row in evidence:
+        snapshot = json.loads(row["payload"])
+        assert {"发票号码", "纳税人识别号", "税款所属期"} <= snapshot["head"].keys()
+        assert (
+            snapshot["head"]
+            .keys()
+            .isdisjoint({"项目", "部门", "职员", "地址及电话", "开户行及账号", "关联凭证"})
+        )
+        assert {"商品名称", "税率", "税额"} <= snapshot["lines"][0].keys()
+        assert "发票号码" not in snapshot["lines"][0]
     assert [sorted(event.invoice_ids) for event in published] == [sorted(h["id"] for h in headers)]
 
 
@@ -163,6 +176,35 @@ def test_stats_follow_list_filters(engine, imports):
     assert sum(item.count for item in red.statuses) == 1 and red.accounts[0].count == 1
     empty = InvoiceStatsService(engine).stats(InvoiceQuery(q="不存在"))
     assert empty.accounts == [] and sum(item.count for item in empty.months) == 0
+
+
+def test_stats_aggregate_sparse_months_and_mixed_accounts_with_three_queries(engine, imports):
+    run(imports)
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE invoice_headers SET invoice_date = '2025-11-07' WHERE invoice_no LIKE '%01'")
+        )
+        connection.execute(
+            text(
+                "UPDATE invoice_headers SET invoice_date = '2026-06-01', currency = 'USD', "
+                "lemon_account = 'lemon-usd' WHERE invoice_no LIKE '%02'"
+            )
+        )
+        connection.execute(text("UPDATE invoice_headers SET invoice_date = NULL WHERE invoice_no LIKE '%03'"))
+    service = InvoiceStatsService(engine)
+    stats, statements = measured(engine, lambda: service.stats(InvoiceQuery(page_size=1, page=2)))
+    assert len(statements) == 3
+    assert stats.total == 3 and stats.otherCurrencyCount == 1
+    assert [(item.month, item.count, item.gross) for item in stats.months] == [
+        (f"2026-{month:02d}", int(month == 6), "0.00") for month in range(1, 7)
+    ]
+    assert [(item.account, item.count, item.gross) for item in stats.accounts] == [
+        ("lemon", 2, "143.00"),
+        ("lemon-usd", 1, "0.00"),
+    ]
+    filtered = service.stats(InvoiceQuery(account="lemon"))
+    assert filtered.months[-1].month == "2025-11"
+    assert filtered.months[-1].gross == "113.00"
 
 
 @pytest.mark.parametrize(
