@@ -199,7 +199,7 @@ API 拉票支持 `businessTypes` 文本多选，默认“采购固定资产、�
 
 ## 专业版商品明细补全（2026-10-19）
 
-分页完成后，sync 通过 invoice 公开规则 `lemon_detail_ids` 取得所选类型的发票 ID，在事务外调用 `invoice_details.py` 读取详情。重新建立独立只读会话并复核所选账套上下文，单票最多一万行，明细阶段总读取限时 120 秒，超时或任一详情读取失败整批不保存。2026-11-10 起免费版通过独立网页会话读取明细；两版共用解析与入库校验。
+分页完成后，sync 通过 invoice 公开规则 `lemon_detail_ids` 核对重复票据并取得所选类型的发票 ID，在事务外调用 `invoice_details.py` 读取详情。两版均复核所选账套上下文，单票最多一万行。`policy/lemon_detail_batches.py` 按每组最多 40 张需查询明细的发票分组，每组有独立的 120 秒读取预算。单票请求超时可重试一次。后台分片独立保存，仍超时的多票分片最多再拆两层。即时拉票与指定补拉仍整体提交。详见[商品明细自动分批](../../../docs/lemon-background-sync.md#商品明细自动分批)，验证见 `backend/tests/sync/test_lemon_detail_batches.py`。
 
 入库复用原 LemonInvoicesFetched → invoice 版本/匹配事件 → LemonInvoicesStored 事务。响应新增 `result.completeDetails`；`pendingDetails` 包含待补齐与身份待核实，统计来自保存后的状态。恢复规则不变，同一请求只查询原结果；用户重新补全须创建新请求，不能复用旧请求编号。详情失败阶段日志不输出票据、Token 或加密上下文。
 

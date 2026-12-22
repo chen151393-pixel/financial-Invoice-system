@@ -137,6 +137,10 @@ class LemonProfessionalAccounts:
         except (httpx.HTTPError, ValueError) as error:
             # URL 含临时令牌或加密账套；不记录异常正文、重定向地址或上游消息。
             logger.warning("lemon_web_failed stage=%s type=%s", stage, type(error).__name__)
+            if stage == "invoice_detail" and isinstance(error, httpx.TimeoutException):
+                raise ApiError(
+                    502, "柠檬云商品明细请求超时，本次未保存", code="lemon_detail_timeout"
+                ) from None
             raise ApiError(502, "柠檬云查询连接或响应异常，本次未保存") from None
         if not isinstance(payload, dict):
             raise ApiError(502, "柠檬云响应结构异常")

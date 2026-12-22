@@ -9,6 +9,13 @@ from backend.core.write_lock import transaction
 from backend.modules.invoice.public import lemon_detail_ids, read_lemon_refresh_targets
 
 from ..dao import lemon_run_dao as runs
+from ..policy.lemon_detail_batches import (
+    MAX_TIMEOUT_SPLITS,
+    DetailSplit,
+    detail_groups,
+    scoped_records,
+    split_details,
+)
 from ..policy.lemon_detail_policy import account_namespace, selected_records
 from ..policy.lemon_invoice_policy import run_business_types
 from ..public import LemonInvoicesFetched
@@ -83,7 +90,7 @@ class LemonInvoiceService:
             # 提交响应丢失时可能已成功；不清除 running，不自动重拉。
             raise ApiError(503, "同步数据库结果待核实，请刷新查询原请求；不要重新发起拉取") from None
 
-    def _fetch(self, body, binding, targets):
+    def _fetch(self, body, binding, targets, *, background, detail_scope):
         token = self.client.user_token(binding["mobile"])
         accounts = self.accounts.authorized_accounts(token)
         chosen = next((row for row in accounts if row["asid"] == body.asid), None)
@@ -97,19 +104,43 @@ class LemonInvoiceService:
                 raise ApiError(409, "当前账套版本或来源已变化，不能补拉原发票")
         reader = self.client.professional_invoices if professional else self.client.invoices
         records = selected_records(reader(token, body.asid, body.startDate, body.endDate), targets)
+        records = scoped_records(records, detail_scope, professional)
         selected_ids = (
             {row["InvoiceId"] for row in records}
             if targets is not None
             else lemon_detail_ids(records, body.businessTypes)
         )
-        records = self.client.invoice_details(
-            token, body.asid, records, selected_ids, professional=professional
-        )
-        return professional, chosen["name"], records
+        groups = detail_groups(records, selected_ids)
+        depth = (detail_scope or {}).get("timeoutDepth", 0)
+        if background and len(groups) > 1:
+            return split_details(groups, body, professional, depth)
 
-    def _execute(self, owner, body, scope, binding, targets=None, *, background=False):
+        # 即时拉票和指定票补拉按组读取，仍共用一次原子提交；后台每组独立排队。
+        enriched = []
+        for group in groups:
+            ids = selected_ids.intersection(row["InvoiceId"] for row in group)
+            try:
+                enriched.extend(
+                    self.client.invoice_details(token, body.asid, group, ids, professional=professional)
+                )
+            except ApiError as error:
+                if (
+                    background
+                    and error.code == "lemon_detail_timeout"
+                    and len(ids) > 1
+                    and depth < MAX_TIMEOUT_SPLITS
+                ):
+                    smaller = detail_groups(group, ids, (len(ids) + 1) // 2)
+                    return split_details(smaller, body, professional, depth + 1)
+                raise
+        return professional, chosen["name"], enriched
+
+    def _execute(self, owner, body, scope, binding, targets=None, *, background=False, detail_scope=None):
         try:
-            professional, account_name, records = self._fetch(body, binding, targets)
+            fetched = self._fetch(body, binding, targets, background=background, detail_scope=detail_scope)
+            if isinstance(fetched, DetailSplit):
+                return fetched
+            professional, account_name, records = fetched
             namespace = account_namespace(self.accounts.binding.settings.lemon_host, body.asid, professional)
             with transaction(self.engine) as connection:
                 _, current = self.accounts.context(connection, owner, lock=True)
@@ -145,5 +176,7 @@ class LemonInvoiceService:
 def on_lemon_invoices_stored(connection, event):
     original = runs.get(connection, event.scope, event.request_id)
     result = {**(original["result"] or {}), **event.result} if original else event.result
+    # 已提交的分片不能重试，结果不再需要内部来源编号快照。
+    result.pop("detailScope", None)
     if runs.finish(connection, event.scope, event.request_id, "completed", result=result) != 1:
         raise ApiError(409, "同步记录状态已变化，发票保存已回滚")

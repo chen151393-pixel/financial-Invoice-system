@@ -28,10 +28,19 @@ class LemonInvoiceDetails:
                 if row["InvoiceId"] not in selected_ids:
                     result.append(row)
                     continue
-                if time.monotonic() > deadline:
-                    raise ApiError(502, "柠檬云明细读取时间过长，请缩小日期范围；本次未保存")
-                result.append({**row, "Detail": self._read(session, params, row)})
+                result.append({**row, "Detail": self._read_with_retry(session, params, row, deadline)})
             return result
+
+    def _read_with_retry(self, session, params, row, deadline):
+        # 仅重试超时的只读请求，复用已取得的明细，不延长本组总时限。
+        for attempt in range(2):
+            if time.monotonic() > deadline:
+                raise ApiError(502, "柠檬云明细读取时间过长，本次未保存", code="lemon_detail_timeout")
+            try:
+                return self._read(session, params, row)
+            except ApiError as error:
+                if attempt or error.code != "lemon_detail_timeout":
+                    raise
 
     def _read(self, session, params, row):
         invoice_type = row.get("InvoiceType")

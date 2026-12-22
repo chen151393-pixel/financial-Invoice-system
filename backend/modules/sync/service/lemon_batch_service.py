@@ -104,14 +104,27 @@ class LemonBatchService:
             run_id = self.enqueue(connection, scope, owner, body.requestId, config, binding)
             batch = {"id": run_id, "scope_key": scope, "configuration": config}
             pulls.create_shards(
-                connection, [shard_values(batch, row, row["start_date"], row["end_date"]) for row in failed]
+                connection,
+                [
+                    shard_values(
+                        batch,
+                        row,
+                        row["start_date"],
+                        row["end_date"],
+                        (row["result"] or {}).get("detailScope"),
+                    )
+                    for row in failed
+                ],
             )
             runs.change(connection, run_id, phase="running")
         return self.read(owner, body.requestId)
 
 
-def shard_values(batch, account, start, end):
+def shard_values(batch, account, start, end, detail_scope=None):
     """一个账套日期分片即一条排队中的拉票记录；领取时转为 running，结果直接写在本行。"""
+    result = {"businessTypes": batch["configuration"]["businessTypes"], "invoiceIds": []}
+    if detail_scope:
+        result["detailScope"] = detail_scope
     return {
         "run_id": batch["id"],
         "scope_key": batch["scope_key"],
@@ -122,7 +135,7 @@ def shard_values(batch, account, start, end):
         "end_date": end,
         "status": "queued",
         # 与手动拉票相同的请求快照，补拉和幂等核对依赖这里的业务类型。
-        "result": {"businessTypes": batch["configuration"]["businessTypes"], "invoiceIds": []},
+        "result": result,
     }
 
 
