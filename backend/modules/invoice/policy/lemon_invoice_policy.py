@@ -8,7 +8,10 @@ from backend.core.errors import ApiError
 
 
 def money(raw, field):
-    value = raw.get(field)
+    return _checked_amount(raw.get(field), field)
+
+
+def _checked_amount(value, field):
     if value is None or isinstance(value, (bool, float)) or not isinstance(value, (str, int, Decimal)):
         raise ApiError(422, f"发票金额字段 {field} 缺失或格式异常")
     try:
@@ -47,8 +50,14 @@ def validate(raw, start, end):
         raise ApiError(422, "发票开票日期格式异常") from None
     if not start <= issued <= end:
         raise ApiError(422, "上游返回日期范围外的发票，本次未保存")
-    net, tax, gross = (money(raw, key) for key in ("Amount", "Tax", "AdValoremTaxTotals"))
-    if net + tax != gross:
+    net, tax = money(raw, "Amount"), money(raw, "Tax")
+    total = net + tax
+    gross_value = raw.get("AdValoremTaxTotals")
+    # 柠檬云可能省略价税合计。只补空值，保留原始回包，零金额也必须核对。
+    if gross_value is None or (isinstance(gross_value, str) and not gross_value.strip()):
+        gross_value = total
+    gross = _checked_amount(gross_value, "AdValoremTaxTotals")
+    if total != gross:
         raise ApiError(422, "发票未税额与税额之和不等于价税合计，本次未保存")
     invalid = raw.get("IsInvalid")
     status = (

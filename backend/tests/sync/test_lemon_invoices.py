@@ -152,6 +152,11 @@ def test_save_duplicate_version_and_persistent_result(setup):
     [
         {"Amount": "100.001"},
         {"Tax": "14"},
+        {"AdValoremTaxTotals": 0},
+        {"AdValoremTaxTotals": "invalid"},
+        {"AdValoremTaxTotals": None, "Amount": None},
+        {"AdValoremTaxTotals": None, "Tax": None},
+        {"AdValoremTaxTotals": None, "Amount": "9999999999999999.99", "Tax": "0.01"},
         {"InvoiceDateText": "2026-09-01"},
         {"InvoiceCategory": 10070},
         {"Number": 26000000000000000001},

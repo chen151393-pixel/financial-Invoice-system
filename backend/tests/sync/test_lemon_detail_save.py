@@ -14,6 +14,39 @@ def pull(world):
     return world.client.post(BASE + "/invoices/pull-save", json=body())
 
 
+def test_missing_gross_uses_exact_sum_without_changing_evidence_or_version(setup):
+    raw = full_invoice(Amount="12421.24000000", Tax="1614.76000000")
+    del raw["AdValoremTaxTotals"]
+    setup.upstream.rows = [raw]
+    result = pull(setup).json()["result"]
+    assert result["created"] == result["completeDetails"] == 1
+    with setup.engine.connect() as connection:
+        assert str(connection.scalar(select(headers.c.amount_including_tax))) == "14036.00"
+        assert "AdValoremTaxTotals" not in connection.scalar(select(raw_records.c.payload))
+
+    raw["AdValoremTaxTotals"] = "14036.00"
+    assert pull(setup).json()["result"]["unchanged"] == 1
+    assert count(setup.engine, versions) == 1
+
+
+@pytest.mark.parametrize("gross", [None, "", "  "])
+def test_blank_gross_keeps_negative_invoice_sign(setup, gross):
+    setup.upstream.rows = [full_invoice(Amount="-30.42", Tax="-0.91", AdValoremTaxTotals=gross)]
+    assert pull(setup).json()["result"]["created"] == 1
+    with setup.engine.connect() as connection:
+        header = connection.execute(select(headers)).mappings().one()
+        assert str(header["amount_including_tax"]) == "-31.33"
+        assert header["status"] == "red_offset"
+
+
+def test_missing_gross_still_checks_detail_totals(setup):
+    raw = full_invoice(AdValoremTaxTotals=None)
+    raw["Detail"]["invoiceEntries"][0]["tax"] = "12.99"
+    setup.upstream.rows = [raw]
+    assert pull(setup).status_code == 422
+    assert count(setup.engine, headers) == 0
+
+
 def test_header_completion_repeat_and_reordering_keep_ids(setup):
     assert pull(setup).json()["result"]["pendingDetails"] == 1
     raw = full_invoice(PdfUrl="https://example.invalid/export")

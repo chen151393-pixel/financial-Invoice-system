@@ -80,6 +80,8 @@
 
 `policy/lemon_invoice_policy.py` 校验进项范围、开票日期、字符串票号、状态与 Decimal 金额；`mapper/lemon_invoice_mapper.py` 转换官方票头；`dao/lemon_invoice_dao.py` 查询来源身份与跨渠道冲突；`service/lemon_invoice_service.py` 订阅事件并复用 `version_service.py` 保存。依赖仅为本模块与公开事件，不调用外部 HTTP。
 
+柠檬云免费版和专业版拉票时，未税金额 `Amount` 和税额 `Tax` 必须有效。价税合计 `AdValoremTaxTotals` 缺失、为 `null` 或空白字符串时，用两项的 Decimal 之和作为票头价税合计，仍校验金额范围和明细。原始证据不补写计算值。已返回的价税合计（包括零）必须合法且与两项之和相等，否则该账套的日期分片整批不保存。
+
 同一环境/账套/InvoiceId 去重；票头变化追加不可变版本并复用现有匹配失效事件。专业版和免费版 API 票均通过明细接口补全并复用匹配事件；明细缺少必要字段时保留 `detail_status=pending`。现有查询接口保留，详情新增中文 `detailStatusLabel`。Excel 与 API 同票在账套未对齐时双向拒绝，防止重复台账与额度。
 
 2026-10-19：专业版小驼峰字段由适配层规范化后复用同一校验和入库服务。专业版来源为 `lemon_professional`、账套命名空间前缀 `professional:`，默认版仍为 `lemon_open2` / `open2:`。两版都参与来源 ID 稳定性检查和 Excel 跨渠道冲突校验。真实只读数据在隔离 SQLite 验证：78 张读取、15 张新增、63 张范围外跳过；重复拉取 15 张未变化，未产生重复版本。商品行仍为 0；不表示生产数据库已写入。

@@ -110,7 +110,7 @@ Content-Type: application/json
 - `InvoiceId` 为稳定来源 ID；API 账套命名空间是 `open2:`（默认版）或 `professional:`（专业版）加服务器环境与 `asid` 的 SHA-256，不使用手机号区分同一账套，也不与 Excel 固定命名空间 `lemon` 混用。
 - `Code`、`Number` 构成同票键；号码必须是数字文本，保留前导零。来源 ID 改票号、同票键改来源 ID、批内重复均整批拒绝。
 - `InvoiceDateText` / `InvoiceDate` 必须为 ISO 开票日期且在请求范围内；不使用认证日期代替。
-- `Amount`、`Tax`、`AdValoremTaxTotals` 分别映射未税额、税额、含税额，按 Decimal 精确解析，最多两位小数并验证守恒。不从展示文本计算金额。
+- `Amount`、`Tax` 必填，分别映射未税额、税额，按 Decimal 精确解析，最多两位小数。仅当 `AdValoremTaxTotals` 缺失、为 `null` 或空白字符串时，使用未税额加税额计算含税额，计算结果同样校验范围。上游提供的非空含税额必须等于两项之和。不使用展示文本推算金额，不改写原始证据。
 - 进项票的 `Name`、`TaxpayerNumber` 映射供应商及税号；上游不提供购买方，2026-10-29 起按所拉账套名称填写购买方（已入库且未变化的票不换版）。币种按已确认范围写入 CNY，来源规则为 `lemon_cny_v1`。
 - `IsInvalid` 的 0/1/2 分别为正常/作废/红冲；3（部分红冲）及未知值标为 unknown。负金额票不能当普通蓝票。
 - 相同票头及商品明细内容跳过版本新增；改变追加不可变版本和原始证据，复用 `version_service` 以及 `InvoiceChanging/InvoiceChanged/InvoicesImported` 事件。未知或作废状态不能绕过匹配约束。
