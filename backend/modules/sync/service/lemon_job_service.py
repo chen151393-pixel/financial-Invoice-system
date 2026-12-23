@@ -1,6 +1,6 @@
 """分片执行与批次汇总。分片即 sync_lemon_runs 中带 run_id 的拉票记录，状态只存这一份。
 
-只有明确超量且未保存的日期范围可以自动拆分；running 却不在本进程执行的分片视为结果待核实，不重新执行。
+仅在明确尚未保存时自动拆分；running 却不在本进程执行的分片视为结果待核实，不重新执行。
 """
 
 import logging
@@ -78,6 +78,7 @@ class LemonJobService:
             businessTypes=batch["configuration"]["businessTypes"],
         )
         claimed = False
+        detail_scope = (shard["result"] or {}).get("detailScope")
         self.batches.executing.add(shard["request_id"])
         try:
             with self.engine.begin() as connection:
@@ -87,10 +88,17 @@ class LemonJobService:
                 self._binding(binding, batch["configuration"])
                 self.invoices.claim_background(connection, scope, body)
             claimed = True
-            self.invoices._execute(batch["started_by"], body, scope, binding, background=True)
+            split = self.invoices._execute(
+                batch["started_by"], body, scope, binding, background=True, detail_scope=detail_scope
+            )
+            if split:
+                self._split(batch, shard, split.windows, expected="running", reason=split.reason)
         except ApiError as error:
-            if error.code == "lemon_range_limit" and shard["start_date"] < shard["end_date"]:
-                self._split(batch, shard)
+            start, end = shard["start_date"], shard["end_date"]
+            if claimed and not detail_scope and error.code == "lemon_range_limit" and start < end:
+                middle = start + (end - start) // 2
+                windows = [(start, middle, None), (middle + timedelta(days=1), end, None)]
+                self._split(batch, shard, windows, expected="failed", reason=error.message)
             elif not claimed:
                 self._refuse(shard, error.message)
             # 已领取的分片以本行持久提交事实为准，_execute 已写入 failed。
@@ -109,20 +117,15 @@ class LemonJobService:
             pulls.lock_shard(connection, shard["id"])
             pulls.mark(connection, shard["id"], "failed", expected="queued", error=message[:500])
 
-    def _split(self, batch, shard):
-        middle = shard["start_date"] + (shard["end_date"] - shard["start_date"]) // 2
+    def _split(self, batch, shard, windows, *, expected, reason):
+        # 父片退出统计与子片入队必须同事务，避免中断后漏票或重复提交。
         with self.engine.begin() as connection:
             current = pulls.lock_shard(connection, shard["id"])
-            if current["status"] != "failed":
+            if current["status"] != expected:
                 return
-            # 原失败原因保留在已拆分行上，两个子分片重新排队。
-            pulls.mark(connection, shard["id"], "split", expected="failed", error=current["error"])
+            pulls.mark(connection, shard["id"], "split", expected=expected, error=reason[:500])
             pulls.create_shards(
-                connection,
-                [
-                    shard_values(batch, shard, shard["start_date"], middle),
-                    shard_values(batch, shard, middle + timedelta(days=1), shard["end_date"]),
-                ],
+                connection, [shard_values(batch, shard, start, end, scope) for start, end, scope in windows]
             )
 
     def reconcile(self, batch):

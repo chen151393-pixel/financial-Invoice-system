@@ -159,7 +159,7 @@ Docker 部署更新本次后端代码并重建 app 后，可用 `docker compose 
 GET https://jproapi.ningmengyun.com/api/Invoice?invoiceType=<列表种类>&invoiceId=<列表编号>&serviceId=<自动发现>&appasid=<所选上下文>
 ```
 
-要求 `state=1000` 且 `data.invoiceData.invoiceEntries` 为完整数组。读取仅针对本次选择的业务类型；范围外已入库发票仍按原规则传播类型变更失效。单票一万行、明细阶段 120 秒上限；任何读取失败、超限、错票或金额不一致均整批不保存。外部读取不占数据库事务，Cookie 和上下文不落盘。
+要求 `state=1000` 且 `data.invoiceData.invoiceEntries` 为完整数组。读取仅针对本次选择的业务类型，范围外已入库发票仍按原规则传播类型变更失效。单票最多一万行，每组最多读取 40 张发票明细，读取预算为每组 120 秒。后台采用[商品明细自动分批](lemon-background-sync.md#商品明细自动分批)，读取失败、超限、错票或金额不一致的分片不保存，已提交的其他分片保留。即时拉票与指定补拉仍按请求整体提交。外部读取不占数据库事务，Cookie 和上下文不落盘。
 
 | 官方商品字段 | 本地字段与规则 |
 | --- | --- |

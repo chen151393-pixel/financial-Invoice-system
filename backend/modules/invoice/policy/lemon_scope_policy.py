@@ -1,5 +1,9 @@
 """API 导入范围及结果说明；候选值来自默认范围和真实上游返回。"""
 
+from backend.core.errors import ApiError
+
+from ..mapper.import_mapper import invoice_key
+
 
 def lemon_import_defaults():
     return ["采购固定资产", "采购支出"]
@@ -7,6 +11,10 @@ def lemon_import_defaults():
 
 def lemon_detail_ids(records, business_types):
     """只为本次选择范围读取商品明细；范围外旧票仍由保存用例处理失效。"""
+    # 在拆分前检查整份列表，防止同票不同来源编号分到不同事务后部分入库。
+    keys = {invoice_key(row.get("Code"), row.get("Number")) for row in records}
+    if len(keys) != len(records) or len({row["InvoiceId"] for row in records}) != len(records):
+        raise ApiError(422, "本次来源存在重复票号或记录编号，整批未保存")
     return {
         row["InvoiceId"]
         for row in records
