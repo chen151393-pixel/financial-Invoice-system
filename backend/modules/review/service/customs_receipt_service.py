@@ -195,12 +195,15 @@ class CustomsReceiptService:
             items=[row for row in titles if term in row["name"].casefold() or term in row["id"]]
         )
 
-    def resolve_title(self, title_id):
+    def resolve_title(self, title_id, *, business_line=None):
         if not title_id.strip():
             raise ApiError(422, "请选择这批海关回执所属抬头")
         title = next((row for row in self.titles().items if row.id == title_id), None)
         if title is None:
             raise ApiError(422, "所选抬头不在柠檬云授权账套中，请刷新后重新选择")
+        # 与抬头下拉同一口径，防止绕过页面以另一端抬头导入。
+        if business_line and not title_visible(title.name, business_line):
+            raise ApiError(403, "所选抬头不属于当前业务端，请切换业务端或重新选择抬头")
         return title.model_dump()
 
     def _require_engine(self):

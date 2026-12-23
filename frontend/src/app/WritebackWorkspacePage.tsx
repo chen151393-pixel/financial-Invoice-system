@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router";
+import { useSession } from "../modules/identity/session-context";
 import { WritebackListPage } from "../modules/writeback/pages/WritebackListPage";
 import { WritebackRequestPage } from "../modules/writeback/pages/WritebackRequestPage";
 import { AppFrame } from "./WorkspaceFrame";
@@ -9,6 +10,7 @@ import { useViewNavigate } from "./useViewNavigate";
 export default function WritebackWorkspacePage() {
   const navigateView = useViewNavigate();
   const { requestId } = useParams();
+  const { user } = useSession();
   return (
     <AppFrame
       groups={navigation}
@@ -18,7 +20,15 @@ export default function WritebackWorkspacePage() {
       description="整票审核后生成任务，确认账单分配与回写预览后写入 NS"
       breadcrumb={requestId ? <Link to={paths.writeback}>NS 回写</Link> : undefined}
     >
-      {requestId ? <WritebackRequestPage key={requestId} requestId={requestId} /> : <WritebackListPage />}
+      {requestId ? (
+        <WritebackRequestPage
+          key={requestId}
+          requestId={requestId}
+          canMatch={Boolean(user?.pages.includes("match"))}
+        />
+      ) : (
+        <WritebackListPage />
+      )}
     </AppFrame>
   );
 }

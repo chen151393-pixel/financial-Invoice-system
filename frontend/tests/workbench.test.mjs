@@ -403,6 +403,19 @@ test("待办真实下钻到核对、发票比对和任务详情，金额保留�
   assert.match(html, /href="\/review\?keyword=CD\+A%261"/);
   assert.match(html, /href="\/matching\/2"/);
   assert.match(html, /href="\/tasks\/3"/);
+  // 采购主管没有财务核对和发票比对页面：事项照常展示，但不给会被弹回首页的链接。
+  const purchase = render(Todos, {
+    data,
+    query,
+    pages: ["workbench", "invoice-followup"],
+    change() {},
+    onExport() {},
+    exporting: false,
+  });
+  assert.doesNotMatch(purchase, /href="\/(review|matching)/);
+  assert.match(purchase, /href="\/tasks\/3"/);
+  assert.match(purchase, /CD A&amp;1/);
+  assert.match(purchase, /由财务处理/);
   assert.match(html, /9,007,199,254,740,993.123456/);
   assert.match(html, /按子采购行核对/);
   // 处理方标签与等待天数来自后端；已完成等没有天数的显示“—”
@@ -500,6 +513,10 @@ test("业务流程漏斗展示六步计数、通过率与完结率，卡点链�
   for (const label of ["已入库待开票报关单", "子采购合同归档", "资料齐全完结", "上一环节通过 87.5%"])
     assert.ok(html.includes(label), label);
   assert.match(html, /整体完结率 <strong>40.0%<\/strong>/);
+  const purchase = render(Metrics, { funnel, noTaskCount: 2, pages: ["invoice-followup"] });
+  assert.match(html, /href="\/review/);
+  assert.doesNotMatch(purchase, /href="\/review/);
+  assert.match(purchase, /href="\/tasks/);
   assert.match(html, /href="\/review\?status=pending"[^>]*>2 张待财务审核 →/);
   assert.match(html, /href="\/tasks\?node=invoices"[^>]*>3 张待供应商开票 →/);
   assert.match(html, /另有 2 张无需开票/);

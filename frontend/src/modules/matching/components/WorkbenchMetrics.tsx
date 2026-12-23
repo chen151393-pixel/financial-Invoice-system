@@ -11,10 +11,13 @@ import "./workbench-metrics.css";
 export function WorkbenchMetrics({
   funnel,
   noTaskCount,
+  pages,
 }: {
   funnel: NonNullable<Workbench["funnel"]>;
   noTaskCount: number;
+  pages?: readonly string[];
 }) {
+  const canOpen = (page: string) => !pages || pages.includes(page);
   const colors = [
     "var(--color-primary-strong)",
     "var(--color-primary)",
@@ -53,8 +56,9 @@ export function WorkbenchMetrics({
                       : `上一环节通过 ${step.rate}%`}
                 </span>
                 {step.stuck.map((item) =>
-                  // 未通知即收票：节点已越过，没有对应的任务节点分区，只展示数量
-                  item.key === "notification_skipped" ? (
+                  // 未通知即收票没有对应的任务节点分区；没有目标页面权限时同样只展示数量
+                  item.key === "notification_skipped" ||
+                  !canOpen(item.key === "pending_review" ? "finance" : "invoice-followup") ? (
                     <span key={item.key} className="wb-flow__stuck">
                       {item.count} 张{item.label}
                     </span>

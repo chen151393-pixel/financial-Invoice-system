@@ -18,12 +18,13 @@ TRADE_FILES = {
     "/api/settlement/parties/{party_id}/stamp",
     "/api/settlement/receivables/{number}/originals/{index}",
 }
-GLOBAL_IMPORTS = {
+CUSTOMS_IMPORTS = {
     "/api/review/customs-receipts/import",
     "/api/review/customs-receipts/imports",
     "/api/review/customs-receipts/import-history",
-    "/api/review/customs-receipts/rematch",
 }
+# 重新匹配默认作用于两端全部回执，不随财务导入放开。
+CUSTOMS_REMATCH = "/api/review/customs-receipts/rematch"
 
 
 def workspace(roles, grants, pages):
@@ -50,7 +51,8 @@ def workspace(roles, grants, pages):
         "pagesByLine": by_line,
         "pages": [page for page in pages if page in visible],
         "canUseInvoicePool": pool,
-        "canImportCustoms": both and "customs-match" in pages,
+        # 财务角色有任一端授权即可导入本端抬头的回执；其他角色仍须双端授权。
+        "canImportCustoms": (both or pool) and "customs-match" in pages,
         "canManageAccess": "access" in global_pages,
     }
 
@@ -64,8 +66,10 @@ def request_line(user, method, route, selected):
     lines = user["accessLines"]
     if not lines or (selected is not None and selected not in lines):
         raise ApiError(403, "未获该业务端授权，请联系系统管理员")
-    if route in GLOBAL_IMPORTS and len(lines) != 2:
-        raise ApiError(403, "混合导入、历史批次与重新匹配需要双端授权")
+    if route in CUSTOMS_IMPORTS and not user["canImportCustoms"]:
+        raise ApiError(403, "导入海关回执需要海关比对页面权限，并具备财务角色或双端授权")
+    if route == CUSTOMS_REMATCH and len(lines) != 2:
+        raise ApiError(403, "重新匹配海关回执需要双端授权")
     if (route == "/api/matching/invoice-files/upload" or route.startswith("/api/sync/lemon/")) and not user[
         "canUseInvoicePool"
     ]:

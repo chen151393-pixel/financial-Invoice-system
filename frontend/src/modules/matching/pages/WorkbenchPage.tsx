@@ -16,7 +16,14 @@ import "../components/workbench-reports.css";
  * 财务 · 采购总体工作台：关键指标 → 业务流程漏斗 → 应开与已收趋势 + 节点分布 → 供应商待收排行 + 比对队列 → 优先处理。
  * 所有数字来自后端，页面只排版；查询和导出不触发审核、通知或 NS 写入。
  */
-export function WorkbenchPage({ state }: { state: ReturnType<typeof useWorkbench> }) {
+export function WorkbenchPage({
+  state,
+  pages,
+}: {
+  state: ReturnType<typeof useWorkbench>;
+  /** 当前业务端可访问的页面；没有对应页面权限的事项只展示，不提供跳转。 */
+  pages?: readonly string[];
+}) {
   return (
     <div className="wb">
       <LiveRefreshNotice error={state.liveError} />
@@ -37,7 +44,7 @@ export function WorkbenchPage({ state }: { state: ReturnType<typeof useWorkbench
           <WorkbenchKpis kpis={state.data.kpis} />
           {state.data.unboundNotify && <WorkbenchUnboundNotify data={state.data.unboundNotify} />}
           {state.data.funnel && (
-            <WorkbenchMetrics funnel={state.data.funnel} noTaskCount={state.data.noTaskCount} />
+            <WorkbenchMetrics funnel={state.data.funnel} noTaskCount={state.data.noTaskCount} pages={pages} />
           )}
           <div className="wb-columns">
             <WorkbenchReceipts
@@ -58,6 +65,7 @@ export function WorkbenchPage({ state }: { state: ReturnType<typeof useWorkbench
           )}
           <WorkbenchTodos
             data={state.data}
+            pages={pages}
             query={state.query}
             change={state.change}
             exporting={state.exporting}

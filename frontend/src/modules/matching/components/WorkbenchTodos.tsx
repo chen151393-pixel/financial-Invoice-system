@@ -13,6 +13,12 @@ import {
   type WorkbenchQuery,
 } from "../types/workbench";
 
+const TODO_PAGES: Record<Todo["kind"], string> = {
+  task: "invoice-followup",
+  matching: "match",
+  review: "finance",
+};
+
 function destination(row: Todo) {
   if (row.kind === "task") return taskPath(row.targetId);
   if (row.kind === "matching") return matchingInvoicePath(row.targetId);
@@ -28,6 +34,7 @@ export function WorkbenchTodos({
   loading = false,
   error = "",
   onRetry,
+  pages,
 }: {
   data: Workbench;
   query: WorkbenchQuery;
@@ -37,7 +44,9 @@ export function WorkbenchTodos({
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
+  pages?: readonly string[];
 }) {
+  const canOpen = (row: Todo) => !pages || pages.includes(TODO_PAGES[row.kind]);
   const [keyword, setKeyword] = useState(query.keyword);
   return (
     <section className="wb-panel wb-todos" aria-labelledby="wb-todos-title">
@@ -155,7 +164,7 @@ export function WorkbenchTodos({
                       </span>
                     </td>
                     <td>
-                      <Link to={destination(row)}>{row.title}</Link>
+                      {canOpen(row) ? <Link to={destination(row)}>{row.title}</Link> : row.title}
                       <small>{row.subtitle || "—"}</small>
                     </td>
                     <td>{row.party}</td>
@@ -171,9 +180,13 @@ export function WorkbenchTodos({
                       <small>{row.reason}</small>
                     </td>
                     <td>
-                      <Link to={destination(row)}>
-                        {row.kind === "review" ? "去核对" : row.kind === "matching" ? "去比对" : "去跟进"} →
-                      </Link>
+                      {canOpen(row) ? (
+                        <Link to={destination(row)}>
+                          {row.kind === "review" ? "去核对" : row.kind === "matching" ? "去比对" : "去跟进"} →
+                        </Link>
+                      ) : (
+                        `由${roleLabels[row.role]}处理`
+                      )}
                     </td>
                   </tr>
                 ))}

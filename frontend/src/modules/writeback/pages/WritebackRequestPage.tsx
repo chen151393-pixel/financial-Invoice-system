@@ -47,6 +47,7 @@ export function TaskContent({
   onExecute,
   onResolve,
   onRepair = () => {},
+  canMatch = true,
 }: {
   task: TaskDetail;
   busy: boolean;
@@ -59,6 +60,7 @@ export function TaskContent({
   onExecute: () => void;
   onResolve: (body: ResolveBody) => void;
   onRepair?: () => void;
+  canMatch?: boolean;
 }) {
   const bills = task.candidates?.purchaseOrders.flatMap((order) => order.bills) ?? [];
   const registrations = task.candidates?.registrationCheck?.records ?? [];
@@ -98,7 +100,7 @@ export function TaskContent({
           description={`${task.vendorName} · 含税 ${task.amount} 元${task.historical ? " · 历史发票，须人工核实" : ""}`}
           actions={
             <>
-              <Link to={matchingInvoicePath(task.invoiceId)}>查看匹配审核</Link>
+              {canMatch && <Link to={matchingInvoicePath(task.invoiceId)}>查看匹配审核</Link>}
               <Button disabled={busy || !task.actions.refresh} onClick={onRefresh}>
                 {task.querying ? "正在查询" : "重新查询账单"}
               </Button>
@@ -269,7 +271,13 @@ export function TaskContent({
   );
 }
 
-export function WritebackRequestPage({ requestId }: { requestId: string }) {
+export function WritebackRequestPage({
+  requestId,
+  canMatch = true,
+}: {
+  requestId: string;
+  canMatch?: boolean;
+}) {
   const { task, error, busy, writing, unverified, run, refresh } = useWritebackRequest(requestId);
   const assigning = task?.id === requestId && task.businessLine === "ecommerce" && task.actions.confirm;
   return (
@@ -294,6 +302,7 @@ export function WritebackRequestPage({ requestId }: { requestId: string }) {
         <TaskContent
           task={task}
           busy={busy || unverified}
+          canMatch={canMatch}
           assignmentError={assigning ? error : undefined}
           writing={writing}
           unverified={unverified}

@@ -39,8 +39,8 @@ def create_router(service, approval, imports=None):
         return approval.approve_batch(body, owner, business_line=line)
 
     @router.post("/import", response_model=CustomsImportJob, status_code=202)
-    def import_file(body: CustomsImportRequest, owner: Owner):
-        return imports.enqueue(body, owner)
+    def import_file(body: CustomsImportRequest, owner: Owner, line: BusinessLine):
+        return imports.enqueue(body, owner, business_line=line)
 
     @router.get("/imports", response_model=CustomsImportJobs)
     def import_jobs(owner: Owner):

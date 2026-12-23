@@ -47,11 +47,11 @@ class CustomsImportService:
         if self.engine is None:
             raise ApiError(503, "业务数据库未配置，未接收导入文件")
 
-    def enqueue(self, body, owner):
+    def enqueue(self, body, owner, *, business_line=None):
         self._require()
         if owner.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能导入海关回执")
-        title = self.receipts.resolve_title(body.titleId)
+        title = self.receipts.resolve_title(body.titleId, business_line=business_line)
         if not body.filename.lower().endswith((".xlsx", ".xls", ".csv")):
             raise ApiError(422, "请选择 .xlsx、.xls 或 .csv 格式的海关回执")
         raw = decode(body.filename, body.content)

@@ -27,7 +27,7 @@ def imports(schema_engine, tmp_path):
     return CustomsImportService(schema_engine, receipts, tmp_path / "uploads")
 
 
-def submit(imports, rows=None, owner="admin"):
+def submit(imports, rows=None, owner="admin", line=None):
     return imports.enqueue(
         CustomsImportRequest(
             titleId="100",
@@ -35,6 +35,7 @@ def submit(imports, rows=None, owner="admin"):
             content=xlsx(rows or [row("REAL001", "01", "相纸", "张", 10)]),
         ),
         owner,
+        business_line=line,
     )
 
 
@@ -176,6 +177,18 @@ def test_upload_api_accepts_over_128kb_as_pending_and_polls_with_identity(contex
 def test_service_identity_cannot_enqueue(imports):
     with pytest.raises(ApiError, match="服务身份只读"):
         submit(imports, owner="service:test")
+
+
+def test_title_must_belong_to_current_business_line(imports):
+    with pytest.raises(ApiError, match="不属于当前业务端") as denied:
+        submit(imports, line="ecommerce")
+    assert denied.value.status == 403
+    assert imports.browse("admin").items == [] and not imports.upload_root.exists()
+    assert submit(imports, line="trade").status == "pending"
+    # 共用抬头在两端均可导入，入库后按唯一来源分流。
+    imports.receipts.title_reader = lambda: [{"id": "100", "name": "上海绎色数码科技有限公司"}]
+    for line in ("trade", "ecommerce"):
+        assert submit(imports, line=line).status == "pending"
 
 
 def test_all_pending_uploads_remain_visible_in_submission_order(imports):

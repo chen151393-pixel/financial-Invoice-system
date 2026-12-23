@@ -28,8 +28,14 @@ def test_matrix(role):
                 assert (page in pages) == (line == "trade")
             assert ("ecommerce-finance" in pages) == (line == "ecommerce")
             assert "invoice-followup" in pages
+        # 财务角色任一端授权即可导入海关回执，其他角色仍须双端授权。
+        assert scope["canImportCustoms"] == (role.startswith("finance") or len(grants) == 2)
     assert workspace([role], "trade", PAGE_CODES)["accessLines"] == []
     assert workspace([role], ["trade"], [])["pages"] == []
+    # 无业务端授权或无海关比对页面权限时，任何角色都不能导入。
+    assert not workspace([role], [], PAGE_CODES)["canImportCustoms"]
+    without_page = [page for page in PAGE_CODES if page != "customs-match"]
+    assert not workspace([role], ["trade", "ecommerce"], without_page)["canImportCustoms"]
 
 
 def test_dual_requires_selection_and_checks_trade_only_routes():
@@ -124,6 +130,7 @@ def test_isolation_through_session_and_real_task(context, engine, approved):
             ("/api/task/recovery/export", {}),
             ("/api/review/customs-receipts/query", {"businessLine": "trade"}),
             ("/api/review/customs-receipts/rematch", {}),
+            ("/api/review/customs-receipts/import", {}),
             ("/api/source/suppliers/trade/save", {"name": "不允许保存", "revision": 0}),
         ]:
             result = client.post(path, json=body)
@@ -149,7 +156,15 @@ def test_isolation_through_session_and_real_task(context, engine, approved):
             app.state.identity.require_upload_access("user:fs:scoped", "ecommerce")
         assert client.get(detail).status_code == 200
         assert client.post("/api/task/board/query", json={"businessLine": "trade"}).json()["total"] == 1
-        grant(["ecommerce"], "finance")
+        assert client.get("/api/review/customs-receipts/imports").status_code == 403
+        for role, line in (("finance_manager", "trade"), ("finance", "ecommerce")):
+            grant([line], role)
+            assert client.get("/api/session").json()["user"]["canImportCustoms"] is True
+            assert client.get("/api/review/customs-receipts/imports").json() == {"items": []}
+            assert client.get("/api/review/customs-receipts/import-history").status_code == 200
+            # 权限已放行，空请求体由参数校验拒绝（400）；重新匹配影响两端，仍不放开。
+            assert client.post("/api/review/customs-receipts/import", json={}).status_code == 400
+            assert client.post("/api/review/customs-receipts/rematch", json={}).status_code == 403
         assert client.get("/api/matching/invoice-totals").status_code == 200
         assert client.get(detail).status_code == 403
         grant([], "finance")

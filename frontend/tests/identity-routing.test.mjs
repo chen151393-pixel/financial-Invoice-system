@@ -567,3 +567,43 @@ test("仅系统管理员显示建号入口，账号支持修改密码", () => {
     /修改密码/,
   );
 });
+
+test("两端财务主管都显示导入海关回执，采购主管只见采购菜单", async () => {
+  const { default: CustomsPage } = await server.ssrLoadModule("/src/app/CustomsMatchWorkspacePage.tsx");
+  const financePages = ["workbench", "customs-match", "invoices", "match", "invoice-followup", "writeback"];
+  const purchasePages = [
+    "workbench",
+    "invoice-recovery",
+    "invoice-followup",
+    "supplier-profiles",
+    "writeback",
+  ];
+  for (const activeLine of ["trade", "ecommerce"]) {
+    const scope = { activeLine, accessLines: [activeLine] };
+    const review = activeLine === "trade" ? "finance" : "ecommerce-finance";
+    const finance = withUser([...financePages, review], createElement(CustomsPage), {
+      ...scope,
+      canImportCustoms: true,
+    });
+    assert.match(finance, /<button[^>]*>导入海关回执<\/button>/);
+    assert.match(finance, activeLine === "trade" ? /外贸财务核对/ : /电商财务核对/);
+    const hidden = withUser([...financePages, review], createElement(CustomsPage), {
+      ...scope,
+      canImportCustoms: false,
+    });
+    assert.doesNotMatch(hidden, /<button[^>]*>导入海关回执<\/button>/);
+    const purchase = withUser(
+      purchasePages,
+      createElement(WorkspaceFrame, {
+        groups: menu,
+        activeId: "invoice-followup",
+        onNavigate() {},
+        title: "开票跟进",
+      }),
+      scope,
+    );
+    for (const label of ["总体工作台", "应收开票看板", "开票跟进", "供应商档案", "NS 回写"])
+      assert.ok(purchase.includes(label), label);
+    assert.doesNotMatch(purchase, /海关报关单比对|财务核对|进项发票|发票比对|结汇对账|数据同步|人员与权限/);
+  }
+});

@@ -18,6 +18,14 @@ PAGES = (
     ("access", "人员与权限", "系统", "管理成员角色与页面权限"),
 )
 PAGE_CODES = tuple(item[0] for item in PAGES)
+# 未保存过角色配置时的默认页面。采购主管负责开票跟进到回写，不含财务审核、发票和比对。
+PURCHASE_MANAGER_PAGES = (
+    "workbench",
+    "invoice-recovery",
+    "invoice-followup",
+    "supplier-profiles",
+    "writeback",
+)
 
 
 def page_items(codes=PAGE_CODES):
@@ -40,6 +48,11 @@ def default_pages(role):
         return []
     if role == "admin":
         return list(PAGE_CODES)
+    if role in ("finance_manager", "finance"):
+        # 两种财务核对都授予，再由业务端规则过滤：外贸端只见外贸核对，电商端只见电商核对。
+        return [code for code in PAGE_CODES if code != "access"]
+    if role == "purchase_manager":
+        return list(PURCHASE_MANAGER_PAGES)
     return [code for code in PAGE_CODES if code not in {"access", "ecommerce-finance"}]
 
 

@@ -312,6 +312,12 @@ test("保留后端版本冲突错误，不伪装成功", async () => {
 test("候选、历史风险与不写入状态明确展示", () => {
   const html = render(Content, { task: task(), busy: false, ...handlers });
   assert.match(html, /历史发票，须人工核实/);
+  assert.match(html, /查看匹配审核/);
+  // 没有发票比对页面权限的采购人员不显示该入口。
+  assert.doesNotMatch(
+    render(Content, { task: task(), busy: false, canMatch: false, ...handlers }),
+    /查看匹配审核/,
+  );
   assert.match(html, /归属需要核实/);
   // 候选账单显示母采购单号、子采购单号与子公司名称，不显示 NS 内部 ID
   assert.match(html, /NS 账单未填子采购单/);
