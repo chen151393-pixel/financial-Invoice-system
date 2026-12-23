@@ -64,6 +64,7 @@ from .modules.matching.service.invoice_file_service import InvoiceFileService
 from .modules.matching.service.invoice_list_service import InvoiceListService
 from .modules.matching.service.matching_query_service import MatchingQueryService
 from .modules.matching.service.proposal_service import ProposalService, on_invoices_imported
+from .modules.matching.service.task_proposal_service import on_basis_restored as on_task_basis_restored
 from .modules.matching.service.task_proposal_service import on_review_approved as on_task_review_approved
 from .modules.matching.service.workbench_service import WorkbenchService
 from .modules.review.controller.customs_receipt_controller import create_router as customs_receipt_router
@@ -75,6 +76,7 @@ from .modules.review.public import (
     EcommerceBasesReady,
     InvoiceReady,
     PurchaseBasisInvalidated,
+    PurchaseBasisRestored,
     ReviewApproved,
 )
 from .modules.review.service.calculation_service import CalculationService, request_calculation
@@ -392,6 +394,8 @@ def create_events(*, writeback_queue_enabled=True):
     events.subscribe(InvoiceMatchingChanged, partial(on_matching_changed, enabled=writeback_queue_enabled))
     events.subscribe(SourceChanged, partial(on_source_changed, events=events))
     events.subscribe(PurchaseBasisInvalidated, partial(ledger_service.on_basis_invalidated, events=events))
+    events.subscribe(PurchaseBasisRestored, partial(ledger_service.on_basis_restored, events=events))
+    events.subscribe(PurchaseBasisRestored, on_task_basis_restored)
     events.subscribe(InvoiceReady, on_review_approved)
     events.subscribe(ReviewApproved, partial(ledger_service.on_review_approved, events=events))
     events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events=events))

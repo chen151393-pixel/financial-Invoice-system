@@ -19,6 +19,18 @@ logistics_declarations = Table(
     Column("external_id", identifier(190), nullable=False, comment="稳定 declarationId"),
     Column("version_id", identifier(190), nullable=False, comment="当前 returnVersionId"),
     Column("content_sha256", identifier(64), nullable=False, comment="当前完整快照摘要"),
+    Column(
+        "basis_version_id",
+        identifier(190),
+        nullable=False,
+        comment="开票口径版本：最近一次开票字段变化时的 returnVersionId，供审核与开票依据核对",
+    ),
+    Column(
+        "basis_sha256",
+        identifier(64),
+        nullable=False,
+        comment="开票口径摘要：最近一次开票字段变化时的快照摘要，其他字段变化时保持不变",
+    ),
     Column("container_no", identifier(190), nullable=False, comment="柜号"),
     Column("declaration_no", identifier(190), nullable=False, comment="真实报关号，非唯一"),
     Column("customs_title", String(500), nullable=False, comment="上游报关抬头原文，不自动映射本地主体"),

@@ -6,6 +6,12 @@ from ..entity.logistics_check import logistics_checks as checks
 from ..entity.logistics_declaration import logistics_declarations as heads
 from ..entity.logistics_declaration import logistics_versions as versions
 
+# 审核、开票依据和通知只核对开票口径；沿用原字段名，调用方无需区分完整快照版本。
+BASIS_IDENTITY = (
+    heads.c.basis_version_id.label("version_id"),
+    heads.c.basis_sha256.label("content_sha256"),
+)
+
 
 def page_heads(connection, scope, external_ids):
     query = (
@@ -15,6 +21,14 @@ def page_heads(connection, scope, external_ids):
         .with_for_update()
     )
     return {row["external_id"]: row for row in connection.execute(query).mappings()}
+
+
+def saved_snapshots(connection, ids):
+    """只为内容有变化的资料读取原快照，用于判断开票字段是否变化。"""
+    if not ids:
+        return {}
+    query = select(heads.c.id, heads.c.snapshot).where(heads.c.id.in_(ids))
+    return dict(connection.execute(query).tuples().all())
 
 
 def mark_seen(connection, ids, job_id):
@@ -48,7 +62,13 @@ def version(connection, values):
 
 
 def missing(connection, scope, job_id, container_no, protocol, start_date=None, end_date=None):
-    query = select(heads.c.id, heads.c.version_id, heads.c.declaration_no, heads.c.content_sha256).where(
+    query = select(
+        heads.c.id,
+        heads.c.version_id,
+        heads.c.declaration_no,
+        heads.c.content_sha256,
+        heads.c.review_required,
+    ).where(
         heads.c.scope_key == scope,
         heads.c.protocol == protocol,
         heads.c.is_active.is_(True),
@@ -150,12 +170,11 @@ def ids_by_title(connection, title):
 
 
 def basis_versions(connection, ids):
-    """只取当前版本身份和摘要，整单比对无需加载报关快照明细。"""
+    """只取当前开票口径的版本和摘要，整单比对无需加载报关快照明细。"""
     query = select(
         heads.c.id,
         heads.c.scope_key,
-        heads.c.version_id,
-        heads.c.content_sha256,
+        *BASIS_IDENTITY,
         heads.c.declaration_no,
         heads.c.container_no,
         heads.c.customs_title,
@@ -176,8 +195,7 @@ def snapshots_by_ids(connection, scope, head_ids):
         heads.c.declaration_no,
         heads.c.customs_title,
         heads.c.external_id,
-        heads.c.version_id,
-        heads.c.content_sha256,
+        *BASIS_IDENTITY,
         heads.c.snapshot,
     ).where(
         heads.c.scope_key == scope,

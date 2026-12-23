@@ -170,7 +170,7 @@ def test_changed_source_blocks_confirmation(engine, world, change):
             connection.execute(
                 update(purchase_order_lines).values(unit_price=11)
                 if change == "price"
-                else update(logistics_declarations).values(version_id="v2")
+                else update(logistics_declarations).values(version_id="v2", basis_version_id="v2")
             )
     with engine.connect() as connection:
         ids = list(connection.scalars(select(task_lines.c.purchase_line_id)))
@@ -192,7 +192,7 @@ def test_correction_marks_confirmed_receipt_pending(engine, world, change):
         _import(receipts, [row(NUMBER, "01", "哑铃", "套", 301, total="2832.90")])
     else:
         with engine.begin() as connection:
-            connection.execute(update(logistics_declarations).values(version_id="v2"))
+            connection.execute(update(logistics_declarations).values(version_id="v2", basis_version_id="v2"))
             approvals.events.publish(connection, LogisticsSnapshotCompleted(SCOPE, 1, "1836"))
     assert (
         len(

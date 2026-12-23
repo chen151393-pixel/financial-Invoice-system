@@ -159,7 +159,9 @@ def test_empty_intermediate_page_and_record_limit_resume_from_checkpoint(flow):
 
 def test_correction_disappearance_restoration_and_container_scoped_reconciliation(flow):
     run(flow, [record(), record("d2", container="CN-002")])
-    corrected = run(flow, [record(version="v2")], "CN-001")["result"]
+    correction = record(version="v2")
+    correction["rows"][0]["quantity"] = "4"
+    corrected = run(flow, [correction], "CN-001")["result"]
     assert (
         corrected["created"],
         corrected["updated"],
@@ -170,7 +172,7 @@ def test_correction_disappearance_restoration_and_container_scoped_reconciliatio
     assert rows[0]["review_required"] and rows[0]["revision"] == 2
     assert run(flow, [], "CN-001")["result"]["missing"] == 1
     assert flow.sources.list("admin", "CN-002", 1, 20)["items"][0]["is_active"]
-    assert run(flow, [record(version="v2")], "CN-001")["result"]["updated"] == 1
+    assert run(flow, [correction], "CN-001")["result"]["updated"] == 1
     detail = flow.sources.detail("admin", rows[0]["id"])
     assert [item["version_id"] for item in detail["history"]] == [
         record(version="v2")["versionId"],
@@ -179,7 +181,7 @@ def test_correction_disappearance_restoration_and_container_scoped_reconciliatio
     assert [item["kind"] for item in detail["checks"]] == ["restored", "missing"]
     assert detail["declaration"]["revision"] == 2
     assert detail["declaration"]["review_required"]
-    assert run(flow, [record(version="v2")], "CN-001")["result"]["updated"] == 0
+    assert run(flow, [correction], "CN-001")["result"]["updated"] == 0
 
 
 def test_full_schedule_includes_old_loading_date_and_repeated_scan_only_marks_seen(flow):
@@ -573,6 +575,8 @@ def test_missing_check_survives_refused_downgrade(flow):
     config = _config(SCHEMA_INI, flow.context.engine.url.render_as_string(hide_password=False))
     with pytest.raises(RuntimeError, match="已有物流来源复核证据"):
         command.downgrade(config, "0083_supplier_display_name")
+    # 降级在 0084 被拒绝，其后的迁移已撤回；升回当前版本后核对留痕仍在。
+    command.upgrade(config, "head")
     head = flow.sources.list("admin", "", 1, 20)["items"][0]
     detail = flow.sources.detail("admin", head["id"])
     assert [item["kind"] for item in detail["checks"]] == ["missing"]

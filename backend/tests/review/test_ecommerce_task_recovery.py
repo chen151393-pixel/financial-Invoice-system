@@ -202,7 +202,7 @@ def test_source_change_refuses_overwriting_existing_purchase(schema_engine):
     _, approvals, request = setup_case(schema_engine)
     assert approvals.approve_batch(request, "admin").approved
     with schema_engine.begin() as connection:
-        connection.execute(update(logistics_declarations).values(content_sha256="c" * 64))
+        connection.execute(update(logistics_declarations).values(basis_sha256="c" * 64))
     result = approvals.approve_batch(request, "admin")
     assert result.skipped and "变化" in result.skipped[0].reason
 

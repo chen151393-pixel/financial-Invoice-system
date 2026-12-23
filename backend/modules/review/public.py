@@ -59,6 +59,7 @@ __all__ = [
     "ReviewApproved",
     "InvoiceReady",
     "PurchaseBasisInvalidated",
+    "PurchaseBasisRestored",
     "CustomsReceiptsSaved",
     "EcommerceApproved",
     "EcommerceBasesReady",
@@ -81,6 +82,14 @@ class CustomsReceiptsSaved:
 
 @dataclass(frozen=True)
 class PurchaseBasisInvalidated:
+    purchase_line_ids: tuple[int, ...]
+    reason: str
+
+
+@dataclass(frozen=True)
+class PurchaseBasisRestored:
+    """来源恢复为冻结时的内容，原开票依据和任务继续有效，不产生新的审核版本。"""
+
     purchase_line_ids: tuple[int, ...]
     reason: str
 

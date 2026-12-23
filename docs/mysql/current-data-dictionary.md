@@ -2356,6 +2356,8 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `external_id` | `VARCHAR(190)` | 稳定 declarationId |
 | `version_id` | `VARCHAR(190)` | 当前 returnVersionId |
 | `content_sha256` | `VARCHAR(64)` | 当前完整快照摘要 |
+| `basis_version_id` | `VARCHAR(190)` | 开票口径版本：最近一次开票字段变化时的 returnVersionId，供审核与开票依据核对（迁移 `0095_source_logistics_basis`） |
+| `basis_sha256` | `VARCHAR(64)` | 开票口径摘要：最近一次开票字段变化时的快照摘要，其他字段变化时保持不变 |
 | `container_no` | `VARCHAR(190)` | 柜号 |
 | `declaration_no` | `VARCHAR(190)` | 真实报关号，非唯一 |
 | `customs_title` | `VARCHAR(500)` | 上游报关抬头原文，不自动映射本地主体 |

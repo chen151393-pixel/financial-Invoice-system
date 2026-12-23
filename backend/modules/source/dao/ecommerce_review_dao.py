@@ -8,6 +8,7 @@ from ..entity import logistics_declarations as heads
 from ..entity import purchase_order_lines as lines
 from ..entity import purchase_orders as orders
 from ..entity import suppliers
+from .logistics_declaration_dao import BASIS_IDENTITY
 
 
 def _current(scope, protocol):
@@ -42,7 +43,7 @@ def _purchase_query(scope):
 
 def workbench_heads(connection, scope, protocol):
     """仅取有有效子采购的来源标识，不加载快照和采购明细。"""
-    query = select(heads.c.id, heads.c.declaration_no, heads.c.content_sha256, heads.c.customs_title).where(
+    query = select(heads.c.id, heads.c.declaration_no, *BASIS_IDENTITY, heads.c.customs_title).where(
         *_current(scope, protocol), _purchase_query(scope).exists()
     )
     return connection.execute(query).mappings().all()
@@ -82,7 +83,7 @@ def listing(connection, scope, protocol, *, document, container, title, supplier
             heads.c.container_no,
             heads.c.declaration_no,
             heads.c.customs_title,
-            heads.c.content_sha256,
+            *BASIS_IDENTITY,
             loading_date.label("loading_date"),
             purchase.exists().label("has_purchase_lines"),
         )
@@ -127,8 +128,11 @@ def active_purchase_line_ids(connection, scope, declaration_ids):
 
 
 def detail(connection, scope, protocol, declaration_id):
+    columns = [column for column in heads.c if column.name not in ("version_id", "content_sha256")]
     head = (
-        connection.execute(select(heads).where(*_current(scope, protocol), heads.c.id == declaration_id))
+        connection.execute(
+            select(*columns, *BASIS_IDENTITY).where(*_current(scope, protocol), heads.c.id == declaration_id)
+        )
         .mappings()
         .first()
     )

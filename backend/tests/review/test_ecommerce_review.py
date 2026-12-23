@@ -205,7 +205,7 @@ def test_unknown_packing_line_and_changed_version_are_not_paired(schema_engine):
     assert [row.packingLineId for row in detail.unlinked] == ["another-packing-line"]
     assert not detail.unlinked[0].purchaseOrderNos
     with schema_engine.begin() as connection:
-        connection.execute(update(logistics_declarations).values(content_sha256="c" * 64))
+        connection.execute(update(logistics_declarations).values(basis_sha256="c" * 64))
     detail = reader.detail(1)
     assert len(detail.unlinked) == 2 and not detail.lines[0].purchases
     assert "当前报关版本缺少有效海关审核" in detail.notice
@@ -271,7 +271,7 @@ def test_generated_lines_split_by_po_and_leave_contract_totals_unchanged(schema_
         )
     assert err.value.status == 404
     with schema_engine.begin() as connection:
-        connection.execute(update(logistics_declarations).values(content_sha256="c" * 64))
+        connection.execute(update(logistics_declarations).values(basis_sha256="c" * 64))
     detail = reader.detail(1)
     assert len(detail.unlinked) == 2 and not detail.lines[0].purchases and not detail.lines[0].sku
 

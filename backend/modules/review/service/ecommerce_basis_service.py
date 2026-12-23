@@ -7,14 +7,14 @@ from backend.modules.source.public import purchase_lines
 
 from ..dao import ecommerce_finance_dao, purchase_basis_dao
 from ..policy.ecommerce_invoicing_policy import ecommerce_invoicing_title
-from ..public import EcommerceBasesReady, EcommerceBasisLine, PurchaseBasisInvalidated
+from ..public import EcommerceBasesReady, EcommerceBasisLine, PurchaseBasisInvalidated, PurchaseBasisRestored
 from .basis_reader import current_bases, current_logistics, logistics_refs
 from .purchase_basis_service import _digest
 
 
 def invalidate_changed(connection, numbers, events):
     """回执换版、物流更正或撤回后，将历史收票转入待复核并保留原额度占用。"""
-    ids = purchase_basis_dao.active_ecommerce_lines(connection, numbers)
+    ids = purchase_basis_dao.ecommerce_lines(connection, numbers, "active")
     if not ids:
         return
     current = current_bases(connection, ids, lock=True)
@@ -27,6 +27,25 @@ def invalidate_changed(connection, numbers, events):
             connection,
             PurchaseBasisInvalidated(
                 tuple(b["purchase_line_id"] for b in changed), "电商海关回执或物流来源已变化，请核实开票依据"
+            ),
+        )
+
+
+def restore_unchanged(connection, numbers, events):
+    """来源短暂缺失后原样返回时恢复原依据；审核版本、来源摘要和子采购须与冻结时全部一致。"""
+    ids = purchase_basis_dao.ecommerce_lines(connection, numbers, "review_required")
+    if not ids:
+        return
+    restored = [basis for basis in current_bases(connection, ids, lock=True).values() if basis["restorable"]]
+    if restored:
+        purchase_basis_dao.set_status(
+            connection, [b["id"] for b in restored], "active", datetime.now(UTC).replace(tzinfo=None)
+        )
+        events.publish(
+            connection,
+            PurchaseBasisRestored(
+                tuple(b["purchase_line_id"] for b in restored),
+                "物流来源已恢复且开票字段未变化，沿用原开票依据",
             ),
         )
 
@@ -76,7 +95,9 @@ def on_ecommerce_orders_ready(connection, event, *, events):
         raise ApiError(409, "电商海关审核或物流来源已变化，请刷新核实")
     _, head = pair
     # source 可能刚按更正后的物流来源换版子采购行；先让旧依据失效，台账中的已收记录同步转为待复核。
+    # 内容未变但曾被标为待复核的依据在此恢复，避免同一审核版本重复提交时一直受阻。
     invalidate_changed(connection, [event.declaration_no], events)
+    restore_unchanged(connection, [event.declaration_no], events)
     if (
         head["id"] != event.logistics_declaration_id
         or head["scope_key"] != event.source_scope

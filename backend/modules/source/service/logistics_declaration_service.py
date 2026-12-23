@@ -1,4 +1,7 @@
-"""只保存已完整读完的一轮物流来源；更正和消失保留历史并转人工复核。"""
+"""只保存已完整读完的一轮物流来源；更正和消失保留历史。
+
+只有开票字段变化才更换开票口径版本并转人工复核；其他字段变化只留存快照与历史，不影响审核和任务。
+"""
 
 import hashlib
 import json
@@ -9,6 +12,22 @@ from backend.integrations.logistics.contract import FINAL_PROTOCOL, LEGACY_PROTO
 
 from ..dao import logistics_declaration_dao as dao
 from ..dao import logistics_declaration_source_dao
+from ..policy.logistics_invoicing_policy import invoicing_fields
+
+MISSING_REASON = "完整查询后资料未返回，可能已撤销或移出当前范围，请人工核实原开票来源"
+
+
+def _digest(record):
+    return hashlib.sha256(
+        json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _review(previous):
+    """开票字段未变时沿用原复核标记；仅因消失产生的标记随资料返回清除。"""
+    if previous["is_active"] or previous["review_reason"] != MISSING_REASON:
+        return {"review_required": previous["review_required"], "review_reason": previous["review_reason"]}
+    return {"review_required": False, "review_reason": None}
 
 
 def _history(connection, head_id, values, job_id):
@@ -41,14 +60,17 @@ def on_logistics_declarations_fetched(connection, event):
     legacy_review = protocol == LEGACY_PROTOCOL or (
         len(existing) < len(ids) and dao.legacy_exists(connection, event.scope, LEGACY_PROTOCOL)
     )
+    digests = {record["declarationId"]: _digest(record) for record in event.records}
+    snapshots = dao.saved_snapshots(
+        connection,
+        [row["id"] for key, row in existing.items() if row["content_sha256"] != digests[key]],
+    )
     unchanged = []
     for record in event.records:
         previous = existing.get(record["declarationId"])
         if previous and previous["protocol"] != protocol:
             raise ApiError(409, "新旧协议意外返回相同资料 ID，不能覆盖旧来源，请人工核对")
-        digest = hashlib.sha256(
-            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
+        digest = digests[record["declarationId"]]
         new_version = not previous or previous["version_id"] != record["returnVersionId"]
         if not new_version and previous["content_sha256"] == digest:
             if previous["is_active"]:
@@ -60,18 +82,33 @@ def on_logistics_declarations_fetched(connection, event):
                     {
                         "last_job_id": event.job_id,
                         "is_active": True,
-                        "review_required": True,
-                        "review_reason": "物流资料已恢复，请人工核实原开票来源",
+                        **_review(previous),
                         "updated_at": now,
                     },
                 )
                 dao.record_check(connection, previous, event.job_id, "restored", digest)
             continue
-        reason = None
-        if previous:
-            reason = "物流资料已更正或恢复，请人工核实原开票来源"
-        elif legacy_review:
-            reason = "新旧稳定身份算法不同，需人工核对旧来源及票据关联，不得直接重复开票"
+        same_basis = previous and invoicing_fields(snapshots.get(previous["id"]) or {}) == invoicing_fields(
+            record
+        )
+        if same_basis:
+            basis = {
+                "basis_version_id": previous["basis_version_id"],
+                "basis_sha256": previous["basis_sha256"],
+                **_review(previous),
+            }
+        else:
+            reason = None
+            if previous:
+                reason = "物流开票资料已更正，请人工核实原开票来源"
+            elif legacy_review:
+                reason = "新旧稳定身份算法不同，需人工核对旧来源及票据关联，不得直接重复开票"
+            basis = {
+                "basis_version_id": record["returnVersionId"],
+                "basis_sha256": digest,
+                "review_required": reason is not None,
+                "review_reason": reason,
+            }
         values = {
             "scope_key": event.scope,
             "protocol": protocol,
@@ -82,8 +119,7 @@ def on_logistics_declarations_fetched(connection, event):
             "declaration_no": record["declarationNo"],
             "customs_title": record["customsTitle"],
             "is_active": True,
-            "review_required": reason is not None,
-            "review_reason": reason,
+            **basis,
             "last_job_id": event.job_id,
             "revision": previous["revision"] + int(new_version) if previous else 1,
             "snapshot": record,
@@ -122,12 +158,10 @@ def on_logistics_snapshot_completed(connection, event):
         event.start_date,
         event.end_date,
     ):
-        values = {
-            "is_active": False,
-            "review_required": True,
-            "review_reason": "完整查询后资料未返回，可能已撤销或移出当前范围，请人工核实原开票来源",
-            "updated_at": datetime.now(UTC).replace(tzinfo=None),
-        }
+        values = {"is_active": False, "updated_at": datetime.now(UTC).replace(tzinfo=None)}
+        if not previous["review_required"]:
+            # 已有更正待核实的原因不被消失覆盖，资料返回后仍须处理。
+            values.update(review_required=True, review_reason=MISSING_REASON)
         dao.change(connection, previous["id"], values)
         dao.record_check(connection, previous, event.job_id, "missing", previous["content_sha256"])
 

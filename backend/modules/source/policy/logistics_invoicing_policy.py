@@ -1,4 +1,4 @@
-"""物流最终版的电商开票来源完整性；诊断保留字段路径供同步与审核共用。"""
+"""物流最终版的电商开票来源完整性与开票字段比较；诊断保留字段路径供同步与审核共用。"""
 
 import re
 from decimal import Decimal, InvalidOperation
@@ -16,6 +16,64 @@ def _positive(value):
         return Decimal(str(value)) > 0
     except (InvalidOperation, TypeError, ValueError):
         return False
+
+
+def _raw(value):
+    return "" if value is None else str(value)
+
+
+def _number(value):
+    """按数值比较，300 与 300.0000 视为相同；无法解析时退回原文。"""
+    if _blank(value):
+        return ""
+    try:
+        number = Decimal(str(value))
+        # normalize 按上下文精度舍入，超长小数会被误判为相同；去尾零只处理文本。
+        plain = format(number, "f")
+    except (InvalidOperation, ValueError):
+        return str(value)
+    if "." in plain:
+        plain = plain.rstrip("0").rstrip(".")
+    return "0" if plain in ("-0", "") else plain
+
+
+def invoicing_fields(record):
+    """需要重新审核的开票字段；柜号、装柜日期、发布时间、商品编码、型号等其他字段变化不影响任务。
+
+    项号、箱单行 ID 是定位到具体采购行的身份，币种决定金额含义，因此与开票字段一起比较。
+    """
+    rows = []
+    for index, row in enumerate(record.get("rows") or [], 1):
+        name = _raw(row.get("declarationName"))
+        sources = sorted(
+            (
+                _raw(source.get("packingLineId")),
+                _raw(source.get("supplier")).strip(),
+                _raw(source.get("purchaseOrderNo")),
+                _raw(source.get("customOrderNo")),
+                _raw(source.get("unit")),
+                _number(source.get("quantity")),
+                _number(source.get("allocatedQuantity")),
+                _number(source.get("taxIncludedUnitPrice")),
+                _number(source.get("taxIncludedAmount")),
+                # 报关品名缺失时子采购以 SKU 作为品名。
+                "" if name else _raw(source.get("skuCode")),
+            )
+            for source in row.get("sources") or []
+        )
+        rows.append(
+            (
+                _raw(row.get("sequence")) or str(index),
+                name,
+                _raw(row.get("declarationUnit")),
+                _number(row.get("quantity")),
+                _number(row.get("unitPrice")),
+                _number(row.get("totalAmount")),
+                _raw(row.get("currency")),
+                sources,
+            )
+        )
+    return _raw(record.get("declarationNo")), _raw(record.get("customsTitle")), sorted(rows)
 
 
 def invoicing_issues(record):

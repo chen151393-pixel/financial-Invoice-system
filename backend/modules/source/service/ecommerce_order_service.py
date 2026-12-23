@@ -147,15 +147,8 @@ def _from_sources(connection, event, events, head, source_rows, now):
         old = existing.get(identity)
         if old:
             actual = purchase_order_dao.lines(connection, [old["id"]])
-            fields = (
-                "source_line_key",
-                "quantity",
-                "unit",
-                "amount",
-                "unit_price",
-                "item_name",
-                "specification",
-            )
+            # 规格型号不属于开票字段：单独变化时不改写已核实的子采购，随下次开票字段更正一并更新。
+            fields = ("source_line_key", "quantity", "unit", "amount", "unit_price", "item_name")
 
             def signature(line):
                 return tuple(line[key] for key in fields)

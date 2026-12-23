@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0094_review_margin_flags`；共 94 个迁移、89 张实体表。
+当前最新迁移：`0095_source_logistics_basis`；共 95 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -18,7 +18,7 @@
 | `source_customs_purchase_links` | 报关单与子采购单的关联，支持多对多与行级 | `0001` | `0010` | [查看](current-data-dictionary.md#source_customs_purchase_links) |
 | `source_logistics_checks` | 物流同版变化与撤销复核记录，不重复保存明细 | `0084` | — | [查看](current-data-dictionary.md#source_logistics_checks物流状态变化与同版复核) |
 | `source_logistics_declaration_sources` | 物流报关项与 PO/箱单行的来源分配；多对一 / 多对多关系 | `0076` | `0079` | [查看](current-data-dictionary.md#source_logistics_declaration_sources物流报关项与-po箱单行的来源分配多对一--多对多关系) |
-| `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
+| `source_logistics_declarations` | 物流最终回传来源当前状态；不参与 NS 采购开票放行 | `0062` | `0065`、`0068`、`0095` | [查看](current-data-dictionary.md#source_logistics_declarations物流最终回传来源当前状态不参与-ns-采购开票放行) |
 | `source_logistics_versions` | 本地观察到的物流更正、消失和恢复历史，不保证捕获上游中间版本 | `0062` | `0068` | [查看](current-data-dictionary.md#source_logistics_versions本地观察到的物流更正消失和恢复历史不保证捕获上游中间版本) |
 | `source_parent_order_lines` | 母采购行 | `0001` | `0010` | [查看](current-data-dictionary.md#source_parent_order_lines) |
 | `source_parent_orders` | 母采购单 | `0001` | `0004`、`0005`、`0010`、`0093` | [查看](current-data-dictionary.md#source_parent_orders) |
@@ -243,3 +243,4 @@
 | [`0092_matching_invoice_index`](../../backend/migrations/versions/0092_matching_invoice_index.py) | — | `matching_allocations` | 为按发票读取匹配分配和金额统计补齐索引。 |
 | [`0093_source_empty_columns`](../../backend/migrations/versions/0093_source_empty_columns.py) | — | `source_parent_orders`、`source_purchase_order_lines` | 移除两列从未被正式流程使用的空字段，检测到数据时拒绝迁移。 |
 | [`0094_review_margin_flags`](../../backend/migrations/versions/0094_review_margin_flags.py) | — | `review_declaration_snapshots` | 用独立字段保存财务列表的申报幅度和单位异常标记。 |
+| [`0095_source_logistics_basis`](../../backend/migrations/versions/0095_source_logistics_basis.py) | — | `source_logistics_declarations` | 物流来源增加开票口径版本和摘要，非开票字段变化不再使审核与任务失效。 |

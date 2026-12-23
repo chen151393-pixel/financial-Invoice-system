@@ -28,7 +28,7 @@
 
 `policy/logistics_invoicing_policy.py` 统一诊断开票必需的来源子字段；同步结果记录逐单问题，原始快照仍保存。海关审核提交及电商子采购生成均复核当前快照，缺字段时拒绝生成任务，不再按柜号和申报单价兜底。缺稳定 ID 的来源行只留在原始快照中供核对，不写入来源行表。
 
-来源身份为环境摘要＋`declarationId`，不同抬头不按报关号合并。首次同步与正式版本 ID 改变才在 `source_logistics_versions` 追加快照和推进 `revision`。完整轮次的消失、同版恢复和同版内容变化在 `source_logistics_checks`（0084）单独留痕，保留人工复核，不复制商品明细。消失仅标记失效，原有历史不改写。`public.logistics_run_counts` 合并两类记录统计。接口与联调见[物流同步说明](../../../docs/logistics-customs-sync.md)。
+来源身份为环境摘要＋`declarationId`，不同抬头不按报关号合并。首次同步与正式版本 ID 改变才在 `source_logistics_versions` 追加快照和推进 `revision`。完整轮次的消失、同版恢复和同版内容变化在 `source_logistics_checks`（0084）单独留痕，保留人工复核，不复制商品明细。消失仅标记失效，原有历史不改写。`version_id`、`content_sha256` 始终对应完整快照；`basis_version_id`、`basis_sha256`（0095）只在 `invoicing_fields` 比较出开票字段变化时更新，审核、依据和通知门面读取后者。只有开票字段变化才新增“待人工复核”标记，因消失产生的标记随资料原样返回清除。`public.logistics_run_counts` 合并两类记录统计。接口与联调见[物流同步说明](../../../docs/logistics-customs-sync.md)。
 
 电商子采购合同由 `service/ecommerce_contract_service.py` 实时生成 XLSX，供任务预览、下载及通知使用。task 从 review 的只读门面取得当前审核对应的出口合同号，随任务行范围传入 `ecommerce_contracts(connection, order_ids, contexts=..., expected_lines=...)`。source 核对采购单的物流来源、环境、真实报关号及采购行，并用出口合同号填请购单号。订单编号取物流原始 PO，优先 PO 格式的自定义订单号，多个去重后以顿号连接。所有 PO 可解析出同一日期时，表头和双方签署栏填写同一签订日期，交货期按签订日期顺延一个自然月，当月无对应日期时取月末。需方名称取物流采购抬头，地址、经办人和电话使用电商统一资料，地址单行显示。供方代表栏保留，移除括号中的签字、盖章提示。合同明细合计与按需方精确选章规则继续共用。
 

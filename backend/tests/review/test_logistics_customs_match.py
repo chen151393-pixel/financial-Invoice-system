@@ -176,10 +176,11 @@ def insert_source(connection, head_id, scope=SCOPE, rows=None, declaration_no="2
         text(
             """
             insert into source_logistics_declarations
-                (id, scope_key, protocol, external_id, version_id, content_sha256, container_no,
+                (id, scope_key, protocol, external_id, version_id, content_sha256,
+                 basis_version_id, basis_sha256, container_no,
                  declaration_no, customs_title, is_active, review_required, last_job_id, revision, snapshot)
             values
-                (:id, :scope, 'customs-final-v2', :external, 'v1', :sha, '1836',
+                (:id, :scope, 'customs-final-v2', :external, 'v1', :sha, 'v1', :sha, '1836',
                  :number, '上海毅烁供应链管理有限公司', 1, 0, 1, 1, :snapshot)
             """
         ),

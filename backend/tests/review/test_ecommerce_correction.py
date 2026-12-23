@@ -44,7 +44,13 @@ def change_logistics(engine, approvals, *, price=None, custom_order_no=None):
             if custom_order_no is not None:
                 source["customOrderNo"] = custom_order_no
         connection.execute(
-            update(logistics_declarations).values(version_id="v2", content_sha256="d" * 64, snapshot=snapshot)
+            update(logistics_declarations).values(
+                version_id="v2",
+                content_sha256="d" * 64,
+                basis_version_id="v2",
+                basis_sha256="d" * 64,
+                snapshot=snapshot,
+            )
         )
         approvals.events.publish(connection, LogisticsSnapshotCompleted(SCOPE, 1, "1836"))
 

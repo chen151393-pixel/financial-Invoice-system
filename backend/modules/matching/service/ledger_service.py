@@ -139,6 +139,11 @@ def on_basis_invalidated(connection, event, *, events):
     )
 
 
+def on_basis_restored(connection, event, *, events):
+    """原依据恢复有效：清除因依据失效产生的待复核，其余问题（如发票换版）仍须人工处理。"""
+    rebase(connection, event.purchase_line_ids, events, "system", event.reason)
+
+
 def on_invoice_changing(connection, event):
     rows = allocation_dao.by_invoices(connection, event.invoice_ids)
     prepare(connection, sorted({r["purchase_line_id"] for r in rows}), event.invoice_ids)
@@ -177,8 +182,8 @@ def on_review_approved(connection, event, *, events):
     rebase(connection, ids, events, event.approved_by)
 
 
-def rebase(connection, ids, events, actor):
-    """依据换版后逐条核对已有分配：口径兼容则承接到新依据，否则保留占用转待复核。"""
+def rebase(connection, ids, events, actor, reason="审核依据换版"):
+    """依据换版或恢复后逐条核对已有分配：口径兼容则承接到新依据，否则保留占用转待复核。"""
     rows = ledger_dao.by_lines(connection, ids)
     prepare(connection, ids, [r["invoice_id"] for r in rows])
     bases = current_bases(connection, ids)
@@ -226,8 +231,8 @@ def rebase(connection, ids, events, actor):
             invalidate(
                 connection, [row], {"kind": "basis", "reason": "新旧开票口径不兼容，须核实或取消后重新分配"}
             )
-    publish(connection, ids, events, actor, "审核依据换版，按分配台账重算收票")
+    publish(connection, ids, events, actor, f"{reason}，按分配台账重算收票")
     events.publish(
         connection,
-        InvoiceMatchingChanged(tuple(sorted({r["invoice_id"] for r in rows})), actor, "审核依据换版"),
+        InvoiceMatchingChanged(tuple(sorted({r["invoice_id"] for r in rows})), actor, reason),
     )

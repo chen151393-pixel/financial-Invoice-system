@@ -10,7 +10,7 @@ from backend.modules.source.public import (
 
 from ..dao import customs_receipt_dao
 from .customs_receipt_service import REMATCH_BATCH, _now, _rematch_batch
-from .ecommerce_basis_service import invalidate_changed
+from .ecommerce_basis_service import invalidate_changed, restore_unchanged
 
 
 def on_logistics_origins_changed(connection, event, *, events):
@@ -29,3 +29,4 @@ def on_logistics_origins_changed(connection, event, *, events):
             logistics_reader=logistics_reader,
         )
         invalidate_changed(connection, batch, events)
+        restore_unchanged(connection, batch, events)

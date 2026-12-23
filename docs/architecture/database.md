@@ -913,6 +913,7 @@ A—D 为当时的版本与事务补强记录；第 E 阶段的当前同步实�
 | source 的 `SourceChanged` | 账套、受影响子采购行、关键内容摘要、变化原因 | review 标记依据待审；涉及同一母单或子行的全部有效依据均处理 |
 | review 的 `ReviewApproved` / `InvoiceReady` | 财务审核 / 双审核放行；审核 ID、每行的依据 ID、冻结口径 | 财务通过后先核实依据承接；双审核通过后 app 显式登记 task 先生成 / 换版，matching 再重算及生成建议；都在同一事务，不能依赖未声明的注册顺序 |
 | review 的 `PurchaseBasisInvalidated` | 依据 ID、问题与来源摘要 | matching 记录复核问题并汇总；task 限制新匹配与完成 |
+| review 的 `PurchaseBasisRestored` | 恢复有效的子采购行 ID 与原因 | matching 清除依据类复核问题、重算收票并重新生成待审建议 |
 | invoice 的 `InvoiceChanged` | 发票 ID、旧新版本 ID、变化类型、受影响逻辑行 | matching 处理过期建议和确认复核，发布最新汇总 |
 | matching 的 `AllocationChanged` | 每行当前依据 ID、有效采购数量和金额、待复核标记、`ledger_sha256` | task 用绝对合计更新投影并重算，不把同一事件作为增量重复相加 |
 | review 的只读门面 | 当前依据、冻结版本、是否可分配及原因；接受调用方 Connection 与锁定选项 | matching 确认时验证当前依据；task 仅消费事件，不查询 matching 的表 |

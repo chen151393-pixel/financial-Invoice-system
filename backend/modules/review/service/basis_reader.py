@@ -54,11 +54,7 @@ def current_bases(connection, line_ids, *, lock=False, sources=None):
         source = sources.get(line_id)
         reason = ""
         approval_id = basis["customs_approval_id"]
-        if basis["status"] != "active":
-            reason = (
-                "电商开票依据待复核，请核实海关审核" if approval_id else "开票依据待复核，请重新进行财务审核"
-            )
-        elif not source or not source["active"] or source["digest"] != basis["source_sha256"]:
+        if not source or not source["active"] or source["digest"] != basis["source_sha256"]:
             reason = "采购来源已变化，请重新审核开票依据"
         elif approval_id is not None and (
             approval_id not in logistics
@@ -68,10 +64,16 @@ def current_bases(connection, line_ids, *, lock=False, sources=None):
             or source["ns_account"] != basis["source_refs"]["source_scope"]
         ):
             reason = "海关回执或物流来源已变化，请重新核实电商开票依据"
+        # 来源与审核版本仍与冻结时一致的待复核依据可以直接恢复，无需重新审核。
+        restorable = not reason and approval_id is not None and basis["status"] == "review_required"
+        if basis["status"] != "active":
+            reason = (
+                "电商开票依据待复核，请核实海关审核" if approval_id else "开票依据待复核，请重新进行财务审核"
+            )
         source_current = not reason
         if source_current and not basis["currency"]:
             reason = "子采购币种待核实，请在财务审核时补充结算证据"
-        basis.update(allowed=not reason, reason=reason, source_current=source_current)
+        basis.update(allowed=not reason, reason=reason, source_current=source_current, restorable=restorable)
     return found
 
 
