@@ -5,7 +5,6 @@ import json
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from backend.core.errors import ApiError
 from backend.modules.invoice.public import lock_invoice
 from backend.modules.review.public import basis_versions, current_bases
 from backend.modules.task.public import open_lines, related_line_ids
@@ -158,18 +157,28 @@ def on_invoice_changed(connection, event, *, events):
 
 
 def on_ecommerce_ready(connection, event, *, events):
-    """只初始化新关联的账本；重复放行不自动承接其他版本的收票。"""
+    """只处理尚未初始化台账的任务行；同版本重复放行不重算。
+
+    更正后重新双审生成的后继任务行与外贸换版同一口径：兼容的已收记录承接到新依据，
+    不兼容的保留占用并转待复核。
+    """
     lines = open_lines(connection, [line.purchase_line_id for line in event.lines])
     ids = [row["purchase_line_id"] for row in lines if not row["ledger_sha256"]]
     if not ids:
         return
-    if any(row["status"] == "confirmed" for row in ledger_dao.by_lines(connection, ids, lock=True)):
-        raise ApiError(409, "电商采购行已有收票记录，请先核实账本后恢复")
-    publish(connection, ids, events, event.approved_by, "电商海关审核冻结开票依据，初始化收票台账")
+    if not ledger_dao.by_lines(connection, ids):
+        publish(connection, ids, events, event.approved_by, "电商海关审核冻结开票依据，初始化收票台账")
+        return
+    rebase(connection, related_line_ids(connection, ids), events, event.approved_by)
 
 
 def on_review_approved(connection, event, *, events):
     ids = related_line_ids(connection, [line.purchase_line_id for line in event.lines])
+    rebase(connection, ids, events, event.approved_by)
+
+
+def rebase(connection, ids, events, actor):
+    """依据换版后逐条核对已有分配：口径兼容则承接到新依据，否则保留占用转待复核。"""
     rows = ledger_dao.by_lines(connection, ids)
     prepare(connection, ids, [r["invoice_id"] for r in rows])
     bases = current_bases(connection, ids)
@@ -197,9 +206,7 @@ def on_review_approved(connection, event, *, events):
                 if not isinstance(i, dict) or i.get("kind") != "basis"
             ]
             history = (row["verification_history"] or []) + [
-                history_entry(
-                    row, "basis_carried", event.approved_by, basis["id"], effective_invoice(row), stamp
-                )
+                history_entry(row, "basis_carried", actor, basis["id"], effective_invoice(row), stamp)
             ]
             allocation_dao.update_status(
                 connection,
@@ -219,10 +226,8 @@ def on_review_approved(connection, event, *, events):
             invalidate(
                 connection, [row], {"kind": "basis", "reason": "新旧开票口径不兼容，须核实或取消后重新分配"}
             )
-    publish(connection, ids, events, event.approved_by, "审核依据换版，按分配台账重算收票")
+    publish(connection, ids, events, actor, "审核依据换版，按分配台账重算收票")
     events.publish(
         connection,
-        InvoiceMatchingChanged(
-            tuple(sorted({r["invoice_id"] for r in rows})), event.approved_by, "审核依据换版"
-        ),
+        InvoiceMatchingChanged(tuple(sorted({r["invoice_id"] for r in rows})), actor, "审核依据换版"),
     )

@@ -102,6 +102,7 @@ def test_ecommerce_approval_uses_po_sources_with_stable_ids(schema_engine):
                 "poLineId": f"po-{number}",
                 "packingLineId": f"pack-{number}",
                 "purchaseOrderNo": f"PO-{letter}",
+                "customOrderNo": f"PO-{letter}",
                 "skuCode": f"SKU-{letter}",
                 "supplier": "供应商A",
                 "taxIncludedUnitPrice": price,

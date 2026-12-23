@@ -1,6 +1,10 @@
 """物流最终版的电商开票来源完整性；诊断保留字段路径供同步与审核共用。"""
 
+import re
 from decimal import Decimal, InvalidOperation
+
+# 马帮自定义单号即 NS 母采购单号；与 matching 回写就绪规则使用同一格式。
+PARENT_ORDER_NUMBER = re.compile(r"PO[A-Za-z0-9_-]{1,78}")
 
 
 def _blank(value):
@@ -44,3 +48,18 @@ def invoicing_issues(record):
                     issues.append(f"{path}.allocatedQuantity 超过 quantity")
     # 同单存在采购来源时，未关联报关项只参与海关比对。整单无来源仍须提示。
     return issues if has_sources else unlinked
+
+
+def parent_number_issues(record):
+    """有采购来源的箱单行须带 PO 开头的马帮自定义单号，否则 NS 回写无法定位母采购单。
+
+    只核对已关联来源的报关项；无来源报关项只参与海关比对，不在此提示。
+    """
+    issues = []
+    for row_index, row in enumerate(record.get("rows") or [], 1):
+        for source in row.get("sources") or []:
+            number = str(source.get("customOrderNo") or "")
+            if not PARENT_ORDER_NUMBER.fullmatch(number):
+                packing = source.get("packingLineId") or "未标识"
+                issues.append(f"报关项 {row.get('sequence') or row_index} 箱单行 {packing}")
+    return issues

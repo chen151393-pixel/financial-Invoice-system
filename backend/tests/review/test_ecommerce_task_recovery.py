@@ -42,6 +42,7 @@ def setup_case(engine, *, first_supplier="电商供应商1"):
         {
             "packingLineId": f"pack-{number}",
             "purchaseOrderNo": "PO20261211",
+            "customOrderNo": "PO20261211",
             "supplier": first_supplier if number == 1 else "电商供应商2",
             "unit": "套",
             "quantity": "150",

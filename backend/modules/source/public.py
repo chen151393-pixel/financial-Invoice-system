@@ -20,6 +20,7 @@ from .policy.declared_price_policy import (
 )
 from .policy.ecommerce_contract_policy import purchase_order_number as ecommerce_purchase_order_number
 from .policy.logistics_invoicing_policy import invoicing_issues as logistics_invoicing_issues
+from .policy.logistics_invoicing_policy import parent_number_issues as logistics_parent_number_issues
 from .service.contract_service import SubpoContractSource
 from .service.customs_number_reader import declarant_names_by_number as declarant_names_by_number
 from .service.customs_number_reader import declaration_refs_by_number as declaration_refs_by_number
@@ -59,6 +60,8 @@ __all__ = [
     "logistics_declaration_sources_by_ids",
     "logistics_invoicing_issues",
     "logistics_invoicing_issues_by_ids",
+    # 电商财务审核前核对马帮自定义单号（NS 母采购单号），缺失时不放行开票
+    "logistics_parent_number_issues",
     # 电商子采购合同：通知时实时生成字节，不写共享盘、不留归档记录
     "ecommerce_contracts",
     "ecommerce_contract_preview",

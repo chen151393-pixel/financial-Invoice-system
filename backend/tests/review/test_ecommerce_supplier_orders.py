@@ -104,6 +104,7 @@ def test_seven_declaration_lines_create_three_contracts(engine):
             {
                 "packingLineId": f"pack-{index}",
                 "purchaseOrderNo": f"PO-{index}",
+                "customOrderNo": f"PO-{index}",
                 "supplier": supplier,
                 "unit": unit,
                 "quantity": str(qty * 2),
@@ -268,7 +269,7 @@ def test_legacy_po_recovery_keeps_both_original_orders_and_sends_one_notice(engi
         supplier = supplier_dao.resolve_ecommerce(connection, "电商供应商1", now)
         for index, source in enumerate(snapshot["rows"][0]["sources"], 1):
             po = f"PO{index}"
-            source.update(supplier="电商供应商1", purchaseOrderNo=po)
+            source.update(supplier="电商供应商1", purchaseOrderNo=po, customOrderNo=po)
             purchase_order_dao.insert_ecommerce_order(
                 connection,
                 dict(

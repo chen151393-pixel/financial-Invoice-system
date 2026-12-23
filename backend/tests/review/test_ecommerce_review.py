@@ -99,6 +99,7 @@ def test_unlinked_declaration_item_is_skipped_in_purchase_review_and_tasks(schem
         {
             "packingLineId": "pack-2",
             "purchaseOrderNo": "PO20261211",
+            "customOrderNo": "PO20261211",
             "supplier": "电商供应商",
             "unit": "套",
             "quantity": "3",
@@ -216,6 +217,7 @@ def test_generated_lines_split_by_po_and_leave_contract_totals_unchanged(schema_
         {
             "packingLineId": f"pack-{index}",
             "purchaseOrderNo": f"PO20261211{index}",
+            "customOrderNo": f"PO20261211{index}",
             "supplier": "电商供应商",
             "skuCode": f"SKU-{index}",
             "unit": "套",

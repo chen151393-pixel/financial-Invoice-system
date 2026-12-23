@@ -13,6 +13,7 @@ from backend.modules.source.public import (
 from ..dao import customs_approval_dao, customs_receipt_dao, ecommerce_finance_dao
 from ..dto.ecommerce_review_dto import EcommerceReviewFilter
 from ..policy.customs_match_policy import auto_review, compare_logistics, difference_kinds
+from ..policy.ecommerce_invoicing_policy import parent_number_reason
 from ..vo.approval_progress_vo import ApprovalStatus
 from .basis_reader import current_logistics
 from .ecommerce_basis_service import finance_digest
@@ -117,6 +118,9 @@ def _row_status(row, receipt, origin, source, lines, *, key, finance, finance_ch
     anomaly = _comparison_status(row, receipt, origin, source, lines, statuses, key)
     if not anomaly and progress.status in ("blocked", "no_task", "rule_pending"):
         anomaly = progress.reason
+    if not anomaly and not finance and source:
+        # 与财务审核同一口径：尚未财务放行且缺自定义单号的单据提前列入异常，便于先请物流补号。
+        anomaly = parent_number_reason(row["customs_title"], source["parentNumberIssues"])
     if anomaly:
         statuses.add("anomaly")
     return statuses, progress, anomaly

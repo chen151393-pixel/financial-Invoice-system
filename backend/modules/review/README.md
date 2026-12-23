@@ -28,6 +28,21 @@ HONGKONG C-B CONNECT LIMITED、YESION INTERNATIONAL TRADING(HK) LIMITED 保留�
 
 报关项的 `sku` 按已关联的原始采购行汇总 SKU。合并采购行的 `itemCode` 按来源顺序列出所有 SKU。多条 SKU 以顿号分隔并去重，无 SKU 时返回空字符串。
 
+## 电商更正后重新审核（2026-12-18）
+
+海关回执换版或物流整轮更新后，旧依据转待复核，已确认的发票分配保留占用。重新通过海关审核和财务审核后：
+
+- source 按供应商保留原子采购单，子采购行按箱单行身份原地更新数量、单价和金额，来源中已移除的行停用保留。按 PO 拆单的历史单据仍只能按原明细恢复，内容不同时拒绝。
+- review 将旧依据标为 `superseded` 并按新的海关审核版本冻结新依据。同一海关审核版本内容不同时仍拒绝，不覆盖。
+- task 将同一物流报关单、环境和供应商的旧任务转为“已替代”，生成后继任务（`predecessor_task_ids`、`review_revision` 加一）。旧任务的通知和回签历史保留，新合同须重新通知供应商。
+- matching 按外贸换版同一口径处理已有分配：账套、采购行、供应商、采购公司、币种和单位一致时承接到新依据，否则保留占用并转待复核。
+
+## 电商财务审核前核对马帮自定义单号（2026-12-18）
+
+物流来源行的 `customOrderNo`（马帮自定义单号，即 NS 母采购单号）须为 `PO` 开头，与回写就绪规则一致。需开票抬头的单据缺号时，财务审核 `finance.allowed=false` 并指出报关项和箱单行。列表在财务通过前将其计入“异常”，物流补号后重新审核即可。无需开票和待确认规则的抬头不拦截。规则在 `source/policy/logistics_invoicing_policy.py` 的 `parent_number_issues`，经 `source.public.logistics_parent_number_issues` 读取。
+
+验证：`backend/tests/review/test_ecommerce_correction.py`（回执更正、物流改价在财务前后、缺号拦截与补号）。
+
 ## 电商开票依据（2026-12-14）
 
 迁移 `0081_ecommerce_purchase_basis` 以海关审核 ID 关联电商来源，0088 起在财务审核后冻结。每个有效子采购行只保留一条当前依据；电商保存原审核人和时间、物流环境与版本摘要、供应商、数量、单位、含税单价、金额和人民币币种。回执换版或物流整轮更新后，失效依据转待复核，已有分配保留占用。历史任务缺少开票依据时，须通过财务核对后补齐。

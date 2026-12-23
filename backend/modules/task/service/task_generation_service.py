@@ -203,45 +203,85 @@ def _ecommerce_task(connection, event, lines, now):
     first = lines[0]
     expected = {line.purchase_line_id: line for line in lines}
     active = task_line_dao.active_by_purchase_lines(connection, list(expected))
+    predecessors = []
     if active:
         tasks = task_dao.by_ids(connection, sorted({row["task_id"] for row in active}), lock=True)
         active = task_line_dao.active_by_purchase_lines(connection, list(expected), lock=True)
-        if len(tasks) != 1 or set(expected) != {row["purchase_line_id"] for row in active}:
-            raise ApiError(409, "电商子采购任务不完整，请核实后恢复")
-        task = tasks[0]
-        if (
-            task["business_line"] != "ecommerce"
-            or task["customs_approval_id"] != event.approval_id
-            or task["logistics_declaration_id"] != event.logistics_declaration_id
-            or task["source_scope"] != event.source_scope
-            or task["status"] == "superseded"
-            or task["supplier_id"] != first.supplier_id
-            or task["company_id"] != first.company_id
-            or task["currency"] != first.currency
+        if all(task["customs_approval_id"] == event.approval_id for task in tasks):
+            return _reuse_ecommerce(connection, event, tasks, active, expected, first, now)
+        # 回执或物流更正后重新双审：旧任务连同通知与收票历史保留为已替代，按新依据生成后继任务。
+        predecessors = _supersede_ecommerce(connection, event, tasks, first, now)
+    return _insert_ecommerce(connection, event, lines, now, predecessors)
+
+
+def _reuse_ecommerce(connection, event, tasks, active, expected, first, now):
+    """同一海关审核版本的重复放行：只复用完全一致的任务，必要时补齐历史依据。"""
+    if len(tasks) != 1 or set(expected) != {row["purchase_line_id"] for row in active}:
+        raise ApiError(409, "电商子采购任务不完整，请核实后恢复")
+    task = tasks[0]
+    if (
+        task["business_line"] != "ecommerce"
+        or task["logistics_declaration_id"] != event.logistics_declaration_id
+        or task["source_scope"] != event.source_scope
+        or task["status"] == "superseded"
+        or task["supplier_id"] != first.supplier_id
+        or task["company_id"] != first.company_id
+        or task["currency"] != first.currency
+    ):
+        raise ApiError(409, "已有电商任务依据已变化，请核实任务版本，不能重复生成")
+    for row in active:
+        line = expected[row["purchase_line_id"]]
+        if (row["expected_quantity"], row["unit"], row["expected_amount"]) != (
+            line.quantity,
+            line.unit,
+            line.amount,
         ):
-            raise ApiError(409, "已有电商任务依据已变化，请核实任务版本，不能重复生成")
-        for row in active:
-            line = expected[row["purchase_line_id"]]
-            if (row["expected_quantity"], row["unit"], row["expected_amount"]) != (
-                line.quantity,
-                line.unit,
-                line.amount,
-            ):
-                raise ApiError(409, "已有电商任务开票明细与当前来源不一致，请核实")
-            if row["purchase_order_id"] != first.purchase_order_id or row["purchase_basis_id"] not in (
-                None,
-                line.purchase_basis_id,
-            ):
-                raise ApiError(409, "已有电商任务关联其他开票依据，请核实")
-            if row["purchase_basis_id"] is None:
-                _restore_basis(connection, task, row, line.purchase_basis_id, event.approved_by, now)
-        return task["id"]
+            raise ApiError(409, "已有电商任务开票明细与当前来源不一致，请核实")
+        if row["purchase_order_id"] != first.purchase_order_id or row["purchase_basis_id"] not in (
+            None,
+            line.purchase_basis_id,
+        ):
+            raise ApiError(409, "已有电商任务关联其他开票依据，请核实")
+        if row["purchase_basis_id"] is None:
+            _restore_basis(connection, task, row, line.purchase_basis_id, event.approved_by, now)
+    return task["id"]
+
+
+def _supersede_ecommerce(connection, event, tasks, first, now):
+    """仅替代同一物流报关单、环境和供应商的旧版任务，不跨单或跨主体承接。"""
+    if any(
+        task["business_line"] != "ecommerce"
+        or task["logistics_declaration_id"] != event.logistics_declaration_id
+        or task["source_scope"] != event.source_scope
+        or task["supplier_id"] != first.supplier_id
+        or task["status"] == "superseded"
+        for task in tasks
+    ):
+        raise ApiError(409, "已有电商任务与更正后的来源归属不一致，请核实后处理")
+    for task in tasks:
+        change_status(
+            connection,
+            task,
+            "superseded",
+            event.approved_by,
+            f"电商海关回执或物流来源更正（{event.declaration_no}），重新双审后生成后继任务",
+            now,
+        )
+    ids = [task["id"] for task in tasks]
+    task_line_dao.supersede(connection, ids, now)
+    return ids
+
+
+def _insert_ecommerce(connection, event, lines, now, predecessors):
+    first = lines[0]
+    previous = task_dao.by_ids(connection, predecessors) if predecessors else []
     key = f"ecommerce:{first.purchase_order_id}"
     task_id = task_dao.insert_task(
         connection,
         {
             "customs_approval_id": event.approval_id,
             "business_line": "ecommerce",
+            "predecessor_task_ids": predecessors,
             "source_scope": event.source_scope,
             "logistics_declaration_id": event.logistics_declaration_id,
             "record_no": None,
@@ -251,7 +291,7 @@ def _ecommerce_task(connection, event, lines, now):
             "group_key": key,
             # 电商合同不落共享盘，随通知实时生成：生成任务即可通知，不进入待保存子采购合同
             "status": "notify_pending",
-            "review_revision": 1,
+            "review_revision": max((task["review_revision"] for task in previous), default=0) + 1,
         },
         now,
     )
@@ -283,10 +323,15 @@ def _ecommerce_task(connection, event, lines, now):
             "task_id": task_id,
             "from_status": None,
             "to_status": "notify_pending",
-            "reason": f"电商海关及财务审核通过（{event.declaration_no}），生成开票任务；合同随通知生成",
+            "reason": (
+                f"电商来源更正后重新双审（{event.declaration_no}），生成后继任务；需按新合同重新通知供应商"
+                if predecessors
+                else f"电商海关及财务审核通过（{event.declaration_no}），生成开票任务；合同随通知生成"
+            ),
             "actor": event.approved_by,
             "details": {
                 "logisticsDeclarationId": event.logistics_declaration_id,
+                "predecessorTaskIds": predecessors,
                 "owner": task_owner_dao.snapshot(owner),
             },
         },

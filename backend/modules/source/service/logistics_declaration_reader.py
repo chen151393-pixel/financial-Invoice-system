@@ -10,7 +10,7 @@ from backend.integrations.logistics.contract import FINAL_PROTOCOL
 
 from ..dao import ecommerce_review_dao, logistics_declaration_source_dao
 from ..dao import logistics_declaration_dao as dao
-from ..policy.logistics_invoicing_policy import invoicing_issues
+from ..policy.logistics_invoicing_policy import invoicing_issues, parent_number_issues
 
 
 def declarations_by_ids(connection, ids, *, logistics_scope="", include_invoicing_issues=False):
@@ -21,6 +21,7 @@ def declarations_by_ids(connection, ids, *, logistics_scope="", include_invoicin
         source = _declaration(row)
         if include_invoicing_issues:
             source["invoicingIssues"] = invoicing_issues(row["snapshot"] or {})
+            source["parentNumberIssues"] = parent_number_issues(row["snapshot"] or {})
         result[row["id"]] = source
     return result
 

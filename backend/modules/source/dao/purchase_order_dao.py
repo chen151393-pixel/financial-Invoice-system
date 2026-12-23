@@ -48,6 +48,47 @@ def insert_ecommerce_order(connection, head, lines, now):
     return order_id, line_ids
 
 
+def replace_ecommerce_lines(connection, order_id, lines, now):
+    """物流更正后按箱单行身份原地更新电商子采购行，返回各行 ID。
+
+    行 ID 不变，开票依据按行换版、已收发票按行承接；来源中已移除的行停用保留，不物理删除。
+    """
+    existing = {
+        row["source_line_key"]: dict(row)
+        for row in connection.execute(
+            select(purchase_order_lines)
+            .where(purchase_order_lines.c.purchase_order_id == order_id)
+            .with_for_update()
+        ).mappings()
+    }
+    line_ids = []
+    for line in lines:
+        old = existing.pop(line["source_line_key"], None)
+        if old:
+            connection.execute(
+                update(purchase_order_lines)
+                .where(purchase_order_lines.c.id == old["id"])
+                .values(**line, updated_at=now)
+            )
+            line_ids.append(old["id"])
+        else:
+            line_ids.append(
+                connection.execute(
+                    insert(purchase_order_lines).values(
+                        **line, purchase_order_id=order_id, created_at=now, updated_at=now
+                    )
+                ).inserted_primary_key[0]
+            )
+    stale = [row["id"] for row in existing.values() if row["is_active"]]
+    if stale:
+        connection.execute(
+            update(purchase_order_lines)
+            .where(purchase_order_lines.c.id.in_(stale))
+            .values(is_active=False, updated_at=now)
+        )
+    return line_ids
+
+
 def ecommerce_orders(connection, logistics_declaration_id):
     """该物流来源已派生的电商子采购单；用于重复审核时避免重复建单。"""
     rows = connection.execute(

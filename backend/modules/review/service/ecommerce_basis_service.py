@@ -75,6 +75,8 @@ def on_ecommerce_orders_ready(connection, event, *, events):
     if not pair:
         raise ApiError(409, "电商海关审核或物流来源已变化，请刷新核实")
     _, head = pair
+    # source 可能刚按更正后的物流来源换版子采购行；先让旧依据失效，台账中的已收记录同步转为待复核。
+    invalidate_changed(connection, [event.declaration_no], events)
     if (
         head["id"] != event.logistics_declaration_id
         or head["scope_key"] != event.source_scope
@@ -105,15 +107,20 @@ def on_ecommerce_orders_ready(connection, event, *, events):
         key = line.purchase_line_id
         digest = _digest(values)
         old = current.get(key)
-        if old:
-            if (
-                old["status"] != "active"
-                or old["basis_sha256"] != digest
-                or any(old[k] != v for k, v in values.items())
-            ):
-                raise ApiError(409, "电商开票依据已变化，请核实版本，未覆盖已有依据或任务")
+        if (
+            old
+            and old["status"] == "active"
+            and old["basis_sha256"] == digest
+            and all(old[k] == v for k, v in values.items())
+        ):
             basis_id = old["id"]
+        elif old and old["customs_approval_id"] == event.approval_id:
+            # 同一海关审核版本只能冻结一份依据；内容不同说明数据异常，不覆盖。
+            raise ApiError(409, "电商开票依据已变化，请核实版本，未覆盖已有依据或任务")
         else:
+            if old:
+                # 回执或物流更正后的重新审核：旧版依据保留为历史，按新审核版本换版。
+                purchase_basis_dao.set_status(connection, [old["id"]], "superseded", now)
             values.update(
                 revision=purchase_basis_dao.next_revision(connection, key),
                 status="active",

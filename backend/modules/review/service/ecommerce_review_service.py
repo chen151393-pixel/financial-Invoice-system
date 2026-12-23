@@ -16,12 +16,17 @@ from backend.modules.source.public import (
     ecommerce_review_detail,
     ecommerce_review_listing,
     ecommerce_review_purchase_counts,
+    logistics_parent_number_issues,
     purchase_lines,
 )
 
 from ..dao import customs_approval_dao, customs_receipt_dao, ecommerce_finance_dao
 from ..mapper.ecommerce_contract_mapper import contract_group, contract_groups, purchase_order_numbers
-from ..policy.ecommerce_invoicing_policy import EXEMPT_REASON, ecommerce_invoicing_reason
+from ..policy.ecommerce_invoicing_policy import (
+    EXEMPT_REASON,
+    ecommerce_invoicing_reason,
+    parent_number_reason,
+)
 from ..policy.purchase_display_policy import format_skus, group_ecommerce_purchases
 from ..vo.ecommerce_review_vo import (
     EcommerceFinanceReview,
@@ -283,6 +288,10 @@ class EcommerceReviewService:
                 finance = EcommerceFinanceReview(allowed=False, reason="历史单审已生成任务，保留原记录")
             elif len(sources) != len(purchases) or len(contracts) != len(order_ids):
                 finance = EcommerceFinanceReview(allowed=False, reason="子采购明细不完整，请先核实来源")
+            elif reason := parent_number_reason(
+                head["customs_title"], logistics_parent_number_issues(head["snapshot"] or {})
+            ):
+                finance = EcommerceFinanceReview(allowed=False, reason=reason)
             else:
                 finance = EcommerceFinanceReview(
                     allowed=True,

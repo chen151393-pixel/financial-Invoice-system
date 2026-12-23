@@ -168,11 +168,19 @@ def _from_sources(connection, event, events, head, source_rows, now):
                 or old["business_line"] != "ecommerce"
                 or old["currency"] != "CNY"
                 or not old["is_active"]
-                or sorted(map(signature, actual), key=str) != sorted(map(signature, lines), key=str)
             ):
                 raise ApiError(409, "已有电商子采购与当前物流来源不一致，请核实版本后恢复，未覆盖原单")
-            order_id, line_ids = old["id"], [line["id"] for line in actual]
-            lines = actual
+            order_id = old["id"]
+            if sorted(map(signature, actual), key=str) == sorted(map(signature, lines), key=str):
+                line_ids = [line["id"] for line in actual]
+                lines = actual
+            elif identity.startswith("ecom:"):
+                # 按 PO 拆单的历史单据只恢复原明细，不随物流更正改写。
+                raise ApiError(409, "历史电商子采购与当前物流来源不一致，请核实版本后恢复，未覆盖原单")
+            else:
+                # 物流更正经海关重新审核后，同一供应商的子采购单保留身份，行内容随当前来源换版；
+                # 旧开票依据和任务由 review、task 在同一事务中替代，不在此处覆盖历史。
+                line_ids = purchase_order_dao.replace_ecommerce_lines(connection, order_id, lines, now)
         else:
             order_id, line_ids = purchase_order_dao.insert_ecommerce_order(
                 connection,

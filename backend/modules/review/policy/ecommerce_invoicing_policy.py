@@ -26,3 +26,11 @@ def ecommerce_invoicing_reason(title):
     if key in _EXEMPT:
         return EXEMPT_REASON
     return "" if key in _TITLES else UNCONFIGURED_REASON
+
+
+def parent_number_reason(title, issues):
+    """需开票的抬头缺马帮自定义单号时拦截财务审核；无需开票或规则待定的抬头不回写 NS，不拦截。"""
+    if not issues or not ecommerce_invoicing_title(title):
+        return ""
+    more = f"等 {len(issues)} 处" if len(issues) > 1 else ""
+    return f"物流来源缺少马帮自定义单号（NS 母采购单号），请物流补号后重新审核：{issues[0]}{more}"

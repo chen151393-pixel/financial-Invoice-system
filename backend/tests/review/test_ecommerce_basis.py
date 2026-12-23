@@ -115,7 +115,8 @@ def test_double_approval_matching_and_cancel(engine, world, invoice_first):
             )
     confirm_group(world, target, "已核实电商进项票")
     assert not rows(engine, "SELECT id FROM review_records")
-    assert not rows(engine, "SELECT id FROM writeback_tasks")
+    # 来源带有马帮自定义单号，整票审核后按电商规则进入本地回写队列（只入队，不写 NS）
+    assert len(rows(engine, "SELECT id FROM writeback_tasks")) == 1
     assert len(rows(engine, "SELECT id FROM task_tasks WHERE status='documents_incomplete'")) == 1
     assert (
         len(rows(engine, "SELECT id FROM task_lines WHERE received_amount=1500 AND received_quantity=150"))
