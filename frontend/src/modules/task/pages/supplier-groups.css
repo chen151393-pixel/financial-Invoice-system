@@ -138,7 +138,8 @@
 }
 
 .sg-page .sg-panel .ui-field--grow {
-  flex: 1 1 220px;
+  flex: 1 1 196px;
+  min-width: min(100%, 196px);
 }
 .sg-page .sg-panel .ui-filter-bar__actions {
   flex-wrap: wrap;

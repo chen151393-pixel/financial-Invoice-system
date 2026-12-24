@@ -604,29 +604,26 @@ test("人员关联保存绑定后端预览、版本和交接选择，冲突保�
   await assert.rejects(ownerApi.saveOwnerChange(body, "a".repeat(64)), /预览后人员或任务已变化/);
 });
 
-test("供应商查询拆分三个独立输入并保留批量值，上方显示标签", () => {
+test("供应商档案从网址恢复负责人和群主两个独立筛选条件", () => {
   const html = renderToStaticMarkup(
     createElement(
       MemoryRouter,
-      null,
-      createElement(Search, {
-        query: {
-          keyword: "",
-          supplierName: "甲,乙",
-          groupName: "采购群;开票群",
-          owner: "张三",
-          status: "all",
-          page: 1,
-          pageSize: 20,
-        },
-        busy: false,
-        onSearch() {},
-        onRefresh() {},
+      {
+        initialEntries: [
+          "/suppliers?supplierName=甲,乙&groupName=采购群;开票群&owner=张三&purchaseOwner=王萍,李四",
+        ],
+      },
+      createElement(function ProfileQuery() {
+        const { query } = useSupplierProfiles();
+        return createElement(Search, { query, busy: false, onSearch() {}, onRefresh() {} });
       }),
     ),
   );
-  assert.equal((html.match(/type="search"/g) || []).length, 3);
-  for (const label of ["供应商", "外部群", "群主"]) assert.ok(html.includes(`<span>${label}</span>`));
+  assert.equal((html.match(/type="search"/g) || []).length, 4);
+  for (const label of ["供应商", "外部群", "群主", "负责人"])
+    assert.ok(html.includes(`<span>${label}</span>`));
+  assert.match(html, /name="owner"[^>]*value="张三"/);
+  assert.match(html, /name="purchaseOwner"[^>]*value="王萍,李四"/);
   assert.doesNotMatch(html, /ui-sr-only/);
   assert.match(html, /value="甲,乙"/);
   assert.match(html, /value="采购群;开票群"/);
@@ -640,6 +637,7 @@ test("供应商组合条件原样传给新模块接口，由后端搜索", async
     supplierName: "甲,乙",
     groupName: "群一;群二",
     owner: "张三\n李四",
+    purchaseOwner: "王萍,范宇洁",
     status: "enabled",
     page: 2,
     pageSize: 10,

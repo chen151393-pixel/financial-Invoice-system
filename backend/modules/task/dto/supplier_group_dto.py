@@ -29,6 +29,7 @@ class SupplierProfileQuery(StrictModel):
     supplierName: SearchText = ""
     groupName: SearchText = ""
     owner: SearchText = ""
+    purchaseOwner: SearchText = ""
     keyword: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
     account: str = Field(default="", max_length=100)
     status: Literal[

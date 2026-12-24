@@ -56,9 +56,14 @@ class SupplierProfileService:
                 if query.status == "notify_off":
                     notify_off = index["muted"]
                     included = notify_off if included is None else sorted(set(included) & set(notify_off))
-                if query.status == "assigned":
-                    included = sorted(assigned) if included is None else sorted(set(included) & assigned)
-                elif query.status == "unassigned":
+                if query.purchaseOwner or query.status == "assigned":
+                    matches = (
+                        assigned_suppliers(owner_rows, search_terms(query.purchaseOwner))
+                        if query.purchaseOwner
+                        else assigned
+                    )
+                    included = sorted(matches if included is None else matches.intersection(included))
+                if query.status == "unassigned":
                     excluded = sorted(set(excluded) | assigned)
                 matched = procurement.matching(index, keyword=query.keyword) if query.keyword else []
             found = self.directory.suppliers(
