@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0095_source_logistics_basis`；共 95 个迁移、89 张实体表。
+当前最新迁移：`0097_task_upload_scope`；共 97 个迁移、89 张实体表。
 
 ## 1. 按模块查表
 
@@ -58,8 +58,8 @@
 | `task_notification_deliveries` | 企微通知执行及恢复证据 | `0022` | `0073`、`0074` | [查看](current-data-dictionary.md#task_notification_deliveries) |
 | `task_notification_group_guards` | 同群跨任务发送互斥守卫 | `0022` | — | [查看](current-data-dictionary.md#task_notification_group_guards) |
 | `task_notifications` | 供应商开票通知：每次保存一个版本 | `0001` | `0003`、`0012`、`0022` | [查看](current-data-dictionary.md#task_notifications) |
-| `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | `0091` | [查看](current-data-dictionary.md#task_signed_contracts) |
-| `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | `0086` | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
+| `task_signed_contracts` | 回签合同上传记录，按子采购单一份，不保存文件正文 | `0028` | `0091`、`0096` | [查看](current-data-dictionary.md#task_signed_contracts) |
+| `task_signed_upload_jobs` | 回签合同上传及后台归档队列，仅保存元数据，文件另存持久暂存目录 | `0030` | `0086`、`0097` | [查看](current-data-dictionary.md#task_signed_upload_jobs回签合同上传队列) |
 | `task_supplier_company_configs` | （无实体定义，代码不读写；说明见字段字典） | `0073` | `0074` | **缺失** |
 | `task_supplier_groups` | 供应商默认企微群 | `0001` | `0012` | [查看](current-data-dictionary.md#task_supplier_groups) |
 | `task_supplier_owners` | 供应商采购分工历史，不另建当前关系表 | `0043` | `0074`、`0089`、`0090` | [查看](current-data-dictionary.md#task_supplier_owners供应商采购分工历史) |
@@ -244,3 +244,5 @@
 | [`0093_source_empty_columns`](../../backend/migrations/versions/0093_source_empty_columns.py) | — | `source_parent_orders`、`source_purchase_order_lines` | 移除两列从未被正式流程使用的空字段，检测到数据时拒绝迁移。 |
 | [`0094_review_margin_flags`](../../backend/migrations/versions/0094_review_margin_flags.py) | — | `review_declaration_snapshots` | 用独立字段保存财务列表的申报幅度和单位异常标记。 |
 | [`0095_source_logistics_basis`](../../backend/migrations/versions/0095_source_logistics_basis.py) | — | `source_logistics_declarations` | 物流来源增加开票口径版本和摘要，非开票字段变化不再使审核与任务失效。 |
+| [`0096_task_signed_revoke`](../../backend/migrations/versions/0096_task_signed_revoke.py) | — | `task_signed_contracts` | 回签合同按子采购单只保留一个有效版本，已撤销的版本仍可追溯。 |
+| [`0097_task_upload_scope`](../../backend/migrations/versions/0097_task_upload_scope.py) | — | `task_signed_upload_jobs` | 回签队列保存详情上传范围，历史批次继续使用原有业务端范围。 |

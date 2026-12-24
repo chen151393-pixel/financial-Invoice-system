@@ -17,3 +17,8 @@ class SignedUploadItem(StrictModel):
 
 class SignedUploadResult(StrictModel):
     items: list[SignedUploadItem]
+
+
+class SignedRevokeResult(StrictModel):
+    contractId: str
+    message: str

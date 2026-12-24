@@ -1,6 +1,6 @@
 """报关资料、回签合同与资料齐全情况的展示转换，不读取数据库。"""
 
-from ..policy.document_policy import DECLARATION_DOCUMENT_LABELS, missing_documents
+from ..policy.document_policy import DECLARATION_DOCUMENT_LABELS, missing_documents, revoke_block
 from ..vo.capability import Capability
 from ..vo.task_vo import ArchivedFile, DeclarationDocument, SignedContract, TaskCompletion
 from .task_mapper import iso
@@ -45,12 +45,16 @@ def declaration_documents(rows, task, unavailable):
     return result
 
 
-def signed_contracts(order_ids, rows, names):
+def signed_contracts(order_ids, rows, names, task, basis_reason):
     result = []
     for order_id in order_ids:
         row = rows.get(order_id)
+        block = revoke_block(task, row, basis_reason)
         result.append(
             SignedContract(
+                taskId=str(task["id"]),
+                contractId=str(row["id"]) if row else None,
+                revoke=Capability(allowed=not block, reason=block or "撤销登记并保留共享盘原件"),
                 orderId=str(order_id),
                 orderNumber=names["orders"].get(order_id) or "",
                 uploaded=row is not None,

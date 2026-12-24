@@ -75,18 +75,28 @@ class SourceDirectory:
         """NS 创建日期（中国日期）在 start—end（含）之间的报关单 ID。"""
         return self._read(lambda connection: declaration_ids_created(connection, start, end))
 
-    def ecommerce_container_orders(self, container):
+    def ecommerce_container_orders(self, container, *, order_ids=None):
         return self._read(
-            lambda connection: purchase_order_dao.ecommerce_container_orders(connection, container)
+            lambda connection: purchase_order_dao.ecommerce_container_orders(
+                connection, container, order_ids=order_ids
+            )
         )
 
-    def orders_by_number(self, order_no):
+    def orders_by_number(self, order_no, *, order_ids=None):
         """按子采购单号精确查找有效子采购单：[{id, order_no, customs_declaration_id}]。"""
-        return self._read(lambda connection: purchase_order_dao.with_declarations(connection, exact=order_no))
+        return self._read(
+            lambda connection: purchase_order_dao.with_declarations(
+                connection, exact=order_no, order_ids=order_ids
+            )
+        )
 
-    def orders_in_text(self, value):
+    def orders_in_text(self, value, *, order_ids=None):
         """查找单号出现在文本（如文件名）中的有效子采购单：[{id, order_no, customs_declaration_id}]。"""
-        return self._read(lambda connection: purchase_order_dao.with_declarations(connection, within=value))
+        return self._read(
+            lambda connection: purchase_order_dao.with_declarations(
+                connection, within=value, order_ids=order_ids
+            )
+        )
 
     def search(self, keyword):
         """名称包含关键字的供应商 ID、单号包含关键字的子采购单 ID（各最多 500 个）。"""

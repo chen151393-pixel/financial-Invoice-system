@@ -1,4 +1,5 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import type { TaskUploadScope } from "../../../shared/api/task-upload-scope";
 import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -25,6 +26,7 @@ import {
 } from "../api/task";
 import { formatTime } from "../components/format";
 import { SignedContractUpload } from "../components/SignedContractUpload";
+import { SignedRevokeDialog } from "../components/SignedRevokeDialog";
 import { TaskDocuments } from "../components/TaskDocuments";
 import { InvoiceFiles } from "../components/InvoiceFiles";
 import { InvoiceFileCompletion } from "../components/InvoiceFileCompletion";
@@ -40,6 +42,7 @@ import type {
   DeclarationDocumentType,
   NotificationDraft,
   NotificationRecord,
+  SignedContract,
   TaskDetail,
 } from "../types/task";
 import "./task.css";
@@ -78,7 +81,12 @@ export function TaskDetailPage({
   id: string;
   grouped?: boolean;
   canMatch?: boolean;
-  renderInvoiceUpload?: (options: { disabled: boolean; onUploaded: () => void; label: string }) => ReactNode;
+  renderInvoiceUpload?: (options: {
+    disabled: boolean;
+    onUploaded: () => void;
+    label: string;
+    taskScope: TaskUploadScope;
+  }) => ReactNode;
 }) {
   const [searchParams] = useSearchParams();
   const completed = searchParams.get("completed") === "1";
@@ -88,6 +96,7 @@ export function TaskDetailPage({
   const [busy, setBusy] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [uploading, setUploading] = useState(false);
+  const [revoking, setRevoking] = useState<SignedContract | null>(null);
   const detail = state.kind === "ready" ? state.data : null;
   const current = detail ? currentSection(detail) : "documents";
   const section = chosen ?? current;
@@ -102,7 +111,7 @@ export function TaskDetailPage({
   const delivery = useDelivery(detail?.notificationTaskId || id, deliveryChanged, section === "notification");
   const live = useLiveQuery({
     queryKey: JSON.stringify([id, grouped, completed, refresh]),
-    paused: busy !== null || uploading,
+    paused: busy !== null || uploading || revoking !== null,
     read: (signal) => read(signal),
     receive: (data) => setState({ kind: "ready", data }),
     fail: (error) =>
@@ -208,6 +217,16 @@ export function TaskDetailPage({
   const data = state.data;
   const step = data.steps.find((item) => item.key === section);
   const superseded = data.sourceStatus === "superseded";
+  const taskScope: TaskUploadScope = grouped
+    ? { taskId: id, memberIds: (data.memberTasks ?? []).map((task) => task.id), completed }
+    : { taskId: id };
+  const invoiceUpload = (label: string) =>
+    renderInvoiceUpload?.({
+      disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
+      onUploaded: () => setRefresh((value) => value + 1),
+      taskScope,
+      label,
+    });
   return (
     <div className="it-page itd-page">
       <LiveRefreshNotice error={live.error} />
@@ -266,6 +285,7 @@ export function TaskDetailPage({
                   onPrepare={(orderId) => void prepare(orderId)}
                   onRetryDeclaration={(type, sourceId) => void retryDeclaration(type, sourceId)}
                   onUploadSigned={() => setUploading(true)}
+                  onRevokeSigned={setRevoking}
                 />
               )}
               {/* 通知组件常驻，保留企微发送状态的轮询；只在通知节点显示 */}
@@ -306,14 +326,7 @@ export function TaskDetailPage({
                       </Link>
                     )}
                   </NodeText>
-                  <InvoiceFiles
-                    data={data.invoiceFiles}
-                    uploadAction={renderInvoiceUpload?.({
-                      disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
-                      onUploaded: () => setRefresh((value) => value + 1),
-                      label: "上传发票文件",
-                    })}
-                  />
+                  <InvoiceFiles data={data.invoiceFiles} uploadAction={invoiceUpload("上传发票文件")} />
                 </div>
               )}
               {section === "completion" && (
@@ -381,7 +394,11 @@ export function TaskDetailPage({
               ) : (
                 <p className="it-help">资料情况待获取</p>
               )}
-              <InvoiceFileCompletion data={data.invoiceFiles} onView={() => navigate("comparison")} />
+              <InvoiceFileCompletion
+                data={data.invoiceFiles}
+                onView={() => navigate("comparison")}
+                uploadAction={invoiceUpload("上传进项发票文件")}
+              />
               <div className="itd-aside__actions">
                 <Button size="sm" onClick={() => navigate("documents")}>
                   查看合同与资料
@@ -424,8 +441,20 @@ export function TaskDetailPage({
         </aside>
       </div>
 
+      {revoking && (
+        <SignedRevokeDialog
+          contract={revoking}
+          onClose={() => setRevoking(null)}
+          onRevoked={(message) => {
+            setFeedback({ error: false, text: message });
+            setRevoking(null);
+            setRefresh((n) => n + 1);
+          }}
+        />
+      )}
       {uploading && (
         <SignedContractUpload
+          taskScope={taskScope}
           onClose={(changed) => {
             setUploading(false);
             if (changed) setRefresh((n) => n + 1);

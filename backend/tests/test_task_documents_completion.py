@@ -6,15 +6,17 @@ SQLite 隔离库；source 与 review 真实保存，NS 下载用假实现，共�
 import base64
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from backend.app import create_app
 from backend.core.errors import ApiError
 from backend.modules.source.public import SourceDirectory
-from backend.modules.task.dto.signed_contract_dto import SignedContractUpload
+from backend.modules.task.dto.signed_contract_dto import SignedContractRevoke, SignedContractUpload
 from backend.modules.task.service.contract_worker import ContractWorker
 from backend.modules.task.service.declaration_document_service import DeclarationDocumentService
 from backend.modules.task.service.progress_service import refresh_tasks
+from backend.modules.task.service.signed_contract_revoke_service import SignedContractRevokeService
 from backend.modules.task.service.signed_contract_service import SignedContractService
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups
@@ -182,6 +184,53 @@ def test_signed_contract_upload_matches_filename_and_refuses_guessing(ns, engine
     assert error.value.status == 403
 
 
+def test_revoke_preserves_history_and_replacement(engine, services, approved):
+    service = SignedContractRevokeService(engine)
+    task_id = approved["id"]
+    first = upload(services, [("SUB-200.pdf", PDF, "")])[0]
+    doc = services["tasks"].detail(task_id).signedContracts[0]
+    assert doc.revoke.allowed and int(doc.taskId) == task_id
+    order_id = int(doc.orderId)
+    body = SignedContractRevoke(requestId=uuid4(), contractId=doc.contractId)
+    for actor, line, order in [
+        (USER, "ecommerce", order_id),
+        ("service:feishu", "trade", order_id),
+        (USER, "trade", order_id + 1),
+    ]:
+        with pytest.raises(ApiError):
+            service.revoke(task_id, order, body, actor, line=line)
+    before = status(engine)
+    service.revoke(task_id, order_id, body, USER, line="trade")
+    detail = services["tasks"].detail(task_id)
+    assert status(engine) == before and detail.preparation.signedPendingCount == 1
+    assert not detail.signedContracts[0].uploaded and "回签合同" in detail.completion.missing
+    assert sum(event.label == "撤销回签合同上传" for event in detail.history) == 1
+    replacement = upload(services, [("SUB-200.pdf", PDF + b"new", "")])[0]
+    assert replacement.status == "saved" and Path(replacement.archivePath).read_bytes() == PDF + b"new"
+    assert first.archivePath != replacement.archivePath and Path(first.archivePath).read_bytes() == PDF
+    service.revoke(task_id, order_id, body, USER, line="trade")
+    with pytest.raises(ApiError, match="已用于"):
+        service.revoke(task_id, order_id, body, "user:other", line="trade")
+    with pytest.raises(ApiError, match="换版"):
+        service.revoke(task_id, order_id, body.model_copy(update={"requestId": uuid4()}), USER, line="trade")
+    current = services["tasks"].detail(task_id).signedContracts[0]
+    assert current.uploaded and current.contractId != doc.contractId
+    Path(replacement.archivePath).unlink()
+    service.revoke(
+        task_id,
+        order_id,
+        SignedContractRevoke(requestId=uuid4(), contractId=current.contractId),
+        USER,
+        line="trade",
+    )
+    assert upload(services, [("SUB-200.pdf", PDF, "")])[0].status == "saved"
+    assert [r["active"] for r in rows(engine, "SELECT active FROM task_signed_contracts ORDER BY id")] == [
+        None,
+        None,
+        1,
+    ]
+
+
 def test_ambiguous_filename_needs_order_number(ns, engine, services):
     save(ns, engine, bundle([purchase("200", "870"), purchase("201", "870")], [customs("870")]))
     items = upload(services, [("SUB-200与SUB-201合并.pdf", PDF, "")])
@@ -203,6 +252,17 @@ def test_completion_requires_invoices_and_all_documents(engine, services, world,
     assert done["status"] == "completed" and done["completed_at"] is not None
     events = [row["to_status"] for row in rows(engine, "SELECT to_status FROM task_events ORDER BY id")]
     assert events[-2:] == ["documents_incomplete", "completed"]
+    doc = services["tasks"].detail(approved["id"]).signedContracts[0]
+    assert not doc.revoke.allowed
+    with pytest.raises(ApiError, match="完结"):
+        SignedContractRevokeService(engine).revoke(
+            approved["id"],
+            int(doc.orderId),
+            SignedContractRevoke(requestId=uuid4(), contractId=doc.contractId),
+            USER,
+            line="trade",
+        )
+    assert status(engine) == "completed"
 
 
 def test_tasks_completed_before_the_rule_are_not_reverted(engine, services, world, approved):
@@ -258,3 +318,14 @@ def test_http_upload_and_retry_routes(context, ns, engine, tmp_path):
             "invoice",
         ]
         assert detail["signedContracts"][0]["uploaded"] is True
+        doc = detail["signedContracts"][0]
+        route = f"/api/tasks/{task_id}/signed-contracts/{doc['orderId']}/revoke"
+        payload = {"contractId": doc["contractId"], "requestId": str(uuid4())}
+        assert (
+            client.post(route, headers={**headers, "X-Business-Line": "ecommerce"}, json=payload).status_code
+            == 403
+        )
+        assert client.post(route, headers=headers, json=payload).status_code == 200
+        assert not client.get(f"/api/tasks/{task_id}", headers=headers).json()["signedContracts"][0][
+            "uploaded"
+        ]

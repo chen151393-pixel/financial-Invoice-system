@@ -18,6 +18,15 @@
   margin: 0;
   font-size: 13px;
 }
+.ui-dialog.it-signed-revoke {
+  max-width: min(460px, 94vw);
+}
+.it-signed-revoke .it-materials__section {
+  margin-top: var(--space-control);
+}
+.it-signed-revoke .it-materials__heading {
+  justify-content: flex-end;
+}
 .it-materials__file {
   display: grid;
   gap: 5px;

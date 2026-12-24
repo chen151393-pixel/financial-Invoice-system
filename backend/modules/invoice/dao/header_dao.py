@@ -276,13 +276,15 @@ def by_ids(connection, invoice_ids, *, lock=False):
     return [dict(row) for row in connection.execute(query).mappings()]
 
 
-def by_numbers(connection, numbers):
+def by_numbers(connection, numbers, *, invoice_ids=None):
     """发票号码精确命中的票头（含作废、红冲），供人工上传发票文件时识别归属。"""
-    if not numbers:
+    if not numbers or (invoice_ids is not None and not invoice_ids):
         return []
     query = (
         select(headers.c.id, headers.c.invoice_no, headers.c.status, headers.c.seller_name)
         .where(headers.c.invoice_no.in_(sorted(set(numbers))))
         .order_by(headers.c.id)
     )
+    if invoice_ids is not None:
+        query = query.where(headers.c.id.in_(sorted(invoice_ids)))
     return [dict(row) for row in connection.execute(query).mappings()]

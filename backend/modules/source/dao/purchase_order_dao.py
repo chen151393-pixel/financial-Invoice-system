@@ -193,7 +193,7 @@ def numbers(connection, ids):
     return {row.id: row.order_no for row in connection.execute(query)}
 
 
-def ecommerce_container_orders(connection, container):
+def ecommerce_container_orders(connection, container, *, order_ids=None):
     query = (
         select(purchase_orders.c.id)
         .join(logistics, logistics.c.id == purchase_orders.c.logistics_declaration_id)
@@ -204,10 +204,12 @@ def ecommerce_container_orders(connection, container):
             logistics.c.container_no == container,
         )
     )
+    if order_ids is not None:
+        query = query.where(purchase_orders.c.id.in_(order_ids))
     return ecommerce_heads(connection, list(connection.scalars(query)))
 
 
-def with_declarations(connection, *, exact=None, within=None):
+def with_declarations(connection, *, exact=None, within=None, order_ids=None):
     """有效子采购单及其有效关联报关单：exact 按单号精确查找；within 查找单号出现在该文本中的子采购单。
 
     返回 [{id, order_no, customs_declaration_id}]；单号含通配字符时再以 Python 精确核对，不按模糊结果直接采用。
@@ -231,6 +233,8 @@ def with_declarations(connection, *, exact=None, within=None):
         .label("supplier_name"),
         declaration.label("customs_declaration_id"),
     ).where(purchase_orders.c.is_active.is_(True), purchase_orders.c.order_no.is_not(None))
+    if order_ids is not None:
+        query = query.where(purchase_orders.c.id.in_(order_ids))
     if exact is not None:
         query = query.where(purchase_orders.c.order_no == exact)
     else:

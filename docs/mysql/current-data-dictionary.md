@@ -1378,7 +1378,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 ### task_signed_contracts｜回签合同上传记录
 
-一行一张子采购单的回签合同，人工批量上传（迁移 0028，2026-10-23）。同一子采购单只保留一份，内容不同不覆盖。文件正文不存数据库。
+每行是一份回签合同版本。子采购单与有效标志联合唯一，最多一份有效。撤销后保留旧行和原件，操作者、时间及版本编号记入任务事件。文件正文不存数据库。
 
 结构依据：[表定义](../../backend/modules/task/entity/signed_contract.py)；业务说明：[task 模块](../../backend/modules/task/README.md)。
 
@@ -1391,6 +1391,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | `order_no` | `VARCHAR(150)` | 否 | — | 子采购单号 |
 | `original_filename` | `VARCHAR(255)` | 否 | — | 上传时的原文件名 |
 | `filename` | `VARCHAR(255)` | 否 | — | 归档文件名，电商为柜号_供应商简称_子采购单号 |
+| `active` | `SMALLINT` | 是 | 1 | 有效登记为 1，已撤销为 NULL，允许保留多次撤销历史 |
 | `sha256` | `CHAR(64)` | 否 | — | 文件内容摘要，用于防止静默覆盖 |
 | `archive_path` | `VARCHAR(2048)` | 否 | — | 共享盘路径 |
 | `uploaded_by` | `VARCHAR(200)` | 否 | — | 上传的认证身份 |
@@ -1505,6 +1506,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | id | 服务端文件 UUID 主键 |
 | batch_id / actor / position | 客户端批次 UUID、认证操作者和文件顺序；联合唯一 |
 | business_line | 0086 上传所属业务端，VARCHAR(16)，历史记录允许为空 |
+| task_scope | 0097 详情上传时核实的任务范围，JSON，包含锚点及合并视图成员和分组参数，历史与列表批次为空 |
 | manifest_sha256 | 原始批次清单摘要，约束请求重试幂等 |
 | filename / order_no | 文件名与指定或匹配到的子采购单号 |
 | size_bytes / received_bytes / sha256 | 声明大小、持久接收进度与完整文件摘要 |

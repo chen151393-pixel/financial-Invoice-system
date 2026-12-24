@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readImportFile } from "../../../shared/api/import-file";
+import type { TaskUploadScope } from "../../../shared/api/task-upload-scope";
 import {
   createSignedUpload,
   getSignedUpload,
@@ -9,7 +10,7 @@ import {
 import type { UploadBatch } from "../types/signed-upload";
 
 /** 分片传输状态与后台队列查询；文件规则和处理结果以后端为准。 */
-export function useSignedUploads() {
+export function useSignedUploads(taskScope?: TaskUploadScope) {
   const [jobs, setJobs] = useState<UploadBatch[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -121,6 +122,7 @@ export function useSignedUploads() {
         const job = await createSignedUpload(
           requestId,
           part.map((file) => ({ filename: file.name, size: file.size })),
+          taskScope,
         );
         update(job);
         for (let i = 0; i < part.length; i++) await transmit(job, i, part[i]);

@@ -41,6 +41,12 @@ test("发票上传沿用拖入区和本次结果交互，保留 10 MB、比对�
   assert.match(html, /type="file" multiple="" accept=".pdf,.jpg,.jpeg,.png"/);
   assert.match(html, /disabled=""[^>]*>开始上传/);
   assert.doesNotMatch(html, /100 MB|选择文件后提交|本次处理结果<\/h4>/);
+  assert.doesNotMatch(html, /仅匹配当前任务/);
+  const scoped = renderToStaticMarkup(
+    createElement(FileUpload, { scoped: true, upload: async () => ({ items: [] }), onClose() {} }),
+  );
+  assert.match(scoped, /仅匹配当前任务内已通过比对的发票/);
+  assert.match(scoped, /一票多柜时，各关联柜都会保存一份/);
 });
 
 test("发票结果显示真实失败和多处归档路径，路径折叠且仅允许指定状态补号码", () => {

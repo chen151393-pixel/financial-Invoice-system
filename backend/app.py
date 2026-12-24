@@ -226,6 +226,7 @@ from .modules.task.service.ecommerce_contract_service import EcommerceContractSe
 from .modules.task.service.notification_service import NotificationService
 from .modules.task.service.progress_service import on_allocation_changed
 from .modules.task.service.recovery_service import RecoveryService
+from .modules.task.service.signed_contract_revoke_service import SignedContractRevokeService
 from .modules.task.service.signed_contract_service import SignedContractService
 from .modules.task.service.signed_upload_service import SignedUploadService
 from .modules.task.service.signed_upload_store import SignedUploadStore
@@ -655,7 +656,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     app.include_router(ecommerce_contract_router(EcommerceContractService(engine)))
     app.include_router(task_recovery_router(RecoveryService(engine, logistics_scope=logistics_jobs.scope)))
     signed_contracts = SignedContractService(engine, directory, archive, logistics_scope=logistics_jobs.scope)
-    app.include_router(signed_contract_router(signed_contracts))
+    app.include_router(signed_contract_router(signed_contracts, SignedContractRevokeService(engine)))
     upload_store = SignedUploadStore(settings.signed_upload_root)
     app.state.signed_uploads = SignedUploadService(engine, upload_store)
     app.state.signed_upload_worker = SignedUploadWorker(

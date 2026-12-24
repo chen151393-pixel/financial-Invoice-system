@@ -1,6 +1,7 @@
 import { http } from "../../../shared/api/http";
+import type { TaskUploadScope } from "../../../shared/api/task-upload-scope";
 import type { InvoiceFileItem, InvoiceFileUpload } from "../types/invoice-file";
 
-// 发票文件批量上传：只提交原文件与可选的人工指定发票号码，归属由后端按比对通过的分配确定。
-export const uploadInvoiceFiles = (files: InvoiceFileUpload[]) =>
-  http<{ items: InvoiceFileItem[] }>("/matching/invoice-files/upload", "POST", { files });
+// 详情上传与补填票号共用同一范围，列表批量上传不传范围。
+export const uploadInvoiceFiles = (files: InvoiceFileUpload[], taskScope?: TaskUploadScope) =>
+  http<{ items: InvoiceFileItem[] }>("/matching/invoice-files/upload", "POST", { files, taskScope });

@@ -8,12 +8,14 @@ export function SignedContracts({
   contracts,
   disabled,
   onUpload,
+  onRevoke,
   summary,
   pendingCount,
 }: {
   contracts: SignedContract[];
   disabled: boolean;
   onUpload: () => void;
+  onRevoke: (contract: SignedContract) => void;
   summary?: string;
   pendingCount?: number;
 }) {
@@ -42,24 +44,26 @@ export function SignedContracts({
           <Button size="sm" disabled={disabled} onClick={onUpload}>
             上传回签合同
           </Button>
-          <span className="it-help">按子采购单号归档，无法识别时可在上传结果中指定。</span>
+          <span className="it-help">上传有误时，可先撤销对应子采购单的登记，再上传正确文件。</span>
         </div>
         {contracts.length ? (
           <DataTable
             label="回签合同清单"
             rows={contracts}
             rowKey={(contract) => contract.orderId}
-            minWidth={560}
+            minWidth={600}
             density="compact"
             columns={[
               {
                 key: "order",
                 header: "子采购单",
+                width: "22%",
                 render: (contract) => <strong>{contract.orderNumber || "单号缺失"}</strong>,
               },
               {
                 key: "status",
                 header: "回签状态",
+                width: "18%",
                 render: (contract) => (
                   <Badge tone={contract.uploaded ? "success" : "warning"}>
                     {contract.uploaded ? "已上传" : "尚未上传"}
@@ -83,8 +87,29 @@ export function SignedContracts({
                         <p>{contract.archivePath}</p>
                       </details>
                     )}
+                    {contract.uploaded && contract.revoke && !contract.revoke.allowed && (
+                      <span>{contract.revoke.reason}</span>
+                    )}
                   </div>
                 ),
+              },
+              {
+                key: "revoke",
+                header: "操作",
+                width: "104px",
+                render: (contract) =>
+                  contract.uploaded && contract.revoke ? (
+                    <Button
+                      size="sm"
+                      aria-label={`撤销上传 ${contract.orderNumber}`}
+                      disabled={disabled || !contract.revoke.allowed}
+                      onClick={() => onRevoke(contract)}
+                    >
+                      撤销上传
+                    </Button>
+                  ) : (
+                    "—"
+                  ),
               },
             ]}
           />

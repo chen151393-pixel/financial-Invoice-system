@@ -20,9 +20,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.integrations.contract_archive import document_filename
-from backend.modules.invoice.public import invoices_by_number
+from backend.modules.invoice.public import invoices_by_number, lock_invoice
 from backend.modules.source.public import line_declarations
-from backend.modules.task.public import ecommerce_archive_heads
+from backend.modules.task.public import ecommerce_archive_heads, upload_targets
 
 from ..dao import allocation_dao, invoice_file_dao
 from ..policy.invoice_file_policy import CANCELLED
@@ -63,6 +63,39 @@ def _inside_longer(text, match):
     return before or after
 
 
+def _matches_scope(scope, ids, orders):
+    return any(
+        key in scope.lines
+        and key in orders
+        and scope.lines[key] == orders[key]["order_id"]
+        and scope.contains(scope.lines[key], orders[key])
+        for key in ids
+    )
+
+
+def _verify_archive(connection, scope, invoice, heads):
+    """共享盘写入不占数据库事务，登记前核实票面、分配与本次目标仍一致。"""
+    current = upload_targets(connection, scope.request, scope.line, lock=True)
+    key = invoice["id"]
+    lock_invoice(connection, key)
+    rows = invoices_by_number(connection, [invoice["invoice_no"]], invoice_ids=[key])
+    ids = allocation_dao.valid_confirmed_lines(connection, [key]).get(key, set())
+    orders = line_declarations(connection, ids)
+    field = "logistics_declaration_id" if scope.line == "ecommerce" else "customs_declaration_id"
+    targets = {
+        (scope.line, row[field])
+        for row in orders.values()
+        if row["business_line"] == scope.line and row[field]
+    }
+    if (
+        not rows
+        or rows[0]["status"] in CANCELLED
+        or not _matches_scope(current, ids, orders)
+        or targets != heads.keys()
+    ):
+        raise ApiError(409, "归档期间发票或比对结果已变化，未登记本次上传，请核实共享盘文件")
+
+
 class InvoiceFileService:
     def __init__(self, engine, directory, archive, *, logistics_scope=""):
         self.logistics_scope = logistics_scope
@@ -73,9 +106,22 @@ class InvoiceFileService:
             raise ApiError(403, "服务身份只读，不能上传发票文件")
         if self.archive is None or not self.archive.configured(line):
             raise ApiError(503, "合同共享盘路径尚未配置，发票文件未保存")
-        return InvoiceFileResult(items=[self._one(item, actor, line) for item in body.files])
+        scope = None
+        candidates = None
+        if body.taskScope:
+            try:
+                with self.engine.connect() as connection:
+                    scope = upload_targets(connection, body.taskScope, line)
+                    line = scope.line
+                    # 同一批只反查一次任务候选，逐文件仍复核有效分配。
+                    candidates = allocation_dao.valid_invoices_for_lines(connection, scope.lines)
+            except SQLAlchemyError:
+                raise ApiError(503, "任务上传范围读取失败，请刷新后重试") from None
+        return InvoiceFileResult(
+            items=[self._one(item, actor, line, scope, candidates) for item in body.files]
+        )
 
-    def _one(self, item, actor, line):
+    def _one(self, item, actor, line, scope, candidates):
         result = {"filename": item.filename, "invoiceNumber": item.invoiceNo}
         content, extension, problem = _read(item.content)
         if problem:
@@ -83,7 +129,8 @@ class InvoiceFileService:
         numbers = [item.invoiceNo] if item.invoiceNo else _numbers(PurePath(item.filename).stem)
         try:
             with self.engine.connect() as connection:
-                invoices = invoices_by_number(connection, numbers)
+                invoices = invoices_by_number(connection, numbers, invoice_ids=candidates)
+                # 核实发票归属后，仍需取同一张票在本业务端的全部有效分配，保留跨柜归档。
                 lines = allocation_dao.valid_confirmed_lines(connection, [row["id"] for row in invoices])
                 orders = line_declarations(connection, set().union(*lines.values()))
                 if line:
@@ -91,9 +138,17 @@ class InvoiceFileService:
                         key: [i for i in ids if i in orders and orders[i]["business_line"] == line]
                         for key, ids in lines.items()
                     }
+                if scope:
+                    lines = {key: ids for key, ids in lines.items() if _matches_scope(scope, ids, orders)}
         except SQLAlchemyError:
             raise ApiError(503, "发票或比对记录读取失败，请检查业务数据库") from None
         if not invoices:
+            if scope:
+                return InvoiceFileItem(
+                    **result,
+                    status="unmatched",
+                    reason="当前任务范围内未匹配到已通过比对的进项发票，请核对或指定发票号码",
+                )
             reason = (
                 "未找到该发票号码，请确认发票已从柠檬云同步或导入"
                 if item.invoiceNo
@@ -151,9 +206,9 @@ class InvoiceFileService:
         if not heads:
             reason = f"子采购单{'、'.join(unlinked)}尚未关联报关单，无法确定归档文件夹"
             return InvoiceFileItem(**result, status="not_ready", reason=reason)
-        return self._save(invoice, heads, content, extension, item.filename, actor, result, unlinked)
+        return self._save(invoice, heads, content, extension, item.filename, actor, result, unlinked, scope)
 
-    def _save(self, invoice, heads, content, extension, original, actor, result, unlinked):
+    def _save(self, invoice, heads, content, extension, original, actor, result, unlinked, scope):
         digest = hashlib.sha256(content).hexdigest()
         try:
             with self.engine.connect() as connection:
@@ -179,6 +234,8 @@ class InvoiceFileService:
                 return InvoiceFileItem(**result, status="failed", reason=error.message, archivePaths=paths)
         try:
             with transaction(self.engine, "matching") as connection:
+                if scope:
+                    _verify_archive(connection, scope, invoice, heads)
                 now = _now()
                 for target, (path, name) in written.items():
                     row = invoice_file_dao.get(connection, invoice["id"], target, lock=True)
@@ -204,6 +261,10 @@ class InvoiceFileService:
                         now,
                     )
                     paths.append(path)
+        except ApiError as error:
+            if not scope or error.status != 409:
+                raise
+            return InvoiceFileItem(**result, status="conflict", reason=error.message, archivePaths=paths)
         except IntegrityError:
             return InvoiceFileItem(
                 **result, status="conflict", reason="该发票文件正在被同时上传，请刷新后核对"

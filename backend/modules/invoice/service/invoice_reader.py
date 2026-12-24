@@ -100,9 +100,9 @@ def read_invoice_amount_scope(connection, filters, *, after_id=0):
     return totals, header_dao.amount_page(connection, query, after_id, 500)
 
 
-def invoices_by_number(connection, numbers):
+def invoices_by_number(connection, numbers, *, invoice_ids=None):
     """[{id, invoice_no, status, seller_name}]：号码精确匹配的发票；同号可能对应多张（不同账套或发票代码）。"""
-    return header_dao.by_numbers(connection, numbers)
+    return header_dao.by_numbers(connection, numbers, invoice_ids=invoice_ids)
 
 
 STATUS_SCOPE_BATCH = 500

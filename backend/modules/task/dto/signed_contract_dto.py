@@ -1,10 +1,13 @@
-"""回签合同批量上传请求：只接收原文件（base64）与可选的人工指定单号；归属与格式由后端判定。"""
+"""回签合同批量上传请求，可携带任务范围和人工指定的子采购单号。"""
 
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
 from backend.core.dto import StrictModel
+
+from .upload_scope_dto import TaskUploadScope
 
 
 class SignedFile(StrictModel):
@@ -15,4 +18,10 @@ class SignedFile(StrictModel):
 
 
 class SignedContractUpload(StrictModel):
+    taskScope: TaskUploadScope | None = None
     files: list[SignedFile] = Field(min_length=1, max_length=20)
+
+
+class SignedContractRevoke(StrictModel):
+    requestId: UUID = Field(strict=False)
+    contractId: str = Field(pattern=r"^[1-9][0-9]{0,19}$")

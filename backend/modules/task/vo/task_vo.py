@@ -148,6 +148,9 @@ class DeclarationDocument(StrictModel):
 
 
 class SignedContract(StrictModel):
+    taskId: str
+    contractId: str | None
+    revoke: Capability
     orderId: str
     orderNumber: str
     uploaded: bool

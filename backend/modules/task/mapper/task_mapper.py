@@ -149,6 +149,7 @@ def events(rows):
                 "wecom_delivery": "企微通知进度",
                 "supplier_notice_scope": "保存供应商合并通知",
                 "contract_recovered": "子采购合同补存成功",
+                "signed_contract_revoked": "撤销回签合同上传",
             }.get(row["event_type"])
             or event_label(
                 row["from_status"],

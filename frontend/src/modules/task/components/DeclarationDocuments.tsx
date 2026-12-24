@@ -84,7 +84,8 @@ export function DeclarationDocuments({
         <EmptyState title="暂无报关资料" description="请刷新任务详情，读取对应报关单的资料状态。" />
       )}
       <p className="it-help">
-        本区为 NS 下载的报关资料，下载失败不影响通知供应商；供应商进项发票原文件在“发票比对”节点上传。
+        本区为 NS
+        下载的报关资料，下载失败不影响通知供应商。比对审核通过后，可在“完结资料”或“发票比对”节点上传进项发票文件。
       </p>
     </section>
   );

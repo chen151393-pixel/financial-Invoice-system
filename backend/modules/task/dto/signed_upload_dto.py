@@ -7,6 +7,7 @@ from pydantic import Field
 from backend.core.dto import StrictModel
 
 from ..policy.signed_upload_policy import CHUNK_BYTES, MAX_FILES
+from .upload_scope_dto import TaskUploadScope
 
 
 class UploadManifestFile(StrictModel):
@@ -18,6 +19,7 @@ class UploadManifestFile(StrictModel):
 class CreateSignedUpload(StrictModel):
     # JSON 没有 UUID 原生类型，此字段明确接受 UUID 字符串，其余字段保持严格校验。
     requestId: UUID = Field(strict=False)
+    taskScope: TaskUploadScope | None = None
     files: list[UploadManifestFile] = Field(min_length=1, max_length=MAX_FILES)
 
 

@@ -2,13 +2,14 @@
 
 - 回签合同不阻塞通知与收票，只是任务完结的必备资料（2026-10-23 业务确认）；
 - 识别不了或匹配多个单号时逐个返回原因，可指定单号后重新上传，不猜测归属；
-- 同一子采购单只保留一份：内容相同视为已上传，内容不同拒绝覆盖；
+- 同一子采购单只保留一份有效登记；撤销后重新上传另存，原件不覆盖；
 - 顺序：事务外写共享盘 → 短事务登记并重算含该子采购单任务的完结状态。
 """
 
 import base64
 import binascii
 import hashlib
+import re
 from datetime import datetime, timezone
 from pathlib import PurePath
 
@@ -24,6 +25,7 @@ from ..policy.signed_upload_policy import MAX_FILE_BYTES
 from ..vo.signed_contract_vo import SignedUploadItem, SignedUploadResult
 from .ecommerce_archive_reader import ecommerce_archive_heads
 from .progress_service import refresh_tasks
+from .upload_scope_reader import STALE, upload_targets
 
 MAX_BYTES = 10 * 1024 * 1024
 SIGNATURES = ((b"%PDF-", ".pdf"), (b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
@@ -47,19 +49,24 @@ class SignedContractService:
             raise ApiError(403, "服务身份只读，不能上传回签合同")
         if self.archive is None or not self.archive.configured(line):
             raise ApiError(503, "合同共享盘路径尚未配置，回签合同未保存")
-        return SignedUploadResult(items=[self._one(item, actor, line) for item in body.files])
+        if body.taskScope:
+            with self.engine.connect() as connection:
+                line = upload_targets(connection, body.taskScope, line).line
+        return SignedUploadResult(items=[self._one(item, actor, line, body.taskScope) for item in body.files])
 
-    def _one(self, item, actor, line):
+    def _one(self, item, actor, line, scope):
         result = {"filename": item.filename, "orderNumber": item.orderNo}
         try:
             content = base64.b64decode(item.content, validate=True)
         except (ValueError, binascii.Error):
             return SignedUploadItem(**result, status="failed", reason="文件内容无法读取，请重新选择文件")
         return self.process_content(
-            item.filename, content, item.orderNo, actor, max_bytes=MAX_BYTES, line=line
+            item.filename, content, item.orderNo, actor, max_bytes=MAX_BYTES, line=line, queued_scope=scope
         )
 
-    def process_content(self, filename, content, order_no, actor, *, max_bytes=MAX_FILE_BYTES, line=None):
+    def process_content(
+        self, filename, content, order_no, actor, *, max_bytes=MAX_FILE_BYTES, line=None, queued_scope=None
+    ):
         """后台队列与旧上传入口共用同一匹配、归档和完结规则。"""
         if actor.startswith("service:"):
             raise ApiError(403, "服务身份只读，不能上传回签合同")
@@ -73,13 +80,28 @@ class SignedContractService:
             return SignedUploadItem(
                 **result, status="failed", reason=f"单个文件不能超过 {max_bytes // 1024 // 1024} MB"
             )
+        targets = None
+        if queued_scope:
+            with self.engine.connect() as connection:
+                targets = upload_targets(connection, queued_scope, line, queued=True)
+            line = targets.line
+        options = {"order_ids": sorted(targets.orders)} if targets else {}
+        stem = PurePath(filename).stem
         orders = (
-            self.directory.orders_by_number(order_no) if order_no else self._match(PurePath(filename).stem)
+            self.directory.orders_by_number(order_no, **options) if order_no else self._match(stem, **options)
         )
         if line:
             orders = [row for row in orders if row.get("business_line") == line]
         if not orders and not order_no and line in (None, "ecommerce") and self.archive.ecommerce_root:
-            orders = self._match_container(PurePath(filename).stem)
+            orders = self._match_container(stem, **options)
+        if targets:
+            orders = [row for row in orders if targets.contains(row["id"], row)]
+            if not orders:
+                return SignedUploadItem(
+                    **result,
+                    status="unmatched",
+                    reason="当前任务范围内未匹配到有效子采购单，请核对文件或指定单号",
+                )
         if not orders:
             reason = (
                 "未找到该子采购单号，请核对后重试"
@@ -98,23 +120,32 @@ class SignedContractService:
             return SignedUploadItem(
                 **result, status="unmatched", reason="该子采购单尚未关联报关单，无法确定归档文件夹"
             )
-        return self._save(order, content, extension, filename, actor, result)
+        return self._save(order, content, extension, filename, actor, result, queued_scope)
 
-    def _match_container(self, stem):
+    def _match_container(self, stem, **options):
         # 只识别通知附件的“柜号_供应商”格式，不按相近名称猜测。
         container, _, name = stem.partition("_")
         if not container or not name:
             return []
-        rows = self.directory.ecommerce_container_orders(container)
+        rows = self.directory.ecommerce_container_orders(container, **options)
         return [
             row
             for row in rows
             if name in (row["supplier_name"], supplier_filename_name(row["supplier_name"]))
         ]
 
-    def _match(self, stem):
+    def _match(self, stem, **options):
         """文件名中出现的子采购单号；一个单号包含另一个时取较长者（如 X-1 与 X-10）。"""
-        found = self.directory.orders_in_text(stem)
+        found = self.directory.orders_in_text(stem, **options)
+        if options:
+            # 范围外的长单号不会出现在候选中，不能把 SUB-2001 误认成当前的 SUB-200。
+            found = [
+                row
+                for row in found
+                if re.search(
+                    r"(?<![A-Za-z0-9])" + re.escape(row["order_no"]) + r"(?![A-Za-z0-9]|-[0-9])", stem
+                )
+            ]
         return [
             order
             for order in found
@@ -124,15 +155,18 @@ class SignedContractService:
             )
         ]
 
-    def _save(self, order, content, extension, original, actor, result):
+    def _save(self, order, content, extension, original, actor, result, scope):
         digest = hashlib.sha256(content).hexdigest()
         try:
             with self.engine.connect() as connection:
-                existing = signed_contract_dao.get(connection, order["id"])
+                previous = signed_contract_dao.latest(connection, order["id"])
         except SQLAlchemyError:
             raise ApiError(503, "回签合同记录读取失败，请检查业务数据库") from None
-        if existing:
-            return self._existing(existing, digest, result)
+        if previous and previous["active"]:
+            return self._existing(previous, digest, result)
+        # 按上次撤销的登记编号区分版本，同一轮重试仍能校验同一路径。
+        if previous:
+            extension = f"_重传{previous['id']}{extension}"
         ecommerce = order.get("business_line") == "ecommerce"
         try:
             if ecommerce:
@@ -160,9 +194,17 @@ class SignedContractService:
             return SignedUploadItem(**result, status="failed", reason=error.message)
         try:
             with transaction(self.engine, "task") as connection:
-                existing = signed_contract_dao.get(connection, order["id"], lock=True)
-                if existing:
+                if scope:
+                    current = upload_targets(
+                        connection, scope, order["business_line"], queued=True, lock=True
+                    )
+                    if not current.contains(order["id"], order):
+                        raise ApiError(409, STALE)
+                existing = signed_contract_dao.latest(connection, order["id"], lock=True)
+                if existing and existing["active"]:
                     return self._existing(existing, digest, result)
+                if existing != previous:
+                    raise ApiError(409, "归档期间回签版本已变化，请刷新后核实")
                 now = _now()
                 signed_contract_dao.insert_contract(
                     connection,

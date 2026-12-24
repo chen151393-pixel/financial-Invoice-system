@@ -1,6 +1,6 @@
 import { Badge } from "../../../shared/components/ui";
 import { EcommerceContracts } from "./EcommerceContracts";
-import type { DeclarationDocumentType, TaskDetail } from "../types/task";
+import type { DeclarationDocumentType, SignedContract, TaskDetail } from "../types/task";
 import { DeclarationDocuments } from "./DeclarationDocuments";
 import { PurchaseContracts } from "./PurchaseContracts";
 import { SignedContracts } from "./SignedContracts";
@@ -12,12 +12,14 @@ export function TaskDocuments({
   onPrepare,
   onRetryDeclaration,
   onUploadSigned,
+  onRevokeSigned,
 }: {
   detail: TaskDetail;
   busy: string | null;
   onPrepare: (orderId: string) => void;
   onRetryDeclaration: (type: DeclarationDocumentType, taskId?: string) => void;
   onUploadSigned: () => void;
+  onRevokeSigned: (contract: SignedContract) => void;
 }) {
   const preparation = detail.preparation;
   // 电商合同随通知实时生成、不落共享盘：没有归档卡片，也没有 NS 报关资料可下载
@@ -56,6 +58,7 @@ export function TaskDocuments({
         pendingCount={preparation?.signedPendingCount}
         disabled={detail.sourceStatus === "superseded" || busy !== null}
         onUpload={onUploadSigned}
+        onRevoke={onRevokeSigned}
       />
       {detail.reasons.map((reason) => (
         <p className="it-help" key={reason}>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { TaskUploadScope } from "../shared/api/task-upload-scope";
 import { uploadInvoiceFiles } from "../modules/matching/api/invoice-file-api";
 import { InvoiceFileUploadDialog } from "../modules/matching/components/InvoiceFileUploadDialog";
 import { Button } from "../shared/components/ui";
@@ -8,10 +9,12 @@ export default function InvoiceFileUploadAction({
   disabled,
   onUploaded,
   label = "批量上传发票文件",
+  taskScope,
 }: {
   disabled: boolean;
   onUploaded: () => void;
   label?: string;
+  taskScope?: TaskUploadScope;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -21,7 +24,8 @@ export default function InvoiceFileUploadAction({
       </Button>
       {open && (
         <InvoiceFileUploadDialog
-          upload={uploadInvoiceFiles}
+          upload={(files) => uploadInvoiceFiles(files, taskScope)}
+          scoped={!!taskScope}
           onClose={(changed) => {
             setOpen(false);
             if (changed) onUploaded();

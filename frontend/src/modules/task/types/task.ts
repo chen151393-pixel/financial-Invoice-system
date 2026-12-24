@@ -140,6 +140,9 @@ export interface DeclarationDocument {
   retry: Capability;
 }
 export interface SignedContract {
+  taskId: string;
+  contractId: string | null;
+  revoke: Capability;
   orderId: string;
   orderNumber: string;
   uploaded: boolean;

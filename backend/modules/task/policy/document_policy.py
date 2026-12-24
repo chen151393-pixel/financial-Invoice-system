@@ -9,6 +9,18 @@ DECLARATION_DOCUMENTS = {"customs_declaration": "报关单", "sales_contract": "
 DECLARATION_DOCUMENT_LABELS = {**DECLARATION_DOCUMENTS, "invoice": "报关发票（NS 下载）"}
 
 
+def revoke_block(task, contract, basis_reason):
+    if not contract or not contract["active"]:
+        return "该子采购单尚未上传回签合同"
+    if task["status"] == "superseded":
+        return "任务已被替代，不能撤销上传"
+    if task["status"] == "completed":
+        return "任务已完结，不能撤销上传"
+    if (task["business_line"] == "ecommerce") != (contract["logistics_declaration_id"] is not None):
+        return "回签合同与任务业务端不一致"
+    return basis_reason
+
+
 def missing_documents(order_ids, archived_contracts, declaration_rows, signed_orders, business_line="trade"):
     """返回尚未到齐的资料名称列表；为空表示资料齐全。
 

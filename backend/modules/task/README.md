@@ -376,19 +376,37 @@ MySQL 命名锁保证多实例单消费者，并对同一任务的同一子采�
 - 验证：`backend/tests/test_business_stages.py`。
 
 
+## 撤销回签合同上传
+
+升级至 `0096_task_signed_revoke` 后，`task_signed_contracts.active` 为 1 表示有效，撤销时置为 NULL，每张子采购单最多一条有效记录。已有上传默认有效。部署时先停止旧版上传消费者，再升级数据库并同步发布前后端，避免旧代码读取已撤销版本。存在已撤销记录时拒绝降级。
+
+- 单任务及供应商合并详情的 `signedContracts[]` 带原任务 `taskId`、当前登记版本 `contractId`（未上传时为 null）和 `revoke: {allowed, reason}`。撤销沿用当前业务端的开票跟进权限，服务身份只读。已完成、被替代或依据发生变化的任务不能撤销。
+- `POST /api/tasks/{task_id}/signed-contracts/{order_id}/revoke` 接收 `{contractId: string, requestId: UUID}`，返回 `{contractId, message}`。原任务与子采购单必须关联。接口在任务模块写锁内复核所有关联任务及合同版本，同一操作者的同一请求可重试。版本变化、失去关联或请求号冲突返回 409。
+- 仅撤销该子采购单的有效登记，在同一事务中追加 `signed_contract_revoked` 事件并重算资料及任务进度。原件即使已被手动移走也能撤销。操作不删除共享盘文件或上传批次，不修改收票与通知记录。重传文件名在扩展名前追加 `_重传<上次撤销的登记编号>`，仍执行同名校验和防覆盖保护。
+- 验证见 `backend/tests/test_task_documents_completion.py`、`backend/tests/task/test_ecommerce_archives.py` 和 `backend/tests/task/test_signed_revoke_migration.py`。
+
+## 任务详情上传范围
+
+回签建批、旧版同步回签和[进项发票上传](invoice-files.md)的请求体均接受可选的 `taskScope`。列表不传此字段，保留当前业务端批量匹配。原响应结构不变。
+
+- 单任务传 `{"taskId":"42"}`。合并详情传 `{"taskId":"42","memberIds":["42","57"],"completed":false}`，成员为详情返回的全部原任务，`completed` 对应读取详情时的已完成分组参数。任务编号使用十进制字符串。
+- `task.public.upload_targets` 按认证业务端和合并详情的查询规则核对成员，不接收前端传入的目录、子采购行或发票白名单。跨端拒绝，合并范围已变化须刷新。已替代或来源依据失效的任务不能提供有效匹配。文件名、人工补填单号及电商柜号与供应商名称均按核实的子采购单范围匹配，范围外返回 `unmatched`，不会改用全量查询。
+- 回签建批将已核实的范围写入每个文件的 `task_scope`，参与清单幂等校验。续传、后台重启及重试不得另传范围。处理时只复查建批时的原成员，允许同批前一份回签使任务完结，不纳入后续新增成员。写盘后登记前再次校验任务与订单归属。
+- 部署前停止旧版回签消费者，升级到 `0097_task_upload_scope` 后同步发布后端、消费者及前端。旧批次保留空范围，有详情范围记录时拒绝降级。测试见 `backend/tests/task/test_upload_scope.py` 与 `backend/tests/task/test_upload_scope_migration.py`。
+
 ## 回签合同后台上传队列（2026-10-26）
 
-新界面使用 `SignedUploadService`、`SignedUploadWorker`：单文件最高 100 MiB，每批 20 个，更多文件自动分批。先提交清单，再按接口返回的 `chunkBytes`（4 MiB）逐片上传；每片最多 6 MiB JSON，避免整批 Base64 常驻内存。文件完整落盘并记录摘要后进入持久队列，返回 202；后台逐文件调用既有 `SignedContractService.process_content` 匹配、无覆盖归档并更新任务完结状态。单项失败保留原因，不阻止同批其他文件。
+新界面使用 `SignedUploadService`、`SignedUploadWorker`。单文件最高 100 MiB，每批 20 个，更多文件自动分批。先提交清单，再按接口返回的 `chunkBytes`（4 MiB）逐片上传，每片最多 6 MiB JSON，避免整批 Base64 常驻内存。文件完整落盘并记录摘要后进入持久队列，返回 202。后台逐文件调用既有 `SignedContractService.process_content` 匹配、无覆盖归档并更新任务完结状态。未指定单号且文件名未匹配子采购单号时，电商还支持「货柜号_供应商全称」或「货柜号_系统生成的供应商简称」精确匹配。单项失败保留原因，不阻止同批其他文件。
 
 | 接口 | 请求 / 响应 |
 | --- | --- |
-| `POST /api/tasks/signed-contracts/upload-jobs` | `{requestId: UUID, files: [{filename, size, orderNo?}]}`；返回批次和服务端文件 ID。同身份同 requestId 同清单幂等，清单变化拒绝。空文件或超过 100 MiB 的文件逐项 failed。 |
+| `POST /api/tasks/signed-contracts/upload-jobs` | `{requestId: UUID, taskScope?, files: [{filename, size, orderNo?}]}`；返回批次和服务端文件 ID。同身份同 requestId 同清单幂等，清单或范围变化拒绝。空文件或超过 100 MiB 的文件逐项 failed。 |
 | `POST /api/tasks/signed-contracts/upload-jobs/{batchId}/files/{fileId}/chunks` | `{offset, content: Base64}`；按偏移接收，重复片内容必须一致，不支持跳跃写入；响应带接收字节数和处理进度。 |
 | `GET /api/tasks/signed-contracts/upload-jobs` | 当前登录身份最近 20 批；每批包含逐文件结果和进度。 |
 | `GET /api/tasks/signed-contracts/upload-jobs/{batchId}` | 查询一个持久批次；跨身份返回 404，服务身份不可操作。 |
 | `POST /api/tasks/signed-contracts/upload-jobs/{batchId}/files/{fileId}/retry` | `{orderNo?: string}`；已完整接收且未保存的文件可补单号并重新排队，无需重新传输。 |
 
-原 `POST /api/tasks/signed-contracts/upload` 为一个版本的兼容入口，保留每批 20 个、单文件 10 MiB 的原同步契约，请求上限 280 MiB；正式前端已无调用方，旧客户端升级到分片协议后删除。普通 JSON 接口仍限 128 KiB，不全局放大。
+原 `POST /api/tasks/signed-contracts/upload` 为一个版本的兼容入口，可选传 `taskScope`，保留每批 20 个、单文件 10 MiB 的原同步契约，请求上限 280 MiB。正式前端已无调用方，旧客户端升级到分片协议后删除。普通 JSON 接口仍限 128 KiB，不全局放大。
 
 新表 `task_signed_upload_jobs`（迁移 `0030`）只存清单、偏移、摘要、操作者、结果及路径。文件暂存在 `SIGNED_CONTRACT_UPLOAD_ROOT`（默认 `data/signed-contract-uploads`），不得放到临时清理目录；Docker 已有 `./data:/app/data` 挂载可持久保存。同库多进程需共用同一暂存目录。上传和消费者使用 MySQL 命名锁；重启接续 queued/running，原件先核对大小及摘要，归档复用同内容幂等与不覆盖保护。成功登记后清理该原件暂存；失败及未传完的原件保留用于人工重试，管理员清理前须核实任务状态。文件尚未传完时关闭页面不会继续传输，已经接收完整的文件会继续归档。
 

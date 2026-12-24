@@ -9,6 +9,7 @@ import { createServer } from "vite";
 let server,
   api,
   uploadApi,
+  invoiceApi,
   Declarations,
   Signed,
   Upload,
@@ -17,6 +18,7 @@ let server,
   TaskDocuments,
   TaskReview,
   InvoiceFiles,
+  InvoiceFileUploadAction,
   InvoiceFileCompletion;
 before(async () => {
   server = await createServer({
@@ -33,6 +35,7 @@ before(async () => {
     "/src/modules/task/components/SignedContracts.tsx",
   ));
   uploadApi = await server.ssrLoadModule("/src/modules/task/api/signed-upload.ts");
+  invoiceApi = await server.ssrLoadModule("/src/modules/matching/api/invoice-file-api.ts");
   ({ SignedContractUpload: Upload } = await server.ssrLoadModule(
     "/src/modules/task/components/SignedContractUpload.tsx",
   ));
@@ -43,6 +46,7 @@ before(async () => {
   ({ TaskDocuments } = await server.ssrLoadModule("/src/modules/task/components/TaskDocuments.tsx"));
   ({ TaskReview } = await server.ssrLoadModule("/src/modules/task/components/TaskReview.tsx"));
   ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
+  ({ default: InvoiceFileUploadAction } = await server.ssrLoadModule("/src/app/InvoiceFileUploadAction.tsx"));
   ({ InvoiceFileCompletion } = await server.ssrLoadModule(
     "/src/modules/task/components/InvoiceFileCompletion.tsx",
   ));
@@ -167,12 +171,44 @@ test("完结资料独立显示进项发票归档事实，区分待比对、待�
     assert.ok(html.includes(summary));
     assert.match(html, /进项发票文件完结状态/);
     assert.match(html, /<button[^>]*>查看进项发票文件<\/button>/);
+    assert.doesNotMatch(html, /上传进项发票文件/);
     assert.match(html, archiveStatus === "ready" ? /data-tone="success"/ : /data-tone="warning"/);
     assert.doesNotMatch(html, /报关发票|上传回签合同|资料已全部到齐/);
   }
   const unknown = renderToStaticMarkup(createElement(InvoiceFileCompletion, { onView() {} }));
   assert.match(unknown, /归档状态待获取/);
   assert.doesNotMatch(unknown, /0 \/ 0|已关联发票文件已齐/);
+});
+
+test("右侧完结资料并列显示查看与上传入口，受限时保留归档进度与原因", () => {
+  function render(summary, upload) {
+    return renderToStaticMarkup(
+      createElement(InvoiceFileCompletion, {
+        data: { summary, upload },
+        onView() {},
+        uploadAction: createElement(InvoiceFileUploadAction, {
+          label: "上传进项发票文件",
+          disabled: !upload.allowed,
+          onUploaded() {},
+        }),
+      }),
+    );
+  }
+  const pending = render("暂无已通过比对的进项发票", {
+    allowed: false,
+    reason: "暂无已通过比对的进项发票，请先完成发票比对",
+  });
+  assert.match(pending, /disabled=""[^>]*>上传进项发票文件/);
+  assert.match(pending, /请先完成发票比对/);
+  assert.equal(pending.match(/暂无已通过比对的进项发票/g).length, 1);
+  const blocked = render("1 / 2 已归档", { allowed: false, reason: "共享盘未配置" });
+  assert.match(blocked, /1 \/ 2 已归档 · 共享盘未配置/);
+  assert.match(blocked, /disabled=""[^>]*>上传进项发票文件/);
+  for (const summary of ["0 / 1 已归档", "1 / 2 已归档"]) {
+    const html = render(summary, { allowed: true, reason: "可上传" });
+    assert.match(html, /查看进项发票文件<\/button><button[^>]*>上传进项发票文件<\/button>/);
+    assert.doesNotMatch(html, /disabled|role="dialog"/);
+  }
 });
 
 const documents = [
@@ -269,6 +305,9 @@ test("销售合同仅展示状态不影响其他资料的失败原因和重试�
 test("回签合同按子采购单显示是否已上传，并提供上传入口", () => {
   const contracts = [
     {
+      taskId: "4",
+      contractId: "8",
+      revoke: { allowed: true, reason: "允许撤销" },
       orderId: "1",
       orderNumber: "SUB-200",
       uploaded: true,
@@ -290,8 +329,27 @@ test("回签合同按子采购单显示是否已上传，并提供上传入口",
   const html = renderToStaticMarkup(createElement(Signed, { contracts, disabled: false, onUpload() {} }));
   assert.match(html, /SUB-200[\s\S]*已上传[\s\S]*user:admin/);
   assert.match(html, /SUB-201[\s\S]*尚未上传/);
+  assert.match(html, /aria-label="撤销上传 SUB-200"/);
+  assert.doesNotMatch(html, /撤销上传 SUB-201/);
+  const closed = { ...contracts[0], revoke: { allowed: false, reason: "任务已完结，不能撤销上传" } };
+  const locked = renderToStaticMarkup(createElement(Signed, { contracts: [closed], disabled: false }));
+  assert.match(locked, /任务已完结，不能撤销上传/);
+  assert.match(locked, /aria-label="撤销上传 SUB-200"[^>]*disabled/);
   assert.match(html, /上传回签合同/);
   assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
+});
+
+test("合并任务按原任务和子采购单撤销，只提交回签版本与幂等请求号", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "/api/tasks/42/signed-contracts/2426/revoke");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), { requestId: "request", contractId: "8" });
+    return Response.json({ error: "回签合同已换版" }, { status: 409 });
+  });
+  await assert.rejects(
+    uploadApi.revokeSignedContract({ taskId: "42", orderId: "2426", contractId: "8" }, "request"),
+    /回签合同已换版/,
+  );
 });
 
 test("资料准备集中展示子采购合同、报关资料与回签合同，保留各项操作", () => {
@@ -360,7 +418,7 @@ test("资料准备集中展示子采购合同、报关资料与回签合同，�
     assert.ok(html.includes(value), value);
   assert.match(html, /回签合同/);
   assert.doesNotMatch(html, /进项发票文件清单|上传发票文件/);
-  assert.match(html, /在“发票比对”节点上传/);
+  assert.match(html, /在“完结资料”或“发票比对”节点上传进项发票文件/);
   assert.match(html, /2 份待补齐/);
   assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
   assert.match(html, /<button[^>]*>上传回签合同<\/button>/);
@@ -508,6 +566,37 @@ test("拖入区有可键盘访问的多文件选择框，忙碌时禁用选择",
   assert.match(html, /type="file" multiple="" accept=".pdf" disabled=""/);
   assert.match(html, /aria-label="选择合同"/);
   assert.match(html, /data-disabled="true"/);
+});
+
+test("任务上传带原任务范围，列表批量上传保留原请求，补填发票号码不丢失范围", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return Response.json({ items: [] });
+  });
+  const files = [{ filename: "扫描件.pdf", content: "YQ==", invoiceNo: "" }];
+  const signed = [{ filename: "合同.pdf", size: 5 }];
+  for (const taskScope of [
+    undefined,
+    { taskId: "7" },
+    { taskId: "7", memberIds: ["7", "9"], completed: false },
+  ]) {
+    await uploadApi.createSignedUpload("request", signed, taskScope);
+    await invoiceApi.uploadInvoiceFiles(files, taskScope);
+    const retry = [{ ...files[0], invoiceNo: "26000000000000000001" }];
+    await invoiceApi.uploadInvoiceFiles(retry, taskScope);
+    const extra = taskScope ? { taskScope } : {};
+    assert.deepEqual(requests.splice(0), [
+      {
+        url: "/api/tasks/signed-contracts/upload-jobs",
+        body: { requestId: "request", files: signed, ...extra },
+      },
+      { url: "/api/matching/invoice-files/upload", body: { files, ...extra } },
+      { url: "/api/matching/invoice-files/upload", body: { files: retry, ...extra } },
+    ]);
+    const html = renderToStaticMarkup(createElement(Upload, { onClose() {}, taskScope }));
+    assert.equal(html.includes("仅匹配当前任务内的子采购单"), !!taskScope);
+  }
 });
 
 test("报关资料重试与回签上传只提交必要字段，失败时返回后端原因", async (t) => {

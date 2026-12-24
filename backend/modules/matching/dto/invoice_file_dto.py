@@ -1,10 +1,11 @@
-"""发票文件批量上传请求：只接收原文件（base64）与可选的人工指定发票号码；归属与格式由后端判定。"""
+"""发票文件批量上传请求，可携带任务范围和人工指定的发票号码。"""
 
 from typing import Annotated
 
 from pydantic import Field, StringConstraints
 
 from backend.core.dto import StrictModel
+from backend.modules.task.public import TaskUploadScope
 
 
 class InvoiceFile(StrictModel):
@@ -15,4 +16,5 @@ class InvoiceFile(StrictModel):
 
 
 class InvoiceFileUpload(StrictModel):
+    taskScope: TaskUploadScope | None = None
     files: list[InvoiceFile] = Field(min_length=1, max_length=20)

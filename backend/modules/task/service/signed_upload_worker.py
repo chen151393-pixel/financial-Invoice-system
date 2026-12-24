@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.errors import ApiError
 
 from ..dao import signed_upload_dao as dao
+from ..dto.upload_scope_dto import TaskUploadScope
 from ..policy.signed_upload_policy import MAX_FILE_BYTES
 from .contract_lock import contract_lock
 from .signed_upload_service import now
@@ -76,12 +77,15 @@ class SignedUploadWorker:
                 ):
                     raise ApiError(409, "暂存文件不完整或内容变化，请重新上传")
                 # 沿用无覆盖归档；中途重启后同内容返回已保存，不重复覆盖或推进任务。
+                options = {"line": row["business_line"]} if row["business_line"] else {}
+                if row["task_scope"] is not None:
+                    options["queued_scope"] = TaskUploadScope.model_validate(row["task_scope"])
                 result = self.contracts.process_content(
                     row["filename"],
                     path.read_bytes(),
                     row["order_no"],
                     row["actor"],
-                    **({"line": row["business_line"]} if row["business_line"] else {}),
+                    **options,
                 )
                 values = dict(
                     status=result.status,

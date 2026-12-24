@@ -13,6 +13,7 @@ from ..dao import signed_upload_dao as dao
 from ..policy.signed_upload_policy import CHUNK_BYTES, MAX_FILE_BYTES, RETRYABLE, progress
 from ..vo.signed_upload_vo import SignedUploadBatch, SignedUploadJobFile
 from .contract_lock import contract_lock
+from .upload_scope_reader import upload_targets
 
 
 def now():
@@ -31,7 +32,9 @@ class SignedUploadService:
     def create(self, body, actor, *, line=None):
         require_user(actor)
         batch_id = str(body.requestId)
-        digest = hashlib.sha256(json.dumps(body.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
+        # 列表及旧批次不增加空字段，保持原清单摘要可重放。
+        manifest = body.model_dump(mode="json", exclude_none=True)
+        digest = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
         with contract_lock(self.engine, f"signed-upload-batch:{actor}:{batch_id}") as acquired:
             if not acquired:
                 raise ApiError(409, "该上传任务正在建立，请稍后重试")
@@ -41,8 +44,10 @@ class SignedUploadService:
                     if line and existing[0]["business_line"] != line:
                         raise ApiError(404, "上传任务不存在")
                     if existing[0]["manifest_sha256"] != digest:
-                        raise ApiError(409, "同一上传任务不能更换文件清单")
+                        raise ApiError(409, "同一上传任务不能更换文件清单或任务范围")
                 else:
+                    if body.taskScope:
+                        line = upload_targets(connection, body.taskScope, line).line
                     rows = []
                     for index, item in enumerate(body.files):
                         reason = (
@@ -54,6 +59,7 @@ class SignedUploadService:
                                 batch_id=batch_id,
                                 actor=actor,
                                 business_line=line,
+                                task_scope=manifest.get("taskScope"),
                                 position=index,
                                 manifest_sha256=digest,
                                 filename=item.filename,

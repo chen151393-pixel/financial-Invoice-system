@@ -12,6 +12,8 @@ archived_declaration_files(connection, declaration_ids, doc_type="customs_declar
     报关资料归档现状 {报关单 ID: {status, files}}，供 settlement 把已归档的报关单放入结汇资料包；只读，不触发下载。
 """
 
+from .dto.upload_scope_dto import TaskUploadScope
+
 # 开票跟进节点（与任务台一致）
 from .policy.board_policy import NODE_LABELS, NODES
 
@@ -23,6 +25,7 @@ from .service.review_task_reader import review_task_outcomes as review_task_outc
 from .service.task_line_reader import active_line_ids as active_line_ids
 from .service.task_line_reader import open_lines
 from .service.task_line_reader import related_line_ids as related_line_ids
+from .service.upload_scope_reader import upload_targets
 from .service.workbench_reader import unbound_notify_suppliers, workbench_tasks
 
 
@@ -43,6 +46,8 @@ def owner_at_time(connection, task_id, occurred_at):
 
 
 __all__ = [
+    "TaskUploadScope",
+    "upload_targets",
     "ecommerce_archive_heads",
     "owner_at_time",
     "open_lines",
