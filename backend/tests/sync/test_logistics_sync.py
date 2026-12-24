@@ -225,6 +225,33 @@ def test_full_schedule_includes_old_loading_date_and_repeated_scan_only_marks_se
     assert count(flow, logistics_versions) == 1 and after["is_active"]
 
 
+@pytest.mark.parametrize("defaults_first", [False, True])
+def test_ordinary_invoice_defaults_preserve_snapshot_and_restore_without_review(flow, defaults_first):
+    old = record()
+    old["rows"].append(dict(old["rows"][0], sequence="02"))
+    new = deepcopy(old)
+    for row in new["rows"]:
+        row.update(extraType=None, invoiceRequired=True)
+    first, second = (new, old) if defaults_first else (old, new)
+    run(flow, [first])
+    key = flow.sources.list("admin", "", 1, 20)["items"][0]["id"]
+    original = flow.sources.detail("admin", key)["declaration"]
+    result = run(flow, [second])["result"]
+    assert (result["updated"], result["unchanged"]) == (0, 1)
+    assert not flow.sources.detail("admin", key)["checks"]
+    assert run(flow, [])["result"]["missing"] == 1
+    run(flow, [second])
+    detail = flow.sources.detail("admin", key)
+    current = detail["declaration"]
+    assert current["snapshot"] == original["snapshot"]
+    assert current["content_sha256"] == original["content_sha256"] == current["basis_sha256"]
+    assert current["is_active"] and not current["review_required"]
+    assert [item["kind"] for item in detail["checks"]] == ["restored", "missing"]
+    second["rows"][1]["invoiceRequired"] = False
+    assert run(flow, [second])["result"]["updated"] == 1
+    assert flow.sources.detail("admin", key)["declaration"]["review_required"]
+
+
 def test_same_version_refresh_keeps_formal_history_and_reconciles_disappearance(flow):
     raw = record()
     run(flow, [raw])

@@ -6,14 +6,18 @@ from decimal import Decimal
 
 import pytest
 from alembic import command
+from backend.core.errors import ApiError
 from backend.manage import SCHEMA_INI, _config
 from backend.modules.review.entity.customs_approval import customs_approvals
 from backend.modules.review.entity.purchase_basis import bases
 from backend.modules.source.entity.logistics_declaration import logistics_declarations, logistics_versions
 from backend.modules.source.policy.logistics_invoicing_policy import invoicing_fields
+from backend.modules.source.public import SourceDirectory
 from backend.modules.sync.public import LogisticsDeclarationsFetched, LogisticsSnapshotCompleted
-from backend.modules.task.entity import task_lines, tasks
+from backend.modules.task.entity import notifications, task_lines, tasks
 from backend.modules.task.service import basis_guard
+from backend.modules.task.service.notification_service import NotificationService
+from backend.modules.task.service.task_service import TaskService
 from backend.tests.review.test_ecommerce_basis import import_ticket
 from backend.tests.review.test_ecommerce_correction import approve_customs
 from backend.tests.review.test_ecommerce_task_recovery import (
@@ -30,7 +34,8 @@ from backend.tests.test_matching import world as world
 from backend.tests.test_schema_baseline import insert
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
 from backend.tests.test_source_storage import rows
-from backend.tests.test_task import USER
+from backend.tests.test_task import USER, draft
+from backend.tests.test_task import record as sent_record
 from sqlalchemy import select, text, update
 
 
@@ -180,6 +185,8 @@ SOURCE = ("rows", 0, "sources", 0)
         pytest.param(_set(("rows", 0, "declarationUnit"), "个"), id="报关单位"),
         pytest.param(_set(("rows", 0, "unitPrice"), "2"), id="报关单价"),
         pytest.param(_set(("rows", 0, "totalAmount"), "1"), id="报关金额"),
+        pytest.param(_set(("rows", 0, "extraType"), "gift"), id="赠品"),
+        pytest.param(_set(("rows", 0, "invoiceRequired"), False), id="无需开票"),
         pytest.param(_set((*SOURCE, "allocatedQuantity"), "149"), id="采购数量"),
         pytest.param(_set((*SOURCE, "unit"), "个"), id="采购单位"),
         pytest.param(_set((*SOURCE, "taxIncludedUnitPrice"), "11"), id="含税单价"),
@@ -195,6 +202,41 @@ def test_each_invoicing_field_requires_review_again(engine, change):
     assert {status for _, status in current["bases"]} == {"review_required"}
     assert all(current["blocked"])
     assert head(engine)["basis_version_id"] == "v2" and head(engine)["review_required"]
+
+
+@pytest.mark.parametrize("change", [{"extraType": "gift"}, {"invoiceRequired": False}])
+def test_invoice_flags_block_released_tasks_even_without_new_version(engine, change):
+    _, _, _, logistics = released(engine)
+    logistics.sync(logistics.record)
+    service = TaskService(engine, SourceDirectory(engine), invoice_files_reader=lambda *_: [])
+    notes = NotificationService(engine, service)
+    with engine.connect() as connection:
+        sent, pending = connection.scalars(select(tasks.c.id).order_by(tasks.c.id))
+    notes.save_draft(sent, draft(), USER)
+    notes.record(sent, sent_record(), USER)
+    with engine.connect() as connection:
+        original = connection.execute(select(notifications)).one()
+    before = state(engine)
+    ordinary = copy.deepcopy(logistics.record)
+    ordinary["rows"][0].update(extraType=None, invoiceRequired=True)
+    logistics.sync(ordinary)
+    assert state(engine) == before
+    assert not any(before["blocked"])
+
+    changed = copy.deepcopy(ordinary)
+    changed["rows"][0].update(change)
+    logistics.sync(changed)
+    current = state(engine)
+    assert head(engine)["review_required"]
+    assert {status for _, status in current["bases"]} == {"review_required"}
+    assert all(current["blocked"])
+    with pytest.raises(ApiError, match="重新审核"):
+        notes.save_draft(pending, draft(), USER)
+    with engine.connect() as connection:
+        assert connection.execute(select(notifications)).one() == original
+    logistics.sync()
+    logistics.sync(changed)
+    assert head(engine)["review_required"] and all(state(engine)["blocked"])
 
 
 @pytest.mark.parametrize("republished", [False, True], ids=["原样返回", "仅发布信息变化"])
@@ -316,6 +358,24 @@ def test_invoicing_fields_compare_values_not_format_or_order():
     first, second = ({"rows": [{"sequence": "1", "quantity": value}]} for value in (long, long + "1"))
     assert invoicing_fields(first) != invoicing_fields(second)
     assert Decimal(long) != Decimal(long + "1")
+
+
+def test_invoice_flags_compare_strictly_by_line_except_complete_ordinary_defaults():
+    old = {"rows": [{"sequence": "1"}, {"sequence": "2"}]}
+    normal = {"rows": [dict(row, extraType=None, invoiceRequired=True) for row in old["rows"]]}
+    assert invoicing_fields(old) == invoicing_fields(normal)
+    for flags in (
+        {},
+        {"invoiceRequired": True},
+        {"extraType": None},
+        {"extraType": "", "invoiceRequired": True},
+        {"extraType": None, "invoiceRequired": 1},
+        {"extraType": "gift", "invoiceRequired": True},
+        {"extraType": None, "invoiceRequired": False},
+    ):
+        mixed = {"rows": [normal["rows"][0], {"sequence": "2", **flags}]}
+        assert invoicing_fields(normal) != invoicing_fields(mixed)
+        assert invoicing_fields(mixed) == invoicing_fields({"rows": mixed["rows"][::-1]})
 
 
 def test_migration_starts_from_saved_version(schema_engine):

@@ -1,5 +1,6 @@
 """物流最终版的电商开票来源完整性与开票字段比较；诊断保留字段路径供同步与审核共用。"""
 
+import json
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -37,13 +38,45 @@ def _number(value):
     return "0" if plain in ("-0", "") else plain
 
 
+def _all_ordinary(rows):
+    return all(
+        "extraType" in row and row["extraType"] is None and row.get("invoiceRequired") is True for row in rows
+    )
+
+
+def alternate_invoice_defaults(record):
+    """仅整单普通开票行有两种等价表示，供同版快照核对原始摘要。"""
+    rows = record.get("rows")
+    if not rows:
+        return None
+    if _all_ordinary(rows):
+        alternate = [
+            {key: value for key, value in row.items() if key not in ("extraType", "invoiceRequired")}
+            for row in rows
+        ]
+    elif all("extraType" not in row and "invoiceRequired" not in row for row in rows):
+        alternate = [dict(row, extraType=None, invoiceRequired=True) for row in rows]
+    else:
+        return None
+    return {**record, "rows": alternate}
+
+
+def _invoice_flags(row):
+    # 缺字段、null、空串和非布尔值必须区分，避免 Python 把 1 与 True 判为相同。
+    return tuple(
+        json.dumps(row[key], sort_keys=True) if key in row else "" for key in ("extraType", "invoiceRequired")
+    )
+
+
 def invoicing_fields(record):
     """需要重新审核的开票字段；柜号、装柜日期、发布时间、商品编码、型号等其他字段变化不影响任务。
 
     项号、箱单行 ID 是定位到具体采购行的身份，币种决定金额含义，因此与开票字段一起比较。
     """
     rows = []
-    for index, row in enumerate(record.get("rows") or [], 1):
+    items = record.get("rows") or []
+    ordinary = _all_ordinary(items)
+    for index, row in enumerate(items, 1):
         name = _raw(row.get("declarationName"))
         sources = sorted(
             (
@@ -70,6 +103,7 @@ def invoicing_fields(record):
                 _number(row.get("unitPrice")),
                 _number(row.get("totalAmount")),
                 _raw(row.get("currency")),
+                ("", "") if ordinary else _invoice_flags(row),
                 sources,
             )
         )

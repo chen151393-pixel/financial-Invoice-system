@@ -12,7 +12,7 @@ from backend.integrations.logistics.contract import FINAL_PROTOCOL, LEGACY_PROTO
 
 from ..dao import logistics_declaration_dao as dao
 from ..dao import logistics_declaration_source_dao
-from ..policy.logistics_invoicing_policy import invoicing_fields
+from ..policy.logistics_invoicing_policy import alternate_invoice_defaults, invoicing_fields
 
 MISSING_REASON = "完整查询后资料未返回，可能已撤销或移出当前范围，请人工核实原开票来源"
 
@@ -21,6 +21,11 @@ def _digest(record):
     return hashlib.sha256(
         json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def _same_invoice_defaults(record, previous_digest):
+    alternate = alternate_invoice_defaults(record)
+    return alternate is not None and _digest(alternate) == previous_digest
 
 
 def _review(previous):
@@ -72,7 +77,10 @@ def on_logistics_declarations_fetched(connection, event):
             raise ApiError(409, "新旧协议意外返回相同资料 ID，不能覆盖旧来源，请人工核对")
         digest = digests[record["declarationId"]]
         new_version = not previous or previous["version_id"] != record["returnVersionId"]
-        if not new_version and previous["content_sha256"] == digest:
+        if not new_version and (
+            previous["content_sha256"] == digest
+            or (protocol == FINAL_PROTOCOL and _same_invoice_defaults(record, previous["content_sha256"]))
+        ):
             if previous["is_active"]:
                 unchanged.append(previous["id"])
             else:
@@ -86,7 +94,7 @@ def on_logistics_declarations_fetched(connection, event):
                         "updated_at": now,
                     },
                 )
-                dao.record_check(connection, previous, event.job_id, "restored", digest)
+                dao.record_check(connection, previous, event.job_id, "restored", previous["content_sha256"])
             continue
         same_basis = previous and invoicing_fields(snapshots.get(previous["id"]) or {}) == invoicing_fields(
             record

@@ -26,6 +26,8 @@
 
 物流最终版 `rows[].sources` 保存汇入报关项的 PO/箱单行，包括稳定标识、供应商、PO 号、单价、含税金额与分配数量。版本 ID 与快照摘要都一致时按页更新出现标记，不替换 `source_logistics_declaration_sources`。首次同步、正式换版或同版内容变化才重建当前明细。`logistics_declaration_sources_by_ids` 按来源主键读取。空 `sources` 不等于撤销。
 
+报关行的 `extraType`（含赠品标记）和 `invoiceRequired`（是否需要开票）按项号参与开票字段比较。仅整单所有行均省略这两个字段，和整单所有行均显式返回 `extraType: null`、`invoiceRequired: true` 两种表示等价。同版仅在两种表示之间切换时保留原快照、摘要和明细。部分行补字段、仅补一个字段、空串及数字 1 均不能代替整单默认值。标记变化时沿用[重新审核和任务保护规则](../review/README.md#物流重新同步对审核与任务的影响2026-12-23)。
+
 `policy/logistics_invoicing_policy.py` 统一诊断开票必需的来源子字段；同步结果记录逐单问题，原始快照仍保存。海关审核提交及电商子采购生成均复核当前快照，缺字段时拒绝生成任务，不再按柜号和申报单价兜底。缺稳定 ID 的来源行只留在原始快照中供核对，不写入来源行表。
 
 来源身份为环境摘要＋`declarationId`，不同抬头不按报关号合并。首次同步与正式版本 ID 改变才在 `source_logistics_versions` 追加快照和推进 `revision`。完整轮次的消失、同版恢复和同版内容变化在 `source_logistics_checks`（0084）单独留痕，保留人工复核，不复制商品明细。消失仅标记失效，原有历史不改写。`version_id`、`content_sha256` 始终对应完整快照；`basis_version_id`、`basis_sha256`（0095）只在 `invoicing_fields` 比较出开票字段变化时更新，审核、依据和通知门面读取后者。只有开票字段变化才新增“待人工复核”标记，因消失产生的标记随资料原样返回清除。`public.logistics_run_counts` 合并两类记录统计。接口与联调见[物流同步说明](../../../docs/logistics-customs-sync.md)。
