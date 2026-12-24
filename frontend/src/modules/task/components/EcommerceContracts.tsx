@@ -50,7 +50,6 @@ function ContractLines({ rows }: { rows: EcommerceContractRow[] }) {
               { key: "po", header: "原采购单号", render: (s) => s.purchaseOrderNo || "—" },
               { key: "sku", header: "SKU", render: (s) => s.sku || "—" },
               { key: "line", header: "报关项号", render: (s) => s.lineNo || "—" },
-              { key: "packing", header: "箱单行", render: (s) => s.packingLineId },
               {
                 key: "quantity",
                 header: "分配数量",
