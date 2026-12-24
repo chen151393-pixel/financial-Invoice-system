@@ -27,6 +27,7 @@ export function useSupplierProfiles(paused = false) {
     supplierName: params.get("supplierName") || params.get("keyword") || "",
     groupName: params.get("groupName") || "",
     owner: params.get("owner") || "",
+    purchaseOwner: params.get("purchaseOwner") || "",
     status: (params.get("status") || "all") as SupplierProfileQuery["status"],
     page: positive("page", 1),
     pageSize: positive("pageSize", 20),

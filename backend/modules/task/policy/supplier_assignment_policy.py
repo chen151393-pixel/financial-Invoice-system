@@ -24,5 +24,12 @@ def scheduled_owner_versions(history, today):
             yield row
 
 
-def assigned_suppliers(owners):
-    return {row.supplierId for row in owners if row.current is not None}
+def assigned_suppliers(owners, name_terms=()):
+    """只匹配当前分工，默认负责人和抬头负责人命中同一家时只计一次。"""
+    terms = tuple(term.casefold() for term in name_terms)
+    return {
+        row.supplierId
+        for row in owners
+        if row.current is not None
+        and (not terms or any(term in row.current.memberName.casefold() for term in terms))
+    }

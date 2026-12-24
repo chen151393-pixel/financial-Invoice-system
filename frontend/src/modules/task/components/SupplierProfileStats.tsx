@@ -10,9 +10,9 @@ const cards = [
     status: "unassigned",
     label: "未分配人员",
     glyph: "未",
-    note: "无抬头关联或仍缺生效负责人",
+    note: "暂无生效负责人",
   },
-  { key: "assigned", status: "assigned", label: "已分配人员", glyph: "人", note: "已维护抬头均有生效负责人" },
+  { key: "assigned", status: "assigned", label: "已分配人员", glyph: "人", note: "至少有一位生效负责人" },
   {
     key: "notifyOff",
     status: "notify_off",

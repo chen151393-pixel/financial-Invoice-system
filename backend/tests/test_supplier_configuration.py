@@ -132,6 +132,16 @@ def test_ecommerce_title_owners_are_saved_separately_and_frozen_on_tasks(unified
         )
 
     board, groups = approve_two(engine, other_title=True, configure=configure, first_supplier=supplier_name)
+    profiles = SupplierProfileService(engine, SourceDirectory(engine))
+    by_title = profiles.browse(
+        SupplierProfileQuery(businessLine="ecommerce", purchaseOwner="王萍，范宇"), ACTOR
+    )
+    assert by_title.total == 1 and by_title.items[0].supplierName == supplier_name
+    assert len(by_title.items[0].owners) == 3
+    by_default = profiles.browse(
+        SupplierProfileQuery(businessLine="ecommerce", purchaseOwner="徐彩凤", pageSize=1, page=2), ACTOR
+    )
+    assert by_default.total == 2 and len(by_default.items) == 1
     page = board.browse(TaskBoardQuery(businessLine="ecommerce", supplierName=supplier_name))
     assert {row.task.company: row.task.purchaseOwner for row in page.items} == {
         first_title: "王萍",
@@ -218,6 +228,13 @@ def test_three_settings_saved_together_and_same_name_other_line_isolated(unified
     detail = service.detail(rows[0].supplierId, "trade", ACTOR)
     assert not detail.profile.notify.enabled and detail.profile.binding.chatId == "exact1"
     assert [row.current.memberName for row in detail.owners] == ["王萍"]
+    profiles = SupplierProfileService(engine, SourceDirectory(engine))
+    query = SupplierProfileQuery(businessLine="all", owner="owner1", purchaseOwner="王", status="notify_off")
+    filtered = profiles.browse(query, ACTOR)
+    assert filtered.total == 1 and filtered.items[0].supplierId == str(rows[0].supplierId)
+    assert filtered.counts["all"] == 3
+    for patch in ({"owner": "王萍"}, {"purchaseOwner": "采购王女士"}, {"status": "unassigned"}):
+        assert profiles.browse(query.model_copy(update=patch), ACTOR).total == 0
     separate = service.detail(ecommerce.supplierId, "ecommerce", ACTOR)
     assert separate.profile.notify.enabled and separate.profile.binding is None
     assert separate.owners[0].current is None
@@ -315,6 +332,7 @@ def test_assigned_cards_count_suppliers_before_pagination_and_future_is_unassign
     assert profiles.browse(SupplierProfileQuery(status="unassigned"), ACTOR).total == 1
     future = china_today() + timedelta(days=3)
     persist(owners, change([rows[1]], member=2, day=future))
+    assert profiles.browse(SupplierProfileQuery(purchaseOwner="范宇洁"), ACTOR).total == 0
     assert profiles.browse(SupplierProfileQuery(status="assigned"), ACTOR).total == 1
     current = owners.browse(OwnerQuery()).items[1]
     persist(owners, change([current], member=2))
@@ -354,6 +372,12 @@ def test_http_configuration_page_permission_and_authenticated_operator(context, 
             root + "/save", headers=headers, json={**body, "previewToken": preview.json()["previewToken"]}
         )
         assert saved.status_code == 200 and saved.json()["savedOwners"] == 1
+        profiles = "/api/task/supplier-groups/profiles/query"
+        matched = client.post(profiles, headers=headers, json={"purchaseOwner": "王萍"})
+        assert matched.status_code == 200 and matched.json()["total"] == 1
+        assert matched.json()["items"][0]["supplierId"] == str(rows[0].supplierId)
+        invalid = client.post(profiles, headers=headers, json={"purchaseOwner": "王" * 121})
+        assert invalid.status_code == 400
         assert (
             client.post(
                 root + "/preview",

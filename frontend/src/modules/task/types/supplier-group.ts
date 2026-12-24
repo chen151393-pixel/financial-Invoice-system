@@ -91,6 +91,7 @@ export interface SupplierProfileQuery extends Omit<GroupQuery, "status" | "accou
   supplierName?: string;
   groupName?: string;
   owner?: string;
+  purchaseOwner?: string;
   status: GroupQuery["status"] | "unbound" | "bound" | "notify_off" | "assigned" | "unassigned";
 }
 export interface SupplierProfileList extends GroupPage<SupplierProfile> {

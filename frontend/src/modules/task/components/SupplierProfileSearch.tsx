@@ -3,9 +3,10 @@ import { Button, Field, FilterBar, SearchInput } from "../../../shared/component
 import type { SupplierProfileQuery } from "../types/supplier-group";
 
 const FIELDS = [
-  ["supplierName", "供应商", "输入供应商名称，多条用逗号分隔"],
-  ["groupName", "外部群", "输入外部群名称，多条用逗号分隔"],
-  ["owner", "群主", "输入群主姓名或账号，多条用逗号分隔"],
+  ["supplierName", "供应商", "供应商名称，多个用逗号分隔"],
+  ["groupName", "外部群", "外部群名称，多个用逗号分隔"],
+  ["owner", "群主", "姓名或账号，多人用逗号分隔"],
+  ["purchaseOwner", "负责人", "负责人姓名，多人用逗号分隔"],
 ] as const;
 
 export function SupplierProfileSearch({
@@ -42,6 +43,7 @@ export function SupplierProfileSearch({
                 supplierName: "",
                 groupName: "",
                 owner: "",
+                purchaseOwner: "",
                 status: "all" as const,
               };
               setDraft(cleared);
