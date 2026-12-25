@@ -218,7 +218,7 @@ class ExecuteService:
         return self.tasks.get(task_id)
 
     def run_ready(self):
-        """后台自动写入：只处理已就绪且通过写入开关和白名单的任务，每轮最多 4 个。"""
+        """后台自动写入（仅在开启自动回写时调用）：只处理已就绪且通过写入开关和白名单的任务，每轮最多 4 个。"""
         with self.tasks.engine.connect() as connection:
             rows = task_dao.ready_to_write(connection)
         for row in rows:

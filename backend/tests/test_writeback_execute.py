@@ -2,12 +2,14 @@
 
 import time
 from copy import deepcopy
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest
+from backend.app import create_app
 from backend.core.config import Settings
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
@@ -18,6 +20,7 @@ from backend.modules.writeback.dto.task_dto import ConfirmPreview, ResolveWrite
 from backend.modules.writeback.entity import requests, target_locks
 from backend.modules.writeback.policy.write_gate import WriteGate
 from backend.modules.writeback.service.execute_service import ExecuteService
+from backend.modules.writeback.service.prepare_worker import PrepareWorker
 from backend.modules.writeback.service.queue_service import now
 from backend.modules.writeback.service.task_service import TaskService
 from backend.tests.test_matching import USER
@@ -335,6 +338,49 @@ def test_bill_locked_by_other_request_blocks_execution(engine, prepared):
     with pytest.raises(ApiError, match="占用"):
         execute(tasks, executor, prepared)
     assert gateway.calls == []
+
+
+@pytest.mark.parametrize(
+    "auto,write,script,automatic",
+    [
+        (False, True, "9", False),
+        (True, True, "9", True),
+        (True, False, "9", False),
+        (True, True, "", False),
+    ],
+)
+def test_app_only_writes_in_background_when_auto_switch_is_on(context, auto, write, script, automatic):
+    settings = replace(
+        context.settings,
+        write_enabled=write,
+        writeback_auto_execute=auto,
+        vendor_bill_writeback_script=script,
+        vendor_bill_writeback_deploy="1" if script else "",
+    )
+    app = create_app(settings, context.ns, context.engine)
+    assert (app.state.writeback_prepare_worker.executor is not None) is automatic
+
+
+def test_ready_task_waits_for_manual_write_unless_auto_execute_is_on(prepared):
+    tasks, executor, gateway = setup(prepared)
+    queries = SimpleNamespace(refresh=lambda *args: None)
+
+    PrepareWorker(tasks, queries).tick()
+    waiting = tasks.get(prepared.task_id)
+    assert waiting["state"] == "ready" and gateway.calls == []
+    # 后台不写入时，人工回写入口仍然可用。
+    assert waiting["actions"]["execute"] is True
+    assert execute(tasks, executor, prepared)["state"] == "applied"
+    assert len(gateway.calls) == 1
+
+
+def test_auto_execute_writes_ready_task_once(prepared):
+    tasks, executor, gateway = setup(prepared)
+    worker = PrepareWorker(tasks, SimpleNamespace(refresh=lambda *args: None), executor=executor)
+    worker.tick()
+    worker.tick()
+    assert tasks.get(prepared.task_id)["state"] == "applied"
+    assert len(gateway.calls) == 1
 
 
 def client_for(handler, **changes):

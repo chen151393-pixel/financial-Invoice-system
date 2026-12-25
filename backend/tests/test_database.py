@@ -14,11 +14,18 @@ from sqlalchemy.engine import make_url
         {"APP_ORIGIN": "https://example.com/"},
         {"NETSUITE_WRITE_FIELDS": "[]"},
         {"NETSUITE_WRITE_ENABLED": "yes"},
+        {"WRITEBACK_AUTO_EXECUTE": "yes"},
     ],
 )
 def test_bad_config_fails_closed(values):
     with pytest.raises(ValueError):
         load_settings(values)
+
+
+def test_auto_writeback_requires_its_own_switch():
+    # 仅开启写入总开关不能带出后台自动写入。
+    assert load_settings({"NETSUITE_WRITE_ENABLED": "true"}).writeback_auto_execute is False
+    assert load_settings({"WRITEBACK_AUTO_EXECUTE": "true"}).writeback_auto_execute is True
 
 
 def test_mysql_url_credentials_hidden_and_charset_configured():

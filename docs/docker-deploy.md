@@ -50,6 +50,7 @@ BUSINESS_MYSQL_DATABASE=financial_invoice_business
 BUSINESS_MYSQL_USER=替换为实际数据库用户名
 BUSINESS_MYSQL_PASSWORD='替换为实际数据库密码'
 NETSUITE_WRITE_ENABLED=false
+WRITEBACK_AUTO_EXECUTE=false
 ```
 
 `APP_ORIGIN`、浏览器地址和 SSH 隧道的本地端口必须一致。所有浏览器都使用工作台账号密码登录，写请求校验 Origin；本机免密入口已禁用。端口 3000 已被占用时，先确认占用进程，再同步修改 `PORT`、`APP_ORIGIN` 和隧道端口。

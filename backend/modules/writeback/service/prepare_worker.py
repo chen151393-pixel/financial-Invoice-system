@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 class PrepareWorker:
     def __init__(self, tasks, queries, *, enabled=False, executor=None):
         self.tasks, self.queries, self.enabled = tasks, queries, enabled
-        # 写入开关关闭时不传 executor，后台不会尝试任何 NS 写入。
+        # 自动回写或写入总开关关闭时不传 executor，后台不会尝试任何 NS 写入，只能人工点击回写。
         self.executor = executor
         self.stop_event, self.thread, self.cursor = threading.Event(), None, 0
 

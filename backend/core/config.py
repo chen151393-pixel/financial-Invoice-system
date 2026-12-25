@@ -53,6 +53,8 @@ class Settings:
     vendor_bill_query_deploy: str = ""
     writeback_query_enabled: bool = False
     writeback_queue_enabled: bool = True
+    # 默认只允许人工点击写入；开启后后台才会自动写入已就绪任务。
+    writeback_auto_execute: bool = False
     vendor_bill_writeback_script: str = ""
     vendor_bill_writeback_deploy: str = ""
     # 允许写入 NS 的供应商内部 ID；空为全部不允许，"*" 为全部允许。
@@ -320,6 +322,9 @@ def load_settings(source=None):
     queue_enabled = get("WRITEBACK_QUEUE_ENABLED", "true").lower()
     if queue_enabled not in {"true", "false"}:
         raise ValueError("WRITEBACK_QUEUE_ENABLED 须为 true 或 false")
+    auto_execute = get("WRITEBACK_AUTO_EXECUTE", "false").lower()
+    if auto_execute not in {"true", "false"}:
+        raise ValueError("WRITEBACK_AUTO_EXECUTE 须为 true 或 false")
     writeback_script = get("NETSUITE_VENDOR_BILL_WRITEBACK_SCRIPT").strip()
     writeback_deploy = get("NETSUITE_VENDOR_BILL_WRITEBACK_DEPLOY").strip()
     if bool(writeback_script) != bool(writeback_deploy):
@@ -350,6 +355,7 @@ def load_settings(source=None):
         vendor_bill_query_deploy=bill_deploy,
         writeback_query_enabled=prepare_enabled == "true",
         writeback_queue_enabled=queue_enabled == "true",
+        writeback_auto_execute=auto_execute == "true",
         vendor_bill_writeback_script=writeback_script,
         vendor_bill_writeback_deploy=writeback_deploy,
         writeback_vendor_allowlist=allowlist,

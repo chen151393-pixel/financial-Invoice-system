@@ -681,8 +681,12 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
             writeback_tasks, writeback_queries, writeback_executor, WritebackRepairs(writeback_tasks, ns)
         )
     )
-    # 写入开关开启且写入接口已配置时，后台自动写入已就绪任务；白名单在每个任务上再判断。
-    auto_write = settings.write_enabled and bool(settings.vendor_bill_writeback_script)
+    # 写入总开关只允许人工写入；另行开启自动回写后，后台才写入已就绪任务，白名单在每个任务上再判断。
+    auto_write = (
+        settings.writeback_auto_execute
+        and settings.write_enabled
+        and bool(settings.vendor_bill_writeback_script)
+    )
     app.state.writeback_prepare_worker = PrepareWorker(
         writeback_tasks,
         writeback_queries,

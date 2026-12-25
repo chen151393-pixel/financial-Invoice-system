@@ -89,7 +89,7 @@ export function WritePanel({
             }
           >
             {task.plan?.billSplits
-              ? "如需调整，请重新查询账单并重新分配。确认预览后，符合写入条件的任务可能自动写入 NS。"
+              ? "如需调整，请重新查询账单并重新分配。确认预览后任务进入“待写入 NS”，未启用后台自动回写时，须点击“回写到 NS”才会写入。"
               : "写后累计按“写前累计＋本次金额”计算，原有差额保持不变，不会被本次回写修正。"}
             {request.confirmedBy
               ? ` 已由 ${request.confirmedByName || request.confirmedBy} 于 ${request.confirmedAt} 确认预览。`
