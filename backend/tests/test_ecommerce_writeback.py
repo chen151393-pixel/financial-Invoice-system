@@ -17,7 +17,7 @@ from backend.modules.writeback.service.query_service import QueryService
 from backend.modules.writeback.service.task_service import TaskService
 from backend.tests.invoice_files import invoice
 from backend.tests.review.test_ecommerce_basis import engine as engine
-from backend.tests.review.test_ecommerce_task_recovery import approve_finance, make_historical, setup_case
+from backend.tests.review.test_ecommerce_task_recovery import approve_finance, setup_case
 from backend.tests.test_matching import confirm_group, import_invoices, invoice_id
 from backend.tests.test_matching import world as world
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
@@ -30,7 +30,7 @@ NUMBERS = ["POE20260828065", "POD20260928028"]
 
 
 @pytest.fixture
-def ecommerce(engine, world, monkeypatch, request):
+def ecommerce(engine, world, monkeypatch):
     _, approvals, body = setup_case(engine)
     with engine.begin() as connection:
         snapshot = connection.scalar(select(logistics_declarations.c.snapshot))
@@ -41,10 +41,6 @@ def ecommerce(engine, world, monkeypatch, request):
         connection.execute(update(logistics_declarations).values(snapshot=snapshot))
     assert approvals.approve_batch(body, USER).approved
     approve_finance(approvals, 1, USER)
-    # 参数 historical：发票在单审任务上完成匹配，之后才由财务补审。
-    historical = getattr(request, "param", None) == "historical"
-    if historical:
-        make_historical(engine)
     number = "26000000000000008362"
     import_invoices(
         world,
@@ -57,11 +53,6 @@ def ecommerce(engine, world, monkeypatch, request):
     target = invoice_id(engine, number)
     confirm_group(world, target, "一份电商合同下两张马帮原单")
     tasks = TaskService(engine, "prod")
-    if historical:
-        status = tasks.recheck(target, USER, line="ecommerce")
-        assert not status["ready"] and "海关和财务审核" in status["reason"] and not status["task"]
-        approve_finance(approvals, 1, USER)
-        assert tasks.recheck(target, USER, line="ecommerce")["ready"]
     status = tasks.invoice(target, line="ecommerce")
     assert status["ready"], status
     task_id = int(status["task"]["id"])
@@ -145,24 +136,6 @@ def test_merged_contract_uses_each_mabang_po(ecommerce):
     with pytest.raises(ApiError):
         executor.execute(case.task_id, done["revision"], USER)
     assert len(gateway.calls) == 1
-
-
-@pytest.mark.parametrize("ecommerce", ["historical"], indirect=True)
-def test_supplemented_history_enters_writeback_with_preview_confirmation(ecommerce):
-    """历史单审补审后沿用原匹配生成回写任务；写入 NS 前必须人工确认预览。"""
-    case = ecommerce
-    task = case.refresh()
-    assert task["state"] == "needs_preview", task["reason"]
-    gateway = Gateway(response)
-    case.tasks.gate = WriteGate(OPEN)
-    executor = ExecuteService(case.tasks, gateway)
-    with pytest.raises(ApiError):
-        executor.execute(case.task_id, task["revision"], USER)
-    assert not gateway.calls
-    ready = executor.confirm_preview(
-        case.task_id, ConfirmPreview(revision=task["revision"], confirmScope=True), USER
-    )
-    assert ready["state"] == "ready"
 
 
 def test_ecommerce_rejects_ambiguous_targets(ecommerce):

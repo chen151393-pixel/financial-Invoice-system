@@ -36,9 +36,8 @@ def _progress(customs, approval, finance, outcome, *, title, missing=False, has_
             reason = "财务审核通过后补齐开票依据" if ids else "核对整单子采购合同后生成开票任务"
     return ApprovalProgress(
         finance=ApprovalStatus(
-            status="approved" if finance else "pending",
+            status="approved" if finance else "blocked" if historical else "pending",
             label="已通过" if finance else "历史单审" if historical else "待审核",
-            reason="任务生成时没有财务审核，可补做；NS 回写需要海关和财务双审" if historical else "",
         ),
         customs=customs,
         status=status,
@@ -46,7 +45,6 @@ def _progress(customs, approval, finance, outcome, *, title, missing=False, has_
         reason=reason,
         nextStep=step,
         linked=bool(approval),
-        supplement=bool(approval) and historical,
         taskIds=[str(value) for value in ids],
     )
 

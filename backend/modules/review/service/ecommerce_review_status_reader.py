@@ -108,9 +108,6 @@ def _row_status(row, receipt, origin, source, lines, *, key, finance, finance_ch
             statuses.add("approved_this_month")
     if progress.status == "created":
         statuses.add("task_created")
-    if progress.supplement:
-        # 任务已在办理，不计入待审核；单独成项便于财务集中补审。
-        statuses.add("finance_supplement")
     if progress.status == "waiting_finance":
         statuses.add("waiting_finance")
     if not key:

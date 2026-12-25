@@ -9,7 +9,6 @@ export type EcommerceReviewStatus =
   | "waiting_review"
   | "waiting_customs"
   | "waiting_finance"
-  | "finance_supplement"
   | "anomaly"
   | "unit_mismatch"
   | "auto"
@@ -85,7 +84,6 @@ export interface EcommerceReviewDetail {
   finance: {
     allowed: boolean;
     reason: string;
-    supplement: boolean;
     token: string;
     approvedBy: string;
     approvedAt: string;

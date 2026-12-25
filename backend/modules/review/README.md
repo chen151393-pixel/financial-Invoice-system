@@ -54,25 +54,13 @@ HONGKONG C-B CONNECT LIMITED、YESION INTERNATIONAL TRADING(HK) LIMITED 保留�
 
 验证：`backend/tests/review/test_ecommerce_correction.py`（回执更正、物流改价在财务前后、缺号拦截与补号）。
 
-## 历史单审补做财务审核（2026-12-25）
-
-双审上线（迁移 `0088`）前，电商任务仅凭海关审核生成，没有财务审核记录，而 NS 回写要求同一版本双审，这类单据因此无法回写。现允许财务人员在「电商财务核对」补审，替代原“历史单审不补财务记录”的规则。
-
-- 适用范围：当前海关审核版本已有完整开票任务和依据，但没有财务审核记录。不批量补录，不由迁移、同步或重复海关审核自动补齐，服务身份不能补审。
-- 补审沿用 `POST /api/review/ecommerce/declarations/{id}/approve`，按整张报关单核对来源版本、子采购对应关系、供应商、数量金额及马帮自定义单号。任一项与冻结依据不一致时返回 409 并整体回滚。
-- 通过后只新增一条 `review_ecommerce_finance_approvals`，记录实际审核人、时间和说明。原海关审核、开票依据（含原 `approved_by/approved_at`）、子采购单、任务、任务事件和发票分配不变，不重新通知供应商。
-- `approvalProgress.supplement=true` 表示待补审，仍显示“历史单审”和“已生成任务”，不计入待审核。列表筛选与计数为 `finance_supplement`。详情 `finance.supplement` 在补审后保留，依据是开票依据的冻结时间早于财务审核时间，无需新增字段。
-- 补审不触发回写入队，见 [回写模块](../writeback/README.md#电商母采购与供应商账单)。无迁移。
-
-验证：`backend/tests/review/test_ecommerce_task_recovery.py`、`backend/tests/test_ecommerce_writeback.py`。
-
 ## 电商开票依据（2026-12-14）
 
 迁移 `0081_ecommerce_purchase_basis` 以海关审核 ID 关联电商来源，0088 起在财务审核后冻结。每个有效子采购行只保留一条当前依据；电商保存原审核人和时间、物流环境与版本摘要、供应商、数量、单位、含税单价、金额和人民币币种。回执换版或物流开票字段更正后，失效依据转待复核，已有分配保留占用。历史任务缺少开票依据时，须通过财务核对后补齐。
 
 ## 电商开票恢复与审核统计（2026-12-11）
 
-电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，已有完整任务且无财务记录时显示“历史单审”，可[补做财务审核](#历史单审补做财务审核2026-12-25)。双审通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
+电商回执“已审核通过”计数和筛选核实当前物流来源摘要及当前回执版本，不套用 NS 来源过滤。列表通过注入的 task 只读门面查询电商海关审核对应的有效任务；返回 `approvalProgress`，已有完整任务且无财务记录时显示“历史单审”。双审通过但任务缺失时 `approval.allowed=true` 表示允许恢复，原 `approved=true` 保持，`approvalProgress.status=no_task`；界面显示“恢复开票任务”。恢复沿用 `/api/review/customs-receipts/approve-batch`，重复核实 token、来源及必需字段，在同一事务补齐来源投影、采购与任务，保留原审核记录。外贸双审规则不变。任务明确来源字段依赖新增迁移 `0080_task_ecommerce_origins`，运行环境须同步升级并重启后端。
 
 采购应收日期只读门面（2026-12-09）：`customs_export_dates(connection, declaration_ids, logistics_scope=...)` 按 NS 报关本地 ID 批量读取当前真实海关回执 `export_date`，通过 source 门面核实当前环境唯一来源。缺日期、未匹配、NS 重号、物流来源或来源歧义不返回猜测日期，不回退 NS 申报或审核日期。task 用它计算应收月份与期限，不修改审核与回执。
 

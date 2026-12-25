@@ -261,57 +261,6 @@ test("电商列表显示三个审核筛选项并回显细分状态", async () =>
   assert.match(renderPage("customs_approved"), /<option value="customs_approved" selected="">海关审核通过/);
 });
 
-test("历史单审保留任务入口并提供补做财务审核", async () => {
-  const { EcommerceReviewPage } = await server.ssrLoadModule(
-    "/src/modules/review/pages/EcommerceReviewPage.tsx",
-  );
-  const { ecommerceReviewLabels, readEcommerceFilters } = await server.ssrLoadModule(
-    "/src/modules/review/ecommerce-review-filters.ts",
-  );
-  const { ApprovalNextAction } = await server.ssrLoadModule(
-    "/src/modules/review/components/ApprovalProgressCells.tsx",
-  );
-  assert.equal(ecommerceReviewLabels.finance_supplement, "历史单审待补审");
-  assert.equal(
-    readEcommerceFilters(new URLSearchParams({ status: "finance_supplement" })).status,
-    "finance_supplement",
-  );
-  const page = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/review/ecommerce?status=finance_supplement"] },
-      createElement(EcommerceReviewPage),
-    ),
-  );
-  assert.match(page, /<option value="finance_supplement" selected="">历史单审待补审/);
-  const action = renderToStaticMarkup(
-    inRouter(
-      createElement(ApprovalNextAction, {
-        progress: {
-          finance: { status: "pending", label: "历史单审", reason: "" },
-          customs: { status: "approved", label: "已通过", reason: "" },
-          status: "created",
-          label: "已生成任务",
-          reason: "",
-          nextStep: "tasks",
-          linked: true,
-          supplement: true,
-          taskIds: ["308"],
-        },
-        page: "finance",
-        declarationNo: "223120260005206614",
-        links: { customs: () => "/review/customs", task: (id) => `/tasks/${id}` },
-        localAction: createElement("button", null, "补做财务审核"),
-        canReview: true,
-        onReview() {},
-        onDetails() {},
-        expanded: false,
-      }),
-    ),
-  );
-  assert.match(action, /href="\/tasks\/308"[^>]*>查看任务<\/a><button>补做财务审核<\/button>/);
-});
-
 test("海关审核通过卡展示后端计数并提交独立筛选", async (t) => {
   let selected;
   const tree = ReviewStats({

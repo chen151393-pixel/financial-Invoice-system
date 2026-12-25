@@ -15,7 +15,6 @@ EcommerceReviewFilter = Literal[
     "waiting_review",
     "waiting_customs",
     "waiting_finance",
-    "finance_supplement",
     "anomaly",
     "unit_mismatch",
     "auto",

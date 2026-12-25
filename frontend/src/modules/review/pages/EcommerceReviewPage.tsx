@@ -180,13 +180,6 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
             links={pageLinks}
             canReview
             onReview={() => setSelected(row)}
-            localAction={
-              row.approvalProgress.supplement && (
-                <Button variant="primary" size="sm" onClick={() => setSelected(row)}>
-                  补做财务审核
-                </Button>
-              )
-            }
             expanded={expanded.has(row.id)}
             onDetails={() => toggle(row.id)}
           />

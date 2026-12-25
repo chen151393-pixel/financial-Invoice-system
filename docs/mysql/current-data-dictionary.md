@@ -2034,7 +2034,7 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 
 ### review_ecommerce_finance_approvals｜电商财务审核不可变记录
 
-迁移 `0088_review_ecommerce_finance`。财务审核绑定唯一海关版本。历史单审不自动补记录，财务人员补审后按实际审核人和时间新增。
+迁移 `0088_review_ecommerce_finance`。财务审核绑定唯一海关版本。历史单审不补记录。
 
 | 字段 | MySQL 类型 | 可空 | 说明 |
 | --- | --- | --- | --- |

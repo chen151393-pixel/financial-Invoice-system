@@ -20,7 +20,7 @@ from backend.modules.source.public import (
     purchase_lines,
 )
 
-from ..dao import customs_approval_dao, customs_receipt_dao, ecommerce_finance_dao, purchase_basis_dao
+from ..dao import customs_approval_dao, customs_receipt_dao, ecommerce_finance_dao
 from ..mapper.ecommerce_contract_mapper import contract_group, contract_groups, purchase_order_numbers
 from ..policy.ecommerce_invoicing_policy import (
     EXEMPT_REASON,
@@ -268,29 +268,24 @@ class EcommerceReviewService:
             outcome = self.task_reader(connection, [], customs_approval_ids=[key]).get(key, {})
             sources = purchase_lines(connection, [row["id"] for row in purchases], lock=lock)
             token = finance_digest(key, head, sources)
-            has_tasks = bool(outcome.get("ids")) and not outcome.get("missing_basis")
-            # 双审上线前仅凭海关审核生成的任务：由财务人员按当前版本补审，不自动补录通过记录。
-            supplement = not saved and has_tasks and invoice_block != EXEMPT_REASON
             if saved:
-                supplement = purchase_basis_dao.frozen_before(connection, key, saved["approved_at"])
                 if saved["purchase_sha256"] != token:
                     reason = "财务审核后采购来源已变化，请核实"
                 elif invoice_block:
                     reason = f"财务审核已通过，{invoice_block}"
-                elif has_tasks and supplement:
-                    reason = "历史单审已补做财务审核，沿用原开票任务和开票依据"
-                elif has_tasks:
+                elif outcome.get("ids") and not outcome.get("missing_basis"):
                     reason = "财务审核已通过，开票任务已生成"
                 else:
                     reason = "财务审核已通过，开票任务待恢复"
                 finance = EcommerceFinanceReview(
                     allowed=False,
                     reason=reason,
-                    supplement=supplement,
                     approvedBy=saved["approved_by"],
                     approvedAt=saved["approved_at"].replace(tzinfo=UTC).isoformat(),
                     note=saved["note"] or "",
                 )
+            elif invoice_block != EXEMPT_REASON and outcome.get("ids") and not outcome.get("missing_basis"):
+                finance = EcommerceFinanceReview(allowed=False, reason="历史单审已生成任务，保留原记录")
             elif len(sources) != len(purchases) or len(contracts) != len(order_ids):
                 finance = EcommerceFinanceReview(allowed=False, reason="子采购明细不完整，请先核实来源")
             elif reason := parent_number_reason(
@@ -298,14 +293,12 @@ class EcommerceReviewService:
             ):
                 finance = EcommerceFinanceReview(allowed=False, reason=reason)
             else:
-                if supplement:
-                    reason = "历史单审补做财务审核。通过后只新增财务审核记录，原开票任务和收票记录不变"
-                elif invoice_block:
-                    reason = f"审核整张报关单。{invoice_block}"
-                else:
-                    reason = "审核整张报关单，通过后生成开票任务"
                 finance = EcommerceFinanceReview(
-                    allowed=True, token=token, reason=reason, supplement=supplement
+                    allowed=True,
+                    token=token,
+                    reason=f"审核整张报关单。{invoice_block}"
+                    if invoice_block
+                    else "审核整张报关单，通过后生成开票任务",
                 )
         elif approval:
             finance = EcommerceFinanceReview(allowed=False, reason="尚未生成子采购，请先核实物流来源")

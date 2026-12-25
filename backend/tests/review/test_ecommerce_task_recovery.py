@@ -1,7 +1,6 @@
 """重现已审核但来源投影为空，并验证恢复、幂等、身份隔离和回滚。"""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
 from functools import partial
 from threading import Barrier
 
@@ -19,7 +18,6 @@ from backend.modules.review.service.ecommerce_review_service import EcommerceRev
 from backend.modules.source.entity.logistics_declaration import logistics_declarations
 from backend.modules.source.entity.logistics_declaration_source import logistics_declaration_sources
 from backend.modules.source.entity.purchase_order import purchase_orders
-from backend.modules.source.entity.purchase_order_line import purchase_order_lines
 from backend.modules.source.public import (
     SourceDirectory,
     customs_origins_by_number,
@@ -273,103 +271,28 @@ def test_sequential_approvals_and_replay_guard(schema_engine):
         assert set(connection.scalars(select(bases.c.approved_by))) == {"finance"}
 
 
-def make_historical(engine):
-    """仅在隔离夹具中模拟双审上线前的单审：任务与依据由海关审核冻结，没有财务记录。"""
-    with engine.begin() as connection:
-        connection.execute(delete(finance_approvals))
-        connection.execute(update(bases).values(approved_by="customs", approved_at=datetime(2026, 12, 14)))
-
-
-def ledger(engine):
-    tables = (customs_approvals, bases, purchase_orders, purchase_order_lines, tasks, task_lines, task_events)
-    with engine.connect() as connection:
-        return [connection.execute(select(table).order_by(table.c.id)).all() for table in tables]
-
-
-def test_historical_tasks_accept_manual_finance_supplement(schema_engine):
+def test_historical_tasks_do_not_create_finance_evidence(schema_engine):
     _, customs, request = setup_case(schema_engine)
     assert customs.approve_batch(request, "customs").approved
     approve_finance(customs)
-    make_historical(schema_engine)
-    reader = finance_service(customs)
-    service = TaskService(schema_engine, SourceDirectory(schema_engine), invoice_files_reader=lambda *_: [])
-
-    def label(progress):
-        return service.detail(int(progress.taskIds[0])).reviewRows[0].financeStatusLabel
-
-    page = reader.listing(EcommerceReviewQuery(status="finance_supplement"))
-    progress = page.items[0].approvalProgress
-    assert progress.supplement and progress.finance.label == label(progress) == "历史单审"
-    assert progress.status == "created" and progress.nextStep == "tasks"
-    # 任务已在办理，不重复计入待审核；读取和重复海关审核都不补录财务通过。
-    assert (page.counts.finance_supplement, page.counts.waiting_review) == (1, 0)
-    assert page.counts.waiting_finance == page.counts.finance_approved == 0
-    assert customs.approve_batch(request, "customs").approved
-    with schema_engine.connect() as connection:
-        assert count(connection, finance_approvals) == 0
-
-    before = ledger(schema_engine)
-    finance = reader.detail(1).finance
-    assert finance.allowed and finance.supplement and "补做" in finance.reason
-    with pytest.raises(ApiError) as error:
-        reader.approve(1, EcommerceFinanceRequest(token=finance.token), "service:job")
-    assert error.value.status == 403
-    with pytest.raises(ApiError, match="版本"):
-        reader.approve(1, EcommerceFinanceRequest(token="f" * 64), "finance")
-    saved = reader.approve(1, EcommerceFinanceRequest(token=finance.token, note="补审"), "finance").finance
-    assert not saved.allowed and saved.supplement and "已补做" in saved.reason
-    assert (saved.approvedBy, saved.note) == ("finance", "补审")
-    with pytest.raises(ApiError, match="已补做"):
-        reader.approve(1, EcommerceFinanceRequest(token=finance.token), "finance")
-
-    # 只新增财务审核记录；原海关审核、依据、子采购、任务和事件逐字段不变。
-    assert ledger(schema_engine) == before
-    with schema_engine.connect() as connection:
-        assert count(connection, finance_approvals) == 1
-        assert set(connection.scalars(select(bases.c.approved_by))) == {"customs"}
-    page = reader.listing(EcommerceReviewQuery())
-    progress = page.items[0].approvalProgress
-    assert not progress.supplement and progress.finance.label == label(progress) == "已通过"
-    assert (page.counts.finance_supplement, page.counts.finance_approved) == (0, 1)
-
-
-def test_regular_double_approval_is_not_marked_as_supplement(schema_engine):
-    _, customs, request = setup_case(schema_engine)
-    assert customs.approve_batch(request, "customs").approved
-    reader = finance_service(customs)
-    assert not reader.detail(1).finance.supplement
-    assert not reader.listing(EcommerceReviewQuery()).items[0].approvalProgress.supplement
-    saved = approve_finance(customs).finance
-    assert not saved.supplement and "已生成" in saved.reason
-
-
-@pytest.mark.parametrize("case", ["purchase_changed", "parent_number_missing"])
-def test_historical_supplement_keeps_source_checks(schema_engine, case):
-    _, customs, request = setup_case(schema_engine)
-    assert customs.approve_batch(request, "customs").approved
-    approve_finance(customs)
-    make_historical(schema_engine)
-    reader = finance_service(customs)
+    # 仅在隔离夹具中模拟升级前已有完整任务、没有财务记录的报关单。
     with schema_engine.begin() as connection:
-        if case == "purchase_changed":
-            connection.execute(update(purchase_order_lines).values(unit_price=11))
-        else:
-            snapshot = connection.scalar(select(logistics_declarations.c.snapshot))
-            for source in snapshot["rows"][0]["sources"]:
-                source["customOrderNo"] = ""
-            connection.execute(update(logistics_declarations).values(snapshot=snapshot))
-    before = ledger(schema_engine)
-    finance = reader.detail(1).finance
-    assert finance.allowed is (case == "purchase_changed")
-    with pytest.raises(ApiError) as error:
-        reader.approve(1, EcommerceFinanceRequest(token=finance.token or "f" * 64), "finance")
-    assert error.value.status == 409
-    assert ledger(schema_engine) == before
+        connection.execute(delete(finance_approvals))
+    reader = finance_service(customs)
+    progress = reader.listing(EcommerceReviewQuery()).items[0].approvalProgress
+    assert progress.finance.label == "历史单审" and progress.nextStep == "tasks"
+    assert not reader.detail(1).finance.allowed
+    with pytest.raises(ApiError, match="历史单审"):
+        reader.approve(1, EcommerceFinanceRequest(token="f" * 64), "finance")
+    service = TaskService(schema_engine, SourceDirectory(schema_engine), invoice_files_reader=lambda *_: [])
+    assert service.detail(int(progress.taskIds[0])).reviewRows[0].financeStatusLabel == "历史单审"
     with schema_engine.connect() as connection:
-        assert count(connection, finance_approvals) == 0
+        assert count(connection, finance_approvals) == 0 and count(connection, tasks) == 2
 
 
 def test_changed_purchase_rejects_open_finance_dialog(schema_engine):
+    from backend.modules.source.entity import purchase_order_lines
+
     _, customs, request = setup_case(schema_engine)
     assert customs.approve_batch(request, "customs").approved
     reader = finance_service(customs)
