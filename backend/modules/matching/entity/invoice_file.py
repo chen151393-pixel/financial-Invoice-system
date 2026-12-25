@@ -1,4 +1,4 @@
-"""发票文件：比对通过的发票 PDF/图片人工上传后，按报关单各存一份到共享盘，只记录路径与校验值。"""
+"""发票文件：比对通过后自动下载或人工上传，按报关单各存一份到共享盘，只记录路径与校验值。"""
 
 from sqlalchemy import CHAR, CheckConstraint, Column, String, Table, UniqueConstraint
 

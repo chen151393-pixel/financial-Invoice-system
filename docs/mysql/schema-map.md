@@ -3,7 +3,7 @@
 > 本文件由 `npm.cmd run db:map` 根据迁移链离线 MySQL DDL、实体定义和字段字典生成，请勿手工修改；迁移或实体变化后重新生成，`backend/tests/test_schema_map.py` 会检查是否过期。
 > “修改”含加列、改列、索引与中文备注；数据回填仅在线执行，不在离线 DDL 中体现。
 
-当前最新迁移：`0097_task_upload_scope`；共 97 个迁移、89 张实体表。
+当前最新迁移：`0098_matching_archive_jobs`；共 98 个迁移、90 张实体表。
 
 ## 1. 按模块查表
 
@@ -82,6 +82,7 @@
 | 表 | 中文说明 | 新建 | 后续修改 | 字段字典 |
 | --- | --- | --- | --- | --- |
 | `matching_allocations` | 发票行与子采购行的比对与分配 | `0001` | `0009`、`0014`、`0092` | [查看](current-data-dictionary.md#matching_allocations) |
+| `matching_invoice_archive_jobs` | 进项发票自动下载归档任务 | `0098` | — | [查看](current-data-dictionary.md#matching_invoice_archive_jobs) |
 | `matching_invoice_files` | 发票文件归档记录，按发票×报关单一份，不保存文件正文 | `0031` | `0091` | [查看](current-data-dictionary.md#matching_invoice_files) |
 
 ### sync
@@ -246,3 +247,4 @@
 | [`0095_source_logistics_basis`](../../backend/migrations/versions/0095_source_logistics_basis.py) | — | `source_logistics_declarations` | 物流来源增加开票口径版本和摘要，非开票字段变化不再使审核与任务失效。 |
 | [`0096_task_signed_revoke`](../../backend/migrations/versions/0096_task_signed_revoke.py) | — | `task_signed_contracts` | 回签合同按子采购单只保留一个有效版本，已撤销的版本仍可追溯。 |
 | [`0097_task_upload_scope`](../../backend/migrations/versions/0097_task_upload_scope.py) | — | `task_signed_upload_jobs` | 回签队列保存详情上传范围，历史批次继续使用原有业务端范围。 |
+| [`0098_matching_archive_jobs`](../../backend/migrations/versions/0098_matching_archive_jobs.py) | `matching_invoice_archive_jobs` | — | matching：比对通过后的进项发票自动归档队列。不回填历史比对，有任务记录时拒绝降级。 |

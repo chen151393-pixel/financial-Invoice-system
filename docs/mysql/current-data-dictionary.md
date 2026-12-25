@@ -130,6 +130,7 @@ flowchart LR
 | [invoice_items](#invoice_items)                                 | 发票逻辑商品行         |     17 |
 | [invoice_versions](#invoice_versions)                           | 发票不可变业务版本     |     13 |
 | [matching_allocations](#matching_allocations)                   | 发票与采购行分配台账   |     35 |
+| [matching_invoice_archive_jobs](#matching_invoice_archive_jobs) | 进项发票自动归档任务 | 10 |
 | [matching_invoice_files](#matching_invoice_files) | 发票文件归档记录 | 12 |
 | [sync_runs](#sync_runs)                                         | 同步运行记录           |     18 |
 | [sync_cursors](#sync_cursors)                                   | 增量同步水位           |      6 |
@@ -1517,11 +1518,29 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 迁移 `0030_task_signed_upload_jobs` 新建；拥有 `(status, created_at)` 索引，状态检查约束包括 uploading、queued、running、saved、unmatched、ambiguous、conflict、failed。
 
 
+<a id="matching_invoice_archive_jobs"></a>
+
+### matching_invoice_archive_jobs｜进项发票自动归档任务
+
+迁移 `0098_matching_archive_jobs`。一张发票一条当前任务。按状态、下次处理时间和主键读取到期任务。每次有效比对变化递增轮次，旧轮次不能写回新任务。
+
+| 字段 | 类型 | 可空 | 含义 |
+| --- | --- | --- | --- |
+| id | BIGINT UNSIGNED | 否 | 自增主键 |
+| invoice_id | BIGINT UNSIGNED | 否 | 本地发票 ID，唯一 |
+| version_id | BIGINT UNSIGNED | 否 | 触发时的本地发票版本 ID |
+| revision | INT | 否 | 任务轮次 |
+| status | VARCHAR(16) | 否 | pending 等待处理或重试，saved 已归档，skipped 已失效，failed 重试结束 |
+| attempts | INT | 否 | 本轮处理次数 |
+| next_attempt_at | DATETIME(6) | 是 | UTC 下次处理时间，结束时为空 |
+| reason | VARCHAR(255) | 否 | 脱敏结果或失败说明 |
+| created_at / updated_at | DATETIME(6) | 否 | 创建及最近更新时间，UTC |
+
 <a id="matching_invoice_files"></a>
 
 ### matching_invoice_files｜发票文件归档记录
 
-一行一张发票在一个报关单文件夹中的归档文件（迁移 `0031_matching_invoice_files`，2026-10-26）。比对通过的发票人工批量上传，按发票号码找到分配的子采购单及所属报关单；发票跨报关单时各存一份。内容不同不覆盖，文件正文不存数据库。
+一行一张发票在一个报关单文件夹中的归档文件（迁移 `0031_matching_invoice_files`，2026-10-26）。比对通过的发票自动归档或人工批量上传，按发票号码找到分配的子采购单及所属报关单；发票跨报关单时各存一份。内容不同不覆盖，文件正文不存数据库。
 
 结构依据：[表定义](../../backend/modules/matching/entity/invoice_file.py)；业务说明：[matching 模块](../../backend/modules/matching/README.md)。
 

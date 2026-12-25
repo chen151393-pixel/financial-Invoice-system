@@ -56,6 +56,7 @@ TABLES = ALL_TABLES - {
     "task_signed_upload_jobs",
     "source_sales_orders",
     "matching_invoice_files",
+    "matching_invoice_archive_jobs",
     "review_calculation_jobs",
     "review_declaration_snapshots",
     "review_snapshot_suppliers",

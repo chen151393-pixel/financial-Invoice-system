@@ -11,7 +11,7 @@ def account_namespace(host, asid, professional=True):
     ).hexdigest()
 
 
-# 两版均使用各自网页会话补全商品明细，附件不在本次同步范围。
+# 两版均使用各自网页会话补全商品明细，附件由比对通过后的独立队列按需下载。
 EDITIONS = {
     "professional": ("专业版", "票头 + 商品明细"),
     "free": ("免费版", "票头 + 商品明细"),

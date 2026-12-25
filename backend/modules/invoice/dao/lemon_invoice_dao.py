@@ -2,7 +2,33 @@
 
 from sqlalchemy import select
 
-from ..entity import headers
+from ..entity import headers, raw_records
+
+
+def attachment_source(connection, invoice_id):
+    query = (
+        select(
+            headers.c.id,
+            headers.c.source,
+            headers.c.lemon_account,
+            headers.c.external_id,
+            headers.c.invoice_no,
+            headers.c.invoice_code,
+            headers.c.status,
+            headers.c.amount_including_tax,
+            headers.c.current_version_id,
+            raw_records.c.payload,
+        )
+        .join(raw_records, headers.c.raw_record_id == raw_records.c.id)
+        .where(
+            headers.c.id == invoice_id,
+            raw_records.c.source == headers.c.source,
+            raw_records.c.lemon_account == headers.c.lemon_account,
+            raw_records.c.external_id == headers.c.external_id,
+        )
+    )
+    row = connection.execute(query).mappings().first()
+    return dict(row) if row else None
 
 
 def source_keys(connection, account, external_ids):

@@ -37,6 +37,11 @@ def declaration_ids_created(connection, start, end):
     return customs_declaration_dao.ids_created_between(connection, lower, upper)
 
 
+def declaration_archive_heads(connection, declaration_ids):
+    """归档与登记复核在各自的同一连接内读取相同字段。"""
+    return customs_declaration_dao.archive_heads(connection, sorted(set(declaration_ids)))
+
+
 class SourceDirectory:
     def __init__(self, engine):
         self.engine = engine
@@ -67,9 +72,7 @@ class SourceDirectory:
 
     def declarations(self, declaration_ids):
         """归档用报关单头：{id: {record_no, declaration_no, created_at}}，created_at 为 NS 创建时间（UTC）。"""
-        return self._read(
-            lambda connection: customs_declaration_dao.archive_heads(connection, sorted(set(declaration_ids)))
-        )
+        return self._read(lambda connection: declaration_archive_heads(connection, declaration_ids))
 
     def declaration_ids_created(self, start, end):
         """NS 创建日期（中国日期）在 start—end（含）之间的报关单 ID。"""

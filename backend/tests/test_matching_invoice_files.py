@@ -7,7 +7,6 @@ import pytest
 from backend.core.errors import ApiError
 from backend.modules.matching.dto.invoice_file_dto import InvoiceFileUpload
 from backend.modules.matching.service.invoice_file_service import InvoiceFileService, _numbers
-from backend.modules.source.public import SourceDirectory
 from backend.tests.invoice_files import invoice
 from backend.tests.matching_helpers import confirm_groups
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id, proposals
@@ -24,7 +23,7 @@ NUMBER = "26000000000000006601"
 
 @pytest.fixture
 def files(engine, app_services):
-    return InvoiceFileService(engine, SourceDirectory(engine), app_services["tasks"].archive)
+    return InvoiceFileService(engine, app_services["tasks"].archive)
 
 
 @pytest.fixture

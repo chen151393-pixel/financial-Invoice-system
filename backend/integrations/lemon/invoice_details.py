@@ -1,6 +1,7 @@
 """两版官方网页 GET /api/Invoice 明细协议；只读且不复用其他账套上下文。"""
 
 import time
+from contextlib import contextmanager
 
 from backend.core.errors import ApiError
 
@@ -9,10 +10,8 @@ class LemonInvoiceDetails:
     def __init__(self, accounts):
         self.accounts = accounts
 
-    def enrich(self, token, asid, records, selected_ids):
-        if not selected_ids:
-            return records
-        deadline = time.monotonic() + 120
+    @contextmanager
+    def selected_session(self, token, asid):
         with self.accounts.open(token) as (session, context, accounts):
             chosen = next((row for row in accounts or [] if row["asid"] == asid), None)
             if chosen is None:
@@ -23,6 +22,13 @@ class LemonInvoiceDetails:
             params = {"appasid": appasid}
             if "serviceId" in context:
                 params["serviceId"] = context["serviceId"]
+            yield session, params
+
+    def enrich(self, token, asid, records, selected_ids):
+        if not selected_ids:
+            return records
+        deadline = time.monotonic() + 120
+        with self.selected_session(token, asid) as (session, params):
             result = []
             for row in records:
                 if row["InvoiceId"] not in selected_ids:
@@ -37,12 +43,12 @@ class LemonInvoiceDetails:
             if time.monotonic() > deadline:
                 raise ApiError(502, "柠檬云明细读取时间过长，本次未保存", code="lemon_detail_timeout")
             try:
-                return self._read(session, params, row)
+                return self.read(session, params, row)
             except ApiError as error:
                 if attempt or error.code != "lemon_detail_timeout":
                     raise
 
-    def _read(self, session, params, row):
+    def read(self, session, params, row):
         invoice_type = row.get("InvoiceType")
         if type(invoice_type) is not int or invoice_type <= 0:
             raise ApiError(502, "柠檬云发票缺少有效种类，无法读取商品明细；本次未保存")

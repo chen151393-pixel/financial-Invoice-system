@@ -363,3 +363,7 @@ docker compose exec -T app python -m backend.manage rebuild-source-links --recor
 - `supplier_owner_directory(connection, business_line="trade")` 的电商分支返回独立电商主档和现有有效主体目录，不要求母子采购；抬头需由采购明确选择，不由物流报关单自动推断。仅提供选择，不新建或更改主体身份。
 
 验证：`backend/tests/source/test_supplier_manual_trade.py` 覆盖外贸名称建档、NS 主档保护、同线重名、跨线隔离、选填配置和 HTTP 权限；`test_supplier_manual_mysql.py` 提供同名并发专项，无专用连接时跳过。`backend/tests/test_supplier_business_lines.py` 覆盖独立主档、重复名、版本、只读身份、同抬头分工、群及通知隔离和 HTTP 路径兼容；MySQL 并发单独运行对应专项，不能用 SQLite 声称通过。不会发送通知、生成电商开票任务或写 NS。
+
+## 归档目录复核
+
+`public.declaration_archive_heads(connection, declaration_ids)` 供发票自动与人工归档在同一连接内读取 NS 报关编号、真实报关单号与创建时间，和 `SourceDirectory.declarations` 使用同一查询。

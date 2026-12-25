@@ -31,7 +31,7 @@ from .service.invoice_reader import (
     read_invoices,
     read_receipt_dates,
 )
-from .service.lemon_refresh_reader import read_lemon_refresh_targets
+from .service.lemon_refresh_reader import read_lemon_attachment_source, read_lemon_refresh_targets
 from .vo.invoice_vo import InvoiceList
 
 
@@ -45,6 +45,7 @@ class InvoicesImported:
 __all__ = [
     "invoice_ids_between",
     "read_lemon_refresh_targets",
+    "read_lemon_attachment_source",
     "InvoicesImported",
     "lock_invoice",
     "invoices_by_number",

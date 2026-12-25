@@ -54,7 +54,7 @@ def test_ecommerce_files_share_one_directory(engine, world, tmp_path):
     archive = ContractArchive(None, root)
     tasks = TaskService(engine, directory, archive=archive, invoice_files_reader=invoice_file_scope)
     signed = SignedContractService(engine, directory, archive, logistics_scope=SCOPE)
-    files = InvoiceFileService(engine, directory, archive, logistics_scope=SCOPE)
+    files = InvoiceFileService(engine, archive, logistics_scope=SCOPE)
     body = InvoiceFileUpload(
         files=[{"filename": f"{TICKET}.pdf", "content": base64.b64encode(PDF).decode(), "invoiceNo": ""}]
     )
@@ -65,7 +65,7 @@ def test_ecommerce_files_share_one_directory(engine, world, tmp_path):
     other = tmp_path / "trade"
     other.mkdir()
     both = ContractArchive(other, root)
-    trade = InvoiceFileService(engine, directory, both, logistics_scope=SCOPE)
+    trade = InvoiceFileService(engine, both, logistics_scope=SCOPE)
     assert trade.upload(body, USER, line="trade").items[0].status == "not_ready"
     scoped = SignedContractService(engine, directory, both, logistics_scope=SCOPE)
     assert scoped.process_content("a.pdf", PDF, order_no, USER, line="trade").status == "unmatched"

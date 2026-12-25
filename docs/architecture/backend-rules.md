@@ -48,7 +48,7 @@ backend/
 | `integrations/wecom.py` | 企微群查询 | 同上 |
 | `integrations/contract_archive.py` | 合同共享盘 | 同上 |
 
-后台运行器已经在 `sync/service/scheduled_worker.py` 等文件中实现，见第 9 节；不按旧方案另建 `core/scheduler.py`。
+后台运行器已经在 `core/scheduled_worker.py` 等文件中实现，见第 9 节；不按旧方案另建 `core/scheduler.py`。
 
 ## 4. 模块内部结构
 
@@ -166,7 +166,7 @@ events.subscribe(InvoiceReady, partial(ledger_service.on_review_approved, events
 
 ## 9. 定时任务
 
-- 定时计划与持久批次归 `sync`；复用 `service/scheduled_worker.py`、`ns_plan_worker.py` 和既有 Service，不新增另一套调度或保存规则。装配与启停在 `app.py`。
+- 定时计划与持久批次归 `sync`；复用 `core/scheduled_worker.py`、`ns_plan_worker.py` 和既有 Service，不新增另一套调度或保存规则。装配与启停在 `app.py`。
 - 同一任务同一时间只运行一个实例（数据库锁）。
 - 计划、批次、分页与日期分片写入 sync 所属表，实际归属见模块 README。NS 当前按创建日期窗口回扫，`sync_cursors` 修改时间增量游标尚未启用，不能把建有游标表写成已实现增量同步。
 - 页面上的"立即同步"调用同一个 Service。

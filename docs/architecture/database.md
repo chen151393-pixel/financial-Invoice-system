@@ -1075,7 +1075,7 @@ API 发票默认版使用 `source=lemon_open2`、`lemon_account=open2:` 加 `SHA
 
 ## 发票文件归档记录（2026-10-26，迁移 0031）
 
-`matching_invoice_files` 属于 matching：id；invoice_id + customs_declaration_id 唯一；invoice_no、original_filename、filename、sha256、archive_path、uploaded_by；created_at/updated_at。比对通过（`confirmed` 且 `valid`）的发票人工上传后，按分配的子采购单所属报关单各存一份「发票_发票号码」，同内容幂等、不同内容不覆盖，不存正文。只归档文件，不改变分配、收票进度和任务状态。迁移只新增表，禁止降级删除。
+`matching_invoice_files` 属于 matching：id；invoice_id + customs_declaration_id 唯一；invoice_no、original_filename、filename、sha256、archive_path、uploaded_by；created_at/updated_at。比对通过（`confirmed` 且 `valid`）的发票由 `matching_invoice_archive_jobs` 后台下载或人工上传后，按分配的子采购单所属报关单各存一份「发票_发票号码」，同内容幂等、不同内容不覆盖，不存正文。只归档文件，不改变分配、收票进度和任务状态。迁移只新增表，禁止降级删除。
 
 ## 财务后台计算与查询投影（0032，2026-10-27）
 

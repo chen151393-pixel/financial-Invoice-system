@@ -43,3 +43,7 @@ task 经 matching 的 `public.invoice_file_scope` 读取有效分配及文件事
 ## 查询装配
 
 发票与归档事实仍由 matching 的只读门面提供；app.py 将该查询函数显式注入 TaskService，详情装载器在原只读 Connection 中使用，task 不直接导入 matching。单任务和供应商合并详情共用该装配，未配置查询能力时不以空文件列表冒充真实结果。
+
+## 比对通过后自动归档
+
+柠檬云免费版、专业版已通过的进项票会[异步归档 PDF](../matching/README.md#进项发票自动归档)。刷新详情可查看原有归档状态和共享盘路径，自动归档人显示“柠檬云自动归档”。未取得唯一且可核实的 PDF 时，仍可人工上传。

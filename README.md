@@ -1,5 +1,7 @@
 # NS 发票对账系统
 
+柠檬云免费版、专业版进项票[比对通过后自动归档 PDF](backend/modules/matching/README.md#进项发票自动归档)。发布前执行 `npm.cmd run db:upgrade` 升至 `0098_matching_archive_jobs`，确认对应业务共享盘可写后重启后端。已有比对不批量补存。
+
 **账号密码与飞书登录可并存。** 系统管理员可以在「人员与权限 → 新建账号」创建独立账号。详见[账号开通和多视角验收](docs/local-accounts.md)。
 
 **升级前请先核对[电商与外贸授权及上线步骤](docs/business-line-isolation.md)**。普通成员需要系统管理员显式授权，已有负责业务不自动开通。
@@ -37,7 +39,7 @@ React + TypeScript + Vite 前端，Python + FastAPI + SQLAlchemy + Alembic 后�
 | `/review`（原 `/finance-reconciliation`） | NS 同步后后台计算并保存申报幅度，列表直接查询快照并在数据库分页；整单人工审核冻结开票口径 | 来源变化后需重新审核；后台更新中显示提示，部署补算见 [review 说明](backend/modules/review/README.md#后台计算与数据库分页2026-10-27) |
 | `/tasks`（原 `/invoice-followup`、`/tasks/board`） | 统一节点式开票跟进、合并任务面板且流程默认展开；海关与财务审核均通过后自动按供应商×采购公司×币种生成任务、审核后只读 NS、本地生成 Excel 合同并归档到共享盘、供应商群配置、通知版本和人工发送登记 | 收票进度由发票比对通过的分配自动汇总，完成后任务自动结束；已接入企微群发提交与回执，仍需群主确认；默认关闭，启用前须完成定向验收 |
 | `/suppliers`（`/suppliers/owners` 兼容跳转） | 六类供应商筛选；同页维护通知、企微群和负责人；电商可新增、更换或取消抬头分工；保留分工历史与批量维护 | 电商抬头分工维护需迁移 `0090_task_owner_title_changes`；同名不同线分别维护 |
-| `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，附件尚未接入 |
+| `/sync`、`/sync/lemon`、`/invoices` | 全授权账套后台拉票、持久任务记录、每日计划、Excel 导入及发票查询 | [后台同步说明](docs/lemon-background-sync.md)；全部范围限当前已发现财务服务，计划默认关闭；专业版与免费版均已接商品明细，PDF 原件在比对通过后异步归档 |
 | `/matching`、`/matching/:invoiceId` | 比对建议审核队列、逐项比对、人工通过 / 驳回 / 取消、人工分配、版本复核与原子替换；通过后自动更新任务收票进度 | 子采购币种待核实时不能通过；不写 NS |
 
 审核、匹配、人工通知登记是不同状态。旧 NS 通用执行器已退出当前代码；当前专用 [writeback](backend/modules/writeback/README.md) 已接入整票审核入队、只读查询、不可变方案、回写预览、写入及结果核实。写入受总开关、脚本配置、供应商白名单和持久目标锁控制；代码接入不代表 NS 脚本已部署或真实写入已验收，见[部署与验证](docs/ns-writeback-prepare.md)。旧库 `ns_previews`、`ns_target_locks`、`ns_audit` 的清理须管理员另行核实。当前链路与待衔接事项见[系统链路](docs/system-chain.md)，各模块入口见[文档索引](docs/README.md)。

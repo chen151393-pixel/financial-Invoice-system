@@ -21,7 +21,7 @@ from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.integrations.contract_archive import document_filename
 from backend.modules.invoice.public import invoices_by_number, lock_invoice
-from backend.modules.source.public import line_declarations
+from backend.modules.source.public import declaration_archive_heads, line_declarations
 from backend.modules.task.public import ecommerce_archive_heads, upload_targets
 
 from ..dao import allocation_dao, invoice_file_dao
@@ -96,10 +96,28 @@ def _verify_archive(connection, scope, invoice, heads):
         raise ApiError(409, "归档期间发票或比对结果已变化，未登记本次上传，请核实共享盘文件")
 
 
+def archive_targets(connection, targets, logistics_scope):
+    """手动上传与后台下载按同一套报关来源取目录，外贸、电商独立去重。"""
+    trade = [o for o in targets if o["business_line"] == "trade"]
+    unlinked = sorted({o["order_no"] for o in trade if o["customs_declaration_id"] is None})
+    trade_ids = {o["customs_declaration_id"] for o in trade if o["customs_declaration_id"] is not None}
+    facts = declaration_archive_heads(connection, trade_ids)
+    if facts.keys() != trade_ids:
+        raise ApiError(409, "外贸报关资料不完整，无法确定归档目录")
+    heads = {("trade", key): head for key, head in facts.items()}
+    ecommerce = {
+        o["order_id"]: o["logistics_declaration_id"] for o in targets if o["business_line"] == "ecommerce"
+    }
+    if ecommerce:
+        facts = ecommerce_archive_heads(connection, ecommerce, logistics_scope=logistics_scope)
+        heads.update({("ecommerce", ecommerce[key]): head for key, head in facts.items()})
+    return heads, unlinked
+
+
 class InvoiceFileService:
-    def __init__(self, engine, directory, archive, *, logistics_scope=""):
+    def __init__(self, engine, archive, *, logistics_scope=""):
         self.logistics_scope = logistics_scope
-        self.engine, self.directory, self.archive = engine, directory, archive
+        self.engine, self.archive = engine, archive
 
     def upload(self, body, actor, *, line=None):
         if actor.startswith("service:"):
@@ -181,37 +199,25 @@ class InvoiceFileService:
             )
         invoice = usable[0]
         targets = [orders[line_id] for line_id in sorted(lines[invoice["id"]]) if line_id in orders]
-        trade = [o for o in targets if o["business_line"] == "trade"]
-        unlinked = sorted({o["order_no"] for o in trade if o["customs_declaration_id"] is None})
-        trade_ids = {o["customs_declaration_id"] for o in trade if o["customs_declaration_id"] is not None}
-        heads = (
-            {("trade", key): head for key, head in self.directory.declarations(trade_ids).items()}
-            if trade_ids
-            else {}
-        )
-        ecommerce = {
-            o["order_id"]: o["logistics_declaration_id"] for o in targets if o["business_line"] == "ecommerce"
-        }
-        if ecommerce:
-            try:
-                with self.engine.connect() as connection:
-                    facts = ecommerce_archive_heads(
-                        connection, ecommerce, logistics_scope=self.logistics_scope
-                    )
-                heads.update({("ecommerce", ecommerce[key]): head for key, head in facts.items()})
-            except ApiError as error:
-                return InvoiceFileItem(**result, status="not_ready", reason=error.message)
-            except SQLAlchemyError:
-                raise ApiError(503, "电商发票归档来源读取失败，请检查业务数据库") from None
+        try:
+            with self.engine.connect() as connection:
+                heads, unlinked = archive_targets(connection, targets, self.logistics_scope)
+        except ApiError as error:
+            return InvoiceFileItem(**result, status="not_ready", reason=error.message)
+        except SQLAlchemyError:
+            raise ApiError(503, "发票归档来源读取失败，请检查业务数据库") from None
         if not heads:
             reason = f"子采购单{'、'.join(unlinked)}尚未关联报关单，无法确定归档文件夹"
             return InvoiceFileItem(**result, status="not_ready", reason=reason)
-        return self._save(invoice, heads, content, extension, item.filename, actor, result, unlinked, scope)
+        return self.save(invoice, heads, content, extension, item.filename, actor, unlinked, scope=scope)
 
-    def _save(self, invoice, heads, content, extension, original, actor, result, unlinked, scope):
+    def save(self, invoice, heads, content, extension, original, actor, unlinked, *, scope=None, verify=None):
+        result = {"filename": original, "invoiceNumber": invoice["invoice_no"]}
         digest = hashlib.sha256(content).hexdigest()
         try:
             with self.engine.connect() as connection:
+                if verify:
+                    verify(connection)
                 existing = {
                     target: invoice_file_dao.get(connection, invoice["id"], target) for target in heads
                 }
@@ -233,7 +239,9 @@ class InvoiceFileService:
             except ApiError as error:
                 return InvoiceFileItem(**result, status="failed", reason=error.message, archivePaths=paths)
         try:
-            with transaction(self.engine, "matching") as connection:
+            with transaction(self.engine, None if verify else "matching") as connection:
+                if verify:
+                    verify(connection)
                 if scope:
                     _verify_archive(connection, scope, invoice, heads)
                 now = _now()
