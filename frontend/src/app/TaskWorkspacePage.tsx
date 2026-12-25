@@ -99,7 +99,7 @@ export default function TaskWorkspacePage() {
           <TaskBoardPage
             canReview={user?.pages.includes(user.activeLine === "ecommerce" ? "customs-match" : "finance")}
             renderInvoiceUpload={
-              user?.canUseInvoicePool ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
+              user?.canUploadTaskInvoices ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
             }
           />
         )}

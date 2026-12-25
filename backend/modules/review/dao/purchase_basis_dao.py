@@ -22,6 +22,12 @@ def current(connection, ids, *, lock=False):
     return {r["purchase_line_id"]: dict(r) for r in connection.execute(query).mappings()} if ids else {}
 
 
+def frozen_before(connection, approval_id, moment):
+    """该海关审核版本是否有早于指定时间冻结的依据；双审冻结的依据与财务审核同一时间。"""
+    query = select(bases.c.id).where(bases.c.customs_approval_id == approval_id, bases.c.approved_at < moment)
+    return connection.execute(query.limit(1)).first() is not None
+
+
 def by_ids(connection, ids):
     return (
         {r["id"]: dict(r) for r in connection.execute(select(bases).where(bases.c.id.in_(ids))).mappings()}

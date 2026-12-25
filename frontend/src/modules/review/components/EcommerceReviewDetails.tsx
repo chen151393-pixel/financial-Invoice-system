@@ -103,7 +103,7 @@ export function EcommerceFinanceDialog({
     <Dialog
       className="fr-purchase-dialog"
       busy={busy}
-      title={`电商财务审核 · ${row.containerNo} · ${row.declarationNo}`}
+      title={`${row.approvalProgress.supplement ? "补做财务审核" : "电商财务审核"} · ${row.containerNo} · ${row.declarationNo}`}
       onClose={() => {
         onClose();
         if (error || (finance && !finance.allowed)) onRefresh();
@@ -132,7 +132,7 @@ export function EcommerceFinanceDialog({
                   />
                 </Field>
                 <Button variant="primary" disabled={busy} onClick={submit}>
-                  {busy ? "正在审核…" : "整单审核通过"}
+                  {busy ? "正在审核…" : finance.supplement ? "整单补审通过" : "整单审核通过"}
                 </Button>
               </div>
             )}

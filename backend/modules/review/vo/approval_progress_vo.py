@@ -33,4 +33,6 @@ class ApprovalProgress(StrictModel):
     reason: str = ""
     nextStep: Literal["finance", "customs", "both", "import", "tasks", "details"]
     linked: bool = False
+    # 历史单审已生成任务但没有财务审核，可补做财务审核
+    supplement: bool = False
     taskIds: list[str] = Field(default_factory=list)

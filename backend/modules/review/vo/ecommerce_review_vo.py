@@ -27,6 +27,7 @@ class EcommerceReviewCounts(StrictModel):
     waiting_review: int
     waiting_customs: int
     waiting_finance: int
+    finance_supplement: int
     anomaly: int
     unit_mismatch: int
     auto: int
@@ -85,6 +86,8 @@ class EcommerceReviewDeclarationLine(EcommerceReviewLine):
 class EcommerceFinanceReview(StrictModel):
     allowed: bool
     reason: str
+    # 历史单审任务的补审：待补审时为 true，补审通过后仍保留标记以便追溯
+    supplement: bool = False
     token: str = ""
     approvedBy: str = ""
     approvedAt: str = ""

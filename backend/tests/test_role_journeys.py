@@ -255,17 +255,21 @@ def upload_signed(system, buyer, filename):
 
 
 def upload_task_invoice(system, buyer, task_id, ticket_no):
-    """采购只能在任务详情上传本任务发票；无范围的批量上传和跨端任务仍被拒绝。"""
+    """采购可从列表批量上传或任务详情上传本端发票；另一业务端即使知道发票号码也不能归档。"""
     path = "/api/matching/invoice-files/upload"
     pdf = base64.b64encode(b"%PDF-1.4 invoice").decode()
     body = {"files": [{"filename": f"{ticket_no}.pdf", "content": pdf}]}
-    denied = buyer.post(path, body, status=403)
-    assert "任务详情" in denied["error"]
     scoped = {**body, "taskScope": {"taskId": str(task_id)}}
-    system.people["purchase_manager", OTHER[buyer.line]].post(path, scoped, status=403)
+    stranger = system.people["purchase_manager", OTHER[buyer.line]]
+    stranger.post(path, scoped, status=403)
+    assert [item["status"] for item in stranger.post(path, body)["items"]] == ["not_ready"]
     assert not rows(system.engine, "SELECT id FROM matching_invoice_files")
-    saved = buyer.post(path, scoped)
-    assert [item["status"] for item in saved["items"]] == ["saved"], saved
+    # 外贸先走列表、电商先走详情，两个入口都实际归档一次；再次上传同一文件不重复登记。
+    first, again = (body, scoped) if buyer.line == "trade" else (scoped, body)
+    for request in (first, again):
+        saved = buyer.post(path, request)
+        assert [item["status"] for item in saved["items"]] == ["saved"], saved
+    assert len(rows(system.engine, "SELECT id FROM matching_invoice_files")) == 1
     assert buyer.get(f"/api/tasks/{task_id}")["invoiceFiles"]["pendingCount"] == 0
 
 

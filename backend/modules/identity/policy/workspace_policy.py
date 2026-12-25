@@ -53,7 +53,8 @@ def workspace(roles, grants, pages):
         "pagesByLine": by_line,
         "pages": [page for page in pages if page in visible],
         "canUseInvoicePool": pool,
-        # 采购只能从开票任务详情上传本任务范围内的发票原件，不因此取得共享发票池或比对权限。
+        # 开票跟进列表批量上传与任务详情上传共用；采购只归档本业务端已比对通过的发票原件，
+        # 不因此取得共享发票池或比对权限。
         "canUploadTaskInvoices": bool(lines)
         and "invoice-followup" in pages
         and (pool or bool(PURCHASE.intersection(roles))),
@@ -78,7 +79,6 @@ def request_line(user, method, route, selected):
         raise ApiError(403, "重新匹配海关回执需要双端授权")
     if route.startswith("/api/sync/lemon/") and not user["canUseInvoicePool"]:
         raise ApiError(403, "仅财务人员可操作共享发票池")
-    # 路由层看不到请求体；没有共享池权限时必须携带任务范围，由上传接口继续校验。
     if route == INVOICE_UPLOAD and not (user["canUseInvoicePool"] or user["canUploadTaskInvoices"]):
         raise ApiError(403, "仅财务人员和采购人员可上传发票文件")
     if selected is None and method == "GET" and route in TRADE_FILES:

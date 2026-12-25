@@ -41,14 +41,6 @@ def current_line(request: Request, owner: Owner) -> str | None:
 BusinessLine = Annotated[str | None, Depends(current_line)]
 
 
-def current_user(request: Request, owner: Owner) -> dict:
-    """本次请求已核验的会话身份与能力，由 identity 计算，不信任前端提交。"""
-    return request.state.session_user
-
-
-CurrentUser = Annotated[dict, Depends(current_user)]
-
-
 def check_line(line, requested):
     if line is not None and requested != line:
         raise ApiError(403, "请求与当前业务端不一致，请刷新后再试")

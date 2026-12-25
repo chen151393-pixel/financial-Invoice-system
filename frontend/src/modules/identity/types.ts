@@ -16,7 +16,7 @@ export interface SessionUser {
   activeLine?: BusinessLine;
   pagesByLine: Partial<Record<BusinessLine, string[]>>;
   canUseInvoicePool: boolean;
-  /** 仅限开票任务详情内按任务范围上传发票原件 */
+  /** 开票跟进列表批量上传与任务详情上传发票原件 */
   canUploadTaskInvoices: boolean;
   canImportCustoms: boolean;
   pages: string[];
