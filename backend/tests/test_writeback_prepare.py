@@ -466,7 +466,7 @@ def test_snapshot_is_immutable_and_readiness_detects_incomplete_amount(engine, p
             text("UPDATE matching_allocations SET amount=amount-0.01 WHERE id=:id"),
             {"id": prepared.allocation_ids[0]},
         )
-        state = enqueue(connection, prepared.invoice_id, USER)
+        state = enqueue(connection, prepared.invoice_id, USER, tail_limit=0)
         assert not state["ready"] and "金额" in state["reason"]
     with engine.connect() as connection:
         after = connection.execute(select(tasks)).mappings().one()

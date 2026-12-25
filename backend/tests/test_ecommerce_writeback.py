@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from decimal import Decimal
 from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
@@ -21,6 +22,7 @@ from backend.tests.review.test_ecommerce_task_recovery import approve_finance, m
 from backend.tests.test_matching import confirm_group, import_invoices, invoice_id
 from backend.tests.test_matching import world as world
 from backend.tests.test_schema_baseline import schema_engine as schema_engine
+from backend.tests.test_source_storage import rows
 from backend.tests.test_task import USER
 from backend.tests.test_writeback_execute import OPEN, Gateway, response
 from backend.tests.test_writeback_prepare import result
@@ -42,7 +44,10 @@ def ecommerce(engine, world, monkeypatch, request):
     assert approvals.approve_batch(body, USER).approved
     approve_finance(approvals, 1, USER)
     # 参数 historical：发票在单审任务上完成匹配，之后才由财务补审。
-    historical = getattr(request, "param", None) == "historical"
+    # 参数为金额时：票面合计与两张原 PO 应开 3000 元存在差额。
+    param = getattr(request, "param", None)
+    historical = param == "historical"
+    amount = "3000" if historical or not param else param
     if historical:
         make_historical(engine)
     number = "26000000000000008362"
@@ -50,7 +55,7 @@ def ecommerce(engine, world, monkeypatch, request):
         world,
         [
             invoice(
-                number, [("哑铃", "套", "300", "3000", "0")], seller="电商供应商1", remark=" ".join(NUMBERS)
+                number, [("哑铃", "套", "300", amount, "0")], seller="电商供应商1", remark=" ".join(NUMBERS)
             )
         ],
     )
@@ -145,6 +150,68 @@ def test_merged_contract_uses_each_mabang_po(ecommerce):
     with pytest.raises(ApiError):
         executor.execute(case.task_id, done["revision"], USER)
     assert len(gateway.calls) == 1
+
+
+@pytest.mark.parametrize("ecommerce", ["3000.69"], indirect=True)
+def test_small_invoice_excess_is_written_after_preview_confirmation(engine, ecommerce):
+    """票面多 0.69 元：计入一张账单并要求确认预览，匹配与收票台账保持原值。"""
+    case = ecommerce
+    task = case.refresh()
+    assert task["state"] == "needs_preview" and "0.69" in task["reason"]
+    assert task["tail"] == {"amount": "0.69", "note": "一份电商合同下两张马帮原单"}
+    assert sorted(row["amount"] for row in task["request"]["preview"]) == ["1500.00", "1500.69"]
+    amounts = "SELECT amount FROM matching_allocations WHERE status='confirmed'"
+    assert [Decimal(row["amount"]) for row in rows(engine, amounts)] == [1500, 1500]
+    received = rows(engine, "SELECT received_amount, over_invoiced FROM task_lines")
+    assert all(Decimal(row["received_amount"]) == 1500 and not row["over_invoiced"] for row in received)
+    gateway = Gateway(response)
+    case.tasks.gate = WriteGate(OPEN)
+    executor = ExecuteService(case.tasks, gateway)
+    with pytest.raises(ApiError):
+        executor.execute(case.task_id, task["revision"], USER)
+    body = ConfirmPreview(revision=task["revision"], confirmScope=True)
+    ready = executor.confirm_preview(case.task_id, body, USER)
+    done = executor.execute(case.task_id, ready["revision"], USER)
+    assert done["state"] == "applied", done["reason"]
+    [payload] = gateway.calls
+    assert payload["invoice"]["amount"] == "3000.69"
+    assert sum(Decimal(bill["amount"]) for bill in payload["bills"]) == Decimal("3000.69")
+    # 写入后调低上限不代表审核内容变化，不提示人工核对 NS。
+    case.tasks.tail_limit = Decimal(0)
+    case.tasks.recheck(case.invoice_id, USER, line="ecommerce")
+    current = case.tasks.get(case.task_id)
+    assert (current["state"], current["reason"]) == (done["state"], done["reason"])
+
+
+@pytest.mark.parametrize("ecommerce", ["3000.69"], indirect=True)
+def test_lowering_and_restoring_the_limit(ecommerce):
+    """未写入的任务随上限调低失效；恢复上限后重新排队，不留在失效状态。"""
+    case = ecommerce
+    revision = case.refresh()["revision"]
+    case.tasks.tail_limit = Decimal("0.68")
+    assert case.tasks.get(case.task_id)["state"] == "stale"
+    gateway = Gateway(response)
+    case.tasks.gate = WriteGate(OPEN)
+    with pytest.raises(ApiError):
+        ExecuteService(case.tasks, gateway).execute(case.task_id, revision, USER)
+    assert not gateway.calls
+    status = case.tasks.recheck(case.invoice_id, USER, line="ecommerce")
+    assert not status["ready"] and "0.68" in status["reason"]
+    case.tasks.tail_limit = Decimal("0.69")
+    status = case.tasks.recheck(case.invoice_id, USER, line="ecommerce")
+    assert status["ready"] and status["task"]["state"] == "queued"
+    assert status["task"]["id"] == str(case.task_id)
+    assert case.refresh()["state"] == "needs_preview"
+
+
+@pytest.mark.parametrize("ecommerce", ["3000.52"], indirect=True)
+def test_invoice_excess_does_not_bypass_bill_capacity(ecommerce):
+    case = ecommerce
+    for order in case.data["purchaseOrders"]:
+        order["bills"][0]["amounts"].update(payable="1500.00", available="1500.00", remaining="1500.00")
+    task = case.refresh()
+    assert task["state"] == "blocked" and "额度" in task["reason"]
+    assert not task["request"]
 
 
 @pytest.mark.parametrize("ecommerce", ["historical"], indirect=True)

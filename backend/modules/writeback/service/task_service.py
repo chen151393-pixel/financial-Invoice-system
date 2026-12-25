@@ -3,10 +3,11 @@
 import hashlib
 from uuid import uuid4
 
+from backend.core.config import DEFAULT_WRITEBACK_TAIL_LIMIT
 from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 from backend.modules.identity.public import actor_names
-from backend.modules.matching.public import read_writeback_snapshot, writeback_invoice_ids
+from backend.modules.matching.public import writeback_invoice_ids
 
 from ..dao import audit_dao, plan_dao, request_dao, task_dao
 from ..policy.ecommerce_assignment import allocation_progress, can_assign, validate_splits
@@ -17,7 +18,7 @@ from ..policy.plan_policy import validate_plan
 from ..policy.preview_policy import build
 from ..policy.write_gate import WriteGate
 from ..vo.task_vo import detail, state_options, summary
-from .queue_service import enqueue, now, still_current
+from .queue_service import enqueue, now, read_snapshot, still_current
 
 
 def require_user(actor):
@@ -31,8 +32,10 @@ def require_invoice_line(line, result, task):
 
 
 class TaskService:
-    def __init__(self, engine, account, *, queue_enabled=True, gate=None):
-        self.engine, self.account = engine, account
+    def __init__(
+        self, engine, account, *, queue_enabled=True, gate=None, tail_limit=DEFAULT_WRITEBACK_TAIL_LIMIT
+    ):
+        self.engine, self.account, self.tail_limit = engine, account, tail_limit
         self.queue_enabled = queue_enabled
         self.gate = gate or WriteGate()
 
@@ -77,7 +80,7 @@ class TaskService:
     def get(self, task_id, *, roles=()):
         with transaction(self.engine) as connection:
             task = self.require_task(connection, task_id)
-            still_current(connection, task)
+            still_current(connection, task, self.tail_limit)
             task = self.require_task(connection, task_id)
             plan = plan_dao.get(connection, task["current_plan_id"]) if task["current_plan_id"] else None
             request = request_dao.by_plan(connection, plan["id"]) if plan else None
@@ -95,8 +98,8 @@ class TaskService:
 
     def invoice(self, invoice_id, *, line=None):
         with self.engine.connect() as connection:
-            result = read_writeback_snapshot(connection, invoice_id)
             task = task_dao.current(connection, invoice_id)
+            result = read_snapshot(connection, invoice_id, task, self.tail_limit)
             require_invoice_line(line, result, task)
         return {
             "ready": result["ready"],
@@ -110,12 +113,10 @@ class TaskService:
             raise ApiError(409, "自动入队已关闭，请由管理员启用后重新检查")
         with transaction(self.engine) as connection:
             if line:
-                require_invoice_line(
-                    line,
-                    read_writeback_snapshot(connection, invoice_id),
-                    task_dao.current(connection, invoice_id),
-                )
-            enqueue(connection, invoice_id, actor, historical=True)
+                task = task_dao.current(connection, invoice_id)
+                result = read_snapshot(connection, invoice_id, task, self.tail_limit)
+                require_invoice_line(line, result, task)
+            enqueue(connection, invoice_id, actor, tail_limit=self.tail_limit, historical=True)
         return self.invoice(invoice_id, line=line)
 
     def scan(self, after_id):
@@ -124,7 +125,7 @@ class TaskService:
         with transaction(self.engine) as connection:
             ids = writeback_invoice_ids(connection, after_id)
             for invoice_id in ids:
-                enqueue(connection, invoice_id, "system", historical=True)
+                enqueue(connection, invoice_id, "system", tail_limit=self.tail_limit, historical=True)
         return ids[-1] if ids else 0
 
     def allocation_progress(self, task_id, body, actor, *, roles=()):
@@ -153,7 +154,7 @@ class TaskService:
                 raise ApiError(403, "仅已授权的采购人员或管理员可分配电商账单")
             if ecommerce != (body.billSplits is not None):
                 raise ApiError(422, "账单分配方式与任务业务端不一致")
-            if not still_current(connection, task):
+            if not still_current(connection, task, self.tail_limit):
                 invalid = True
             else:
                 previous = plan_dao.by_request(connection, task_id, str(body.requestId))
@@ -222,7 +223,8 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence, *,
         state, reason = "blocked", error.message
     else:
         historical_check = task["historical"] and task["business_line"] == "ecommerce"
-        needs_confirmation = needs_confirmation or historical_check or manual_ecommerce
+        tail = task["snapshot"].get("tail")
+        needs_confirmation = needs_confirmation or historical_check or manual_ecommerce or bool(tail)
         request_dao.add(
             connection,
             {
@@ -243,8 +245,12 @@ def save_plan(connection, task, targets, request_id, digest, actor, evidence, *,
                 if manual_ecommerce
                 else "历史电商任务，请核对原 PO 及账单预览后确认"
                 if historical_check
+                else "本次金额含票面尾差，请核对回写预览后确认"
+                if tail
                 else "账单累计已收与明细合计不一致，请核对回写预览后确认"
             )
+            if tail:
+                reason += f"（含票面尾差 {tail['amount']} 元）"
     task_dao.change(
         connection,
         task["id"],

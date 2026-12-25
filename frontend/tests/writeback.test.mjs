@@ -272,6 +272,21 @@ const task = (changes = {}) => ({
   ...changes,
 });
 
+test("含票面尾差的任务在开票明细中说明差额和审核说明", () => {
+  const plain = render(Content, { task: task(), busy: false, ...handlers });
+  assert.doesNotMatch(plain, /按尾差计入/);
+  const html = render(Content, {
+    task: task({
+      state: "needs_preview",
+      actions: { ...noActions, confirmPreview: true },
+      tail: { amount: "0.52", note: "单价四舍五入" },
+    }),
+    busy: false,
+    ...handlers,
+  });
+  assert.match(html, /票面比子采购单多 0\.52 元，已按尾差计入本次开票金额。审核说明：单价四舍五入/);
+});
+
 test("调用真实准备接口并原样发送金额、版本和幂等编号", async () => {
   const original = globalThis.fetch;
   const calls = [];

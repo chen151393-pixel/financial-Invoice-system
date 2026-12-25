@@ -121,7 +121,10 @@ def main():
             raise ValueError("请先配置业务 MySQL")
         try:
             verify_database(engine)
-            events = create_events(writeback_queue_enabled=settings.writeback_queue_enabled)
+            events = create_events(
+                writeback_queue_enabled=settings.writeback_queue_enabled,
+                writeback_tail_limit=settings.writeback_tail_limit_cny,
+            )
             results = RelationRebuildService(engine, events).rebuild(
                 record_no=args.record_no, account=args.account
             )
@@ -163,7 +166,8 @@ def main():
             raise ValueError("请先配置业务 MySQL")
         try:
             verify_database(engine)
-            print(f"已从持久台账核对 {rebuild(engine, create_events())} 条有效任务行；没有自动核实待复核占用")
+            events = create_events(writeback_tail_limit=settings.writeback_tail_limit_cny)
+            print(f"已从持久台账核对 {rebuild(engine, events)} 条有效任务行；没有自动核实待复核占用")
         finally:
             engine.dispose()
         return

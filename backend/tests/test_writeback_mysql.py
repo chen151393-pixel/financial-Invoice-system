@@ -32,7 +32,7 @@ def test_mysql_concurrent_enqueue_and_confirm(engine, prepared):
     def add():
         barrier.wait(timeout=10)
         with transaction(engine) as connection:
-            return enqueue(connection, prepared.invoice_id, USER)["taskId"]
+            return enqueue(connection, prepared.invoice_id, USER, tail_limit=0)["taskId"]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         ids = list(pool.map(lambda _: add(), range(2)))

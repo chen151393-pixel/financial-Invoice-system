@@ -12,6 +12,8 @@ from .database import business_database_url
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ECOMMERCE_SUBDIR = Path("开票资料")
+# 电商回写整票可接受的票面尾差（含税，元）
+DEFAULT_WRITEBACK_TAIL_LIMIT = Decimal("1.00")
 
 
 def _archive_subdir(key, raw):
@@ -55,6 +57,8 @@ class Settings:
     writeback_queue_enabled: bool = True
     # 默认只允许人工点击写入；开启后后台才会自动写入已就绪任务。
     writeback_auto_execute: bool = False
+    # 电商发票数量足额、票面略多时，整票可计入回写金额的尾差上限；0 为不接受。
+    writeback_tail_limit_cny: Decimal = DEFAULT_WRITEBACK_TAIL_LIMIT
     vendor_bill_writeback_script: str = ""
     vendor_bill_writeback_deploy: str = ""
     # 允许写入 NS 的供应商内部 ID；空为全部不允许，"*" 为全部允许。
@@ -161,6 +165,9 @@ def load_settings(source=None):
     review_tolerance = get("REVIEW_UNIT_PRICE_TOLERANCE_CNY", "0.10").strip()
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", review_tolerance):
         raise ValueError("REVIEW_UNIT_PRICE_TOLERANCE_CNY 须为非负人民币金额，最多两位小数")
+    tail_limit = get("WRITEBACK_TAIL_LIMIT_CNY", str(DEFAULT_WRITEBACK_TAIL_LIMIT)).strip()
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", tail_limit):
+        raise ValueError("WRITEBACK_TAIL_LIMIT_CNY 须为非负人民币金额，最多两位小数")
     fee_alert = get("SETTLEMENT_FEE_ALERT", "50").strip()
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,2})?", fee_alert):
         raise ValueError("SETTLEMENT_FEE_ALERT 须为非负金额，最多两位小数")
@@ -389,6 +396,7 @@ def load_settings(source=None):
         service_key=get("SERVICE_API_KEY"),
         business_database_url=business_url,
         review_unit_price_tolerance_cny=Decimal(review_tolerance),
+        writeback_tail_limit_cny=Decimal(tail_limit),
         settlement_hk_consignees=tuple(
             name.strip() for name in get("SETTLEMENT_HK_CONSIGNEES").split(";") if name.strip()
         ),

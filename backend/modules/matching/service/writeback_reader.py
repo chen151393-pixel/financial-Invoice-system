@@ -8,7 +8,8 @@ from ..dao import allocation_dao
 from ..policy.writeback_readiness import assess
 
 
-def read_writeback_snapshot(connection, invoice_id):
+def read_writeback_snapshot(connection, invoice_id, *, tail_limit):
+    """tail_limit：电商票面尾差上限，由调用方按配置传入；同一环境的各入口须使用同一值。"""
     invoices = read_invoices(connection, [invoice_id])
     rows = allocation_dao.by_invoices(connection, [invoice_id])
     line_ids = sorted({row["purchase_line_id"] for row in rows if row["status"] == "confirmed"})
@@ -26,6 +27,7 @@ def read_writeback_snapshot(connection, invoice_id):
         bases,
         contexts,
         unit_names(connection),
+        tail_limit=tail_limit,
     )
     result["businessLine"] = next(iter(lines)) if len(lines) == 1 else "mixed" if lines else None
     return result

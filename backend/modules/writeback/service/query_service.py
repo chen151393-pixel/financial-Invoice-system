@@ -26,7 +26,7 @@ class QueryService:
             task = self.tasks.require_task(connection, task_id)
             if task["state"] in WRITTEN_STATES:
                 raise ApiError(409, "任务已发出或完成 NS 写入，不能重新查询")
-            if still_current(connection, task):
+            if still_current(connection, task, self.tasks.tail_limit):
                 stamp = now()
                 if revision != task["revision"] or (task["lease_until"] and task["lease_until"] > stamp):
                     raise ApiError(409, "任务已变化或正在查询，请稍后刷新")
@@ -69,7 +69,7 @@ class QueryService:
         with transaction(self.tasks.engine) as connection:
             task = self.tasks.require_task(connection, task_id)
             # 租约已被取代或审核已失效：丢弃本次结果，按当前状态返回。
-            if task["lease_token"] == lease and still_current(connection, task):
+            if task["lease_token"] == lease and still_current(connection, task, self.tasks.tail_limit):
                 stamp = now()
                 state, reason, targets, basis = "blocked", failure, None, ""
                 if result:

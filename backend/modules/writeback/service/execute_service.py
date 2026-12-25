@@ -38,7 +38,7 @@ class ExecuteService:
         invalid = False
         with transaction(self.tasks.engine) as connection:
             task = self.tasks.require_task(connection, task_id)
-            if not still_current(connection, task):
+            if not still_current(connection, task, self.tasks.tail_limit):
                 invalid = True
             else:
                 if body.revision != task["revision"] or task["state"] != "needs_preview":
@@ -85,7 +85,7 @@ class ExecuteService:
                 raise ApiError(409, "任务已变化，请刷新后再写入")
             if task["state"] != "ready":
                 raise ApiError(409, "任务不是待写入状态")
-            if not still_current(connection, task):
+            if not still_current(connection, task, self.tasks.tail_limit):
                 invalid = True
             else:
                 request = self._claim(connection, task, actor)

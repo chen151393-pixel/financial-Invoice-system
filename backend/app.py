@@ -6,7 +6,7 @@ from functools import partial
 
 from fastapi import FastAPI
 
-from .core.config import load_settings
+from .core.config import DEFAULT_WRITEBACK_TAIL_LIMIT, load_settings
 from .core.database import make_business_engine
 from .core.dependencies import Owner
 from .core.events import EventBus
@@ -383,7 +383,7 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
     return app
 
 
-def create_events(*, writeback_queue_enabled=True):
+def create_events(*, writeback_queue_enabled=True, writeback_tail_limit=DEFAULT_WRITEBACK_TAIL_LIMIT):
     """关联写的订阅次序：任务生成/换版先于匹配重算，订阅方复用同一事务。"""
     events = EventBus()
     events.subscribe(LogisticsDeclarationsFetched, on_logistics_declarations_fetched)
@@ -392,7 +392,10 @@ def create_events(*, writeback_queue_enabled=True):
     from .modules.review.public import CustomsReceiptsSaved
 
     events.subscribe(CustomsReceiptsSaved, on_customs_receipts_saved)
-    events.subscribe(InvoiceMatchingChanged, partial(on_matching_changed, enabled=writeback_queue_enabled))
+    events.subscribe(
+        InvoiceMatchingChanged,
+        partial(on_matching_changed, tail_limit=writeback_tail_limit, enabled=writeback_queue_enabled),
+    )
     events.subscribe(SourceChanged, partial(on_source_changed, events=events))
     events.subscribe(PurchaseBasisInvalidated, partial(ledger_service.on_basis_invalidated, events=events))
     events.subscribe(PurchaseBasisRestored, partial(ledger_service.on_basis_restored, events=events))
@@ -421,7 +424,10 @@ def create_events(*, writeback_queue_enabled=True):
 
 
 def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invoices):
-    events = create_events(writeback_queue_enabled=settings.writeback_queue_enabled)
+    events = create_events(
+        writeback_queue_enabled=settings.writeback_queue_enabled,
+        writeback_tail_limit=settings.writeback_tail_limit_cny,
+    )
     logistics_jobs = LogisticsJobService(
         engine, LogisticsClient(settings), events, app.state.identity.require_admin
     )
@@ -673,6 +679,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
         settings.account,
         queue_enabled=settings.writeback_queue_enabled,
         gate=WriteGate(settings),
+        tail_limit=settings.writeback_tail_limit_cny,
     )
     writeback_queries = WritebackQueries(writeback_tasks, VendorBillQueryService(ns))
     writeback_executor = WritebackExecutor(writeback_tasks, ns)

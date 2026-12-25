@@ -19,12 +19,51 @@ def canonical(value):
     raise TypeError(type(value).__name__)
 
 
-def assess(invoice, allocations, bases, contexts, units):
+def accept_tail(items, confirmed, contexts, limit):
+    """票面略多于子采购单时，将尾差计入同一发票行金额最大的分配，返回 (分配, 尾差证据, 不接受原因)。
+
+    只调整回写快照，已确认分配和收票台账保持原值。仅限电商、数量已足额且匹配时写有审核说明的发票；
+    limit 为整票上限（WRITEBACK_TAIL_LIMIT_CNY），0 表示不接受尾差。其余差异（数量不符、票面少于分配等）不在此处理，由整票规则拦截。
+    """
+    if not confirmed or any(
+        (contexts.get(row["purchase_line_id"]) or {}).get("business_line") != "ecommerce" for row in confirmed
+    ):
+        return confirmed, None, ""
+    tails, notes = {}, []
+    for item in items:
+        rows = [row for row in confirmed if row["invoice_item_id"] == item["id"]]
+        if not rows or item["amount_including_tax"] is None or item["quantity"] is None:
+            return confirmed, None, ""
+        gap = item["amount_including_tax"] - sum((row["amount"] for row in rows), Decimal(0))
+        if not gap:
+            continue
+        if gap < 0 or sum((row["quantity"] for row in rows), Decimal(0)) != item["quantity"]:
+            return confirmed, None, ""
+        tails[max(rows, key=lambda row: (row["amount"], -row["id"]))["id"]] = gap
+        notes.append(next((row["review_note"] for row in rows if (row["review_note"] or "").strip()), ""))
+    if not tails:
+        return confirmed, None, ""
+    total = sum(tails.values(), Decimal(0))
+    if total > limit:
+        return confirmed, None, f"票面比已分配金额多 {total:.2f} 元，超过尾差上限 {limit:.2f} 元"
+    if not all(notes):
+        return confirmed, None, f"票面比已分配金额多 {total:.2f} 元，须在发票匹配中填写审核说明"
+    adjusted = [{**row, "amount": row["amount"] + tails.get(row["id"], Decimal(0))} for row in confirmed]
+    evidence = {
+        "amount": format(total, ".2f"),
+        "allocations": {str(key): format(value, ".2f") for key, value in tails.items()},
+        "note": "；".join(dict.fromkeys(notes)),
+    }
+    return adjusted, evidence, ""
+
+
+def assess(invoice, allocations, bases, contexts, units, *, tail_limit):
     if not invoice:
         return {"ready": False, "reason": "发票不存在"}
     active = [item for item in invoice["items"] if item["is_active"]]
     confirmed = [row for row in allocations if row["status"] == "confirmed"]
-    reason = _reason(invoice, active, allocations, confirmed, bases, contexts, units)
+    confirmed, tail, tail_issue = accept_tail(active, confirmed, contexts, tail_limit)
+    reason = _reason(invoice, active, allocations, confirmed, bases, contexts, units, tail_issue)
     if reason:
         return {"ready": False, "reason": reason}
     snapshot = {
@@ -33,6 +72,9 @@ def assess(invoice, allocations, bases, contexts, units):
         "sources": {str(row["purchase_line_id"]): contexts[row["purchase_line_id"]] for row in confirmed},
         "basisIds": {str(row["purchase_line_id"]): effective_basis(row) for row in confirmed},
     }
+    # 没有尾差时不增加字段，避免已有任务的审核指纹变化。
+    if tail:
+        snapshot["tail"] = tail
     encoded = json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=canonical)
     return {
         "ready": True,
@@ -42,7 +84,7 @@ def assess(invoice, allocations, bases, contexts, units):
     }
 
 
-def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
+def _reason(invoice, items, allocations, confirmed, bases, contexts, units, tail_issue=""):
     if invoice["status"] != "normal" or invoice["currency"] != "CNY":
         return "首期只接收正常人民币发票"
     # 2026-10-28 确认：采购税额为 0 也须登记，零税额发票照常回写；税额缺失或为负仍须核实。
@@ -68,7 +110,7 @@ def _reason(invoice, items, allocations, confirmed, bases, contexts, units):
     for item in items:
         rows = [row for row in confirmed if row["invoice_item_id"] == item["id"]]
         if sum((row["amount"] for row in rows), Decimal(0)) != item["amount_including_tax"]:
-            return "发票每一行的含税金额必须全部分配并审核通过"
+            return tail_issue or "发票每一行的含税金额必须全部分配并审核通过"
         if (
             item["quantity"] is not None
             and sum((row["quantity"] for row in rows), Decimal(0)) != item["quantity"]

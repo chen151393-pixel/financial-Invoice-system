@@ -1,4 +1,4 @@
-import { Card, CardContent, CardHeader, DataTable, Icon } from "../../../shared/components/ui";
+import { Alert, Card, CardContent, CardHeader, DataTable, Icon } from "../../../shared/components/ui";
 import { money } from "../../../shared/format/money";
 import { dateTime } from "../../../shared/format/time";
 import type { TaskDetail } from "../types";
@@ -34,6 +34,14 @@ export function AllocationDetails({ task }: { task: TaskDetail }) {
         title={task.state === "stale" && plan ? "历史冻结方案（当前不可用）" : "本次开票明细"}
         description={`发票含税 ${money(task.amount)} 元，按采购单列示`}
       />
+      {task.tail && (
+        <CardContent>
+          <Alert tone="warning">
+            票面比子采购单多 {money(task.tail.amount)} 元，已按尾差计入本次开票金额。审核说明：
+            {task.tail.note}
+          </Alert>
+        </CardContent>
+      )}
       <CardContent flush>
         <DataTable
           label="本次开票明细"

@@ -29,6 +29,8 @@ NETSUITE_WRITE_ENABLED=false
 WRITEBACK_AUTO_EXECUTE=false
 # 允许写入的 NS 供应商内部 ID，逗号分隔；留空为全部不允许，* 为全部允许
 WRITEBACK_VENDOR_ALLOWLIST=
+# 电商票面尾差上限（元/整票），0 表示不接受
+WRITEBACK_TAIL_LIMIT_CNY=1.00
 ```
 
 | 开关 | 作用 |
@@ -38,6 +40,7 @@ WRITEBACK_VENDOR_ALLOWLIST=
 | `NETSUITE_WRITE_ENABLED` | 写入总开关。关闭时任务停在“待写入 NS”，页面没有写入按钮，后台不写入。开启后允许人工写入，不会单独触发后台自动写入 |
 | `WRITEBACK_AUTO_EXECUTE` | 默认 false。后台自动回写开关，外贸与电商共用。关闭时任务停在“待写入 NS”，须人工点“回写到 NS”并确认 |
 | `WRITEBACK_VENDOR_ALLOWLIST` | 供应商白名单。不在名单内的任务同样停在“待写入 NS” |
+| `WRITEBACK_TAIL_LIMIT_CNY` | 默认 1.00。电商发票数量足额、票面多于子采购单时，整票可计入回写金额的上限（含边界，最多两位小数）；0 表示不接受。调低后，超出新上限且尚未写入的任务失效；已写入的不受影响 |
 
 写入总开关开启、写入脚本已配置且供应商在白名单内时，在任务详情页点“回写到 NS”并确认后写入。自动回写开关同时开启时，后台才会每 10 秒自动写入最多 4 个符合上述条件的“待写入 NS”任务。
 

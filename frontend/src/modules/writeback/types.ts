@@ -145,6 +145,8 @@ export interface WriteCheckResult {
 }
 export interface TaskDetail extends TaskSummary {
   invoice?: { invoice_date?: string | null };
+  // 已计入本次金额的票面尾差与匹配时的审核说明
+  tail?: { amount: string; note: string } | null;
   // 进度、开票金额与核对结论均由后端给出，页面不计算
   steps: StepItem[];
   billUsage: BillUsageLine[];

@@ -139,6 +139,8 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None, *, roles=(
         if confirm and task["business_line"] == "ecommerce"
         else None,
         "invoice": snapshot["invoice"],
+        # 票面尾差：已计入本次金额的差额与匹配时的审核说明；没有尾差为 None
+        "tail": {key: snapshot["tail"][key] for key in ("amount", "note")} if snapshot.get("tail") else None,
         "candidates": candidates_view(task),
         "plan": plan_view(task, plan, names),
         "request": request_view(task, request, names),
