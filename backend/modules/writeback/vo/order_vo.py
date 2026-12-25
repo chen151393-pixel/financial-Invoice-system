@@ -145,8 +145,11 @@ def plan_view(task, plan, names=None):
         )
         row["amount"] += Decimal(target["amount"])
     confirmed_by = plan["body"].get("confirmedBy", "")
+    confirmed_at = plan["body"].get("confirmedAt", "")
     return {
         **plan["body"],
+        # 冻结正文保存的是不带时区的 UTC 时间，展示时补 Z，不改原正文。
+        "confirmedAt": f"{confirmed_at.removesuffix('Z')}Z" if confirmed_at else "",
         "confirmedByName": (names or {}).get(confirmed_by, confirmed_by),
         "orders": [{**row, "amount": format(row["amount"], ".2f")} for row in grouped.values()],
     }

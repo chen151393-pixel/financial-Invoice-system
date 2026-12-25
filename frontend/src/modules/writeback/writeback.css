@@ -79,12 +79,26 @@
   gap: 8px;
 }
 .wb-prepare .wb-audit {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .wb-prepare .wb-audit li {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--color-input-border);
+  position: relative;
+  padding: 0 0 14px 20px;
+}
+.wb-prepare .wb-audit li:last-child {
+  padding-bottom: 0;
+}
+.wb-prepare .wb-audit li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-chart-2);
 }
 @media (max-width: 700px) {
   .wb-task-list .ui-filter-bar > .ui-field {
@@ -143,24 +157,251 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.wb-prepare .wb-po-group input[type="text"]:disabled {
-  background: var(--color-canvas);
-  color: var(--color-muted);
-}
-.wb-prepare .wb-po-group .wb-check {
+.wb-prepare .wb-po-amount {
+  display: flex;
   align-items: center;
-  cursor: pointer;
+  justify-content: flex-end;
+  gap: 8px;
 }
-
 .wb-prepare .wb-po-totals {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
+  gap: 8px 28px;
+  margin: 0;
+}
+.wb-prepare .wb-po-totals dt {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.wb-prepare .wb-po-totals dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
 }
 .wb-prepare .wb-po-error {
+  margin: 0 0 12px;
   color: var(--color-danger-text);
 }
-.wb-prepare .wb-po-group .wb-check:has(input:disabled) {
-  cursor: default;
+
+/* 详情页（2026-12-25）：状态卡在上，左侧开票金额与明细，右侧核对与记录 */
+.wb-detail {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wb-detail .wb-plan-fields > .ui-button {
+  justify-self: start;
+}
+.wb-detail .wb-status__links a {
+  color: var(--color-primary);
+  font-size: 13px;
+}
+.wb-prepare .wb-status__invoice,
+.wb-prepare .wb-status__main,
+.wb-prepare .wb-status__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 24px;
+}
+.wb-prepare .wb-status__invoice {
+  border-bottom: 1px solid var(--color-border);
+}
+.wb-prepare .wb-status__invoice h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.wb-prepare .wb-status__invoice p {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+}
+.wb-prepare .wb-status__invoice p strong {
+  color: var(--color-text);
+}
+.wb-prepare .wb-status__links,
+.wb-prepare .wb-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.wb-prepare .wb-status__main {
+  padding-block: 20px;
+}
+.wb-prepare .wb-status__message {
+  display: flex;
+  flex: 1 1 360px;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.wb-prepare .wb-status__message strong {
+  font-size: 17px;
+}
+.wb-prepare .wb-status__message p {
+  margin: 2px 0 0;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.wb-prepare .wb-status__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-inactive-surface);
+  color: var(--color-inactive-text);
+  font-size: 20px;
+}
+.wb-prepare .wb-status__icon[data-tone="info"] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.wb-prepare .wb-status__icon[data-tone="warning"] {
+  background: var(--color-warning-surface);
+  color: var(--color-feedback);
+}
+.wb-prepare .wb-status__icon[data-tone="success"] {
+  background: var(--color-success-surface);
+  color: var(--color-success-text);
+}
+.wb-prepare .wb-status__icon[data-tone="danger"] {
+  background: var(--color-danger-surface);
+  color: var(--color-danger-text);
+}
+.wb-prepare .wb-status__confirm {
+  border-top: 1px solid var(--color-border);
+}
+.wb-prepare .wb-status__note {
+  margin: 0;
+  padding: 0 24px 16px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.wb-prepare .wb-status__steps {
+  padding: 16px 12px;
+  border-top: 1px solid var(--color-border);
+}
+.wb-prepare .wb-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--space-layout);
+}
+.wb-prepare .wb-columns__main,
+.wb-prepare .wb-columns__side {
+  display: grid;
+  gap: var(--space-layout);
+  min-width: 0;
+}
+.wb-prepare .wb-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 20px;
+  margin: 0 0 20px;
+}
+.wb-prepare .wb-figures dt {
+  color: var(--color-muted);
+}
+.wb-prepare .wb-figures dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.wb-prepare .wb-figures [data-field="billed"] dd:not(.wb-figures__note) {
+  color: var(--color-primary-strong);
+}
+.wb-prepare .wb-figures dd.wb-figures__note {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.wb-prepare .wb-figures dd.wb-figures__note[data-failed] {
+  color: var(--color-danger-text);
+}
+.wb-prepare .wb-usage-notes {
+  display: grid;
+  gap: 12px;
+  padding-top: 0;
+}
+.wb-prepare .wb-usage-notes p {
+  margin: 0;
+  font-size: 12px;
+}
+.wb-prepare .ui-card__content--flush + .wb-usage-notes {
+  padding-top: 14px;
+}
+.wb-prepare .ui-table .wb-secondary,
+.wb-prepare .wb-audit .wb-secondary,
+.wb-prepare .wb-checks .wb-secondary {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.wb-prepare .wb-basis summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  cursor: pointer;
+  list-style: none;
+}
+.wb-prepare .wb-basis summary::-webkit-details-marker {
+  display: none;
+}
+.wb-prepare .wb-basis[open] summary .ui-icon {
+  transform: rotate(90deg);
+}
+.wb-prepare .wb-basis__body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 20px 20px;
+}
+.wb-prepare .wb-basis__body > div {
+  min-width: 0;
+}
+.wb-prepare .wb-basis__body p,
+.wb-prepare .wb-basis__body ul {
+  margin: 0;
+}
+.wb-prepare .wb-basis__body ul,
+.wb-prepare .wb-guide,
+.wb-prepare .wb-dialog-list {
+  padding-left: 20px;
+}
+.wb-prepare .wb-checks,
+.wb-prepare .wb-guide {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.wb-prepare .wb-checks {
+  padding: 0;
+  list-style: none;
+}
+.wb-prepare .wb-checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.wb-prepare .wb-checks .ui-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--color-success-text);
+  font-size: 16px;
+}
+.wb-prepare .wb-checks [data-passed="false"] .ui-icon {
+  color: var(--color-feedback);
+}
+@media (max-width: 1100px) {
+  .wb-prepare .wb-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

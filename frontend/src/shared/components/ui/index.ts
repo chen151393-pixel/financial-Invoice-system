@@ -16,6 +16,7 @@ export { Icon, type IconName } from "./Icon";
 export { MetricCard, MetricGrid, type MetricDelta } from "./MetricCard";
 export { Progress } from "./Progress";
 export { ProgressRing } from "./ProgressRing";
+export { SegmentBar, type BarSegment } from "./SegmentBar";
 export { Segmented } from "./Segmented";
 export { StatCard, StatGrid, type StatTone } from "./StatCard";
 export { Alert, EmptyState, ErrorState, Skeleton } from "./States";

@@ -1,4 +1,4 @@
-import type { BusinessAvailability, BusinessLine } from "../../shared/components/ui";
+import type { BusinessAvailability, BusinessLine, StepItem } from "../../shared/components/ui";
 
 export interface TaskSummary {
   businessLine?: "trade" | "ecommerce";
@@ -59,6 +59,9 @@ export interface Bill {
   subPurchaseOrderNo: string;
   subsidiaryName: string;
   currency: string;
+  // 账单金额、已开票与剩余开票金额，均为查询 NS 时的后端字符串
+  totalInvoiceAmount: string;
+  receivedInvoiceAmount: string;
   availableInvoiceAmount: string;
   issues: string[];
 }
@@ -112,7 +115,40 @@ export interface Plan {
   confirmedByName?: string;
   confirmedAt: string;
 }
+export interface BillAmounts {
+  billed: string;
+  remaining: string;
+}
+export interface BillUsageLine {
+  billId: string;
+  billNumber: string;
+  purchaseOrderNo: string;
+  subsidiaryName: string;
+  total: string;
+  amount: string;
+  before: BillAmounts;
+  after: BillAmounts;
+  // 结果待核实时为空串，页面显示“待核实”，不推断 NS 现值
+  current: BillAmounts;
+  beforePercent: string;
+  amountPercent: string;
+  consistent: boolean;
+  detailsTotal: string;
+  difference: string;
+  result: "pending" | "executing" | "not_written" | "updated" | "not_updated" | "unknown";
+  resultLabel: string;
+}
+export interface WriteCheckResult {
+  passed: boolean;
+  summary: string;
+  items: { key: string; label: string; passed: boolean; reason: string }[];
+}
 export interface TaskDetail extends TaskSummary {
+  invoice?: { invoice_date?: string | null };
+  // 进度、开票金额与核对结论均由后端给出，页面不计算
+  steps: StepItem[];
+  billUsage: BillUsageLine[];
+  checks: WriteCheckResult | null;
   allocations: SourceAllocation[];
   orders: SourceOrder[];
   allocationProgress?: AllocationProgress | null;

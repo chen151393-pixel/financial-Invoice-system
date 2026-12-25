@@ -11,6 +11,7 @@ from ..policy.registration_policy import require_clear_registration
 from ..policy.repair_policy import repair_allowed
 from ..policy.state_policy import WRITTEN_STATES, stuck
 from .order_vo import candidates_view, orders, parent_identity, parent_orders, plan_view, preview_view
+from .progress_vo import bill_usage, checks, steps
 
 LABELS = {
     "queued": "待匹配账单",
@@ -26,6 +27,11 @@ LABELS = {
     "blocked": "待处理",
     "stale": "审核已失效",
 }
+
+
+def iso(value):
+    # 库内统一存 UTC，明确带 Z，页面按北京时间显示。
+    return value.isoformat() + "Z" if value else None
 
 
 def state_options(by_state):
@@ -64,13 +70,9 @@ def summary(task, gate):
         "reason": task["reason"],
         "revision": task["revision"],
         "historical": task["historical"],
-        "updatedAt": task["updated_at"].isoformat(),
+        "updatedAt": iso(task["updated_at"]),
         "writeback": writeback(task, gate),
     }
-
-
-def iso(value):
-    return value.isoformat() if value else None
 
 
 def request_view(task, request, names=None):
@@ -140,13 +142,16 @@ def detail(task, plan, request, audit, busy, gate, stamp, names=None, *, roles=(
         "candidates": candidates_view(task),
         "plan": plan_view(task, plan, names),
         "request": request_view(task, request, names),
+        "steps": steps(task, request, capability),
+        "billUsage": bill_usage(task, request),
+        "checks": checks(task, request, plan_issue),
         "audit": [
             {
                 "action": a["action"],
                 "actor": a["actor"],
                 "actorName": names.get(a["actor"], a["actor"]),
                 "detail": a["detail"],
-                "at": a["created_at"].isoformat(),
+                "at": iso(a["created_at"]),
             }
             for a in audit
         ],

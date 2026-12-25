@@ -478,6 +478,50 @@ button.ui-metric:focus-visible {
   background: var(--ui-progress);
 }
 
+/* SegmentBar：总量内的分段占比，未占用部分为浅灰底 */
+.ui-segment-bar {
+  display: grid;
+  gap: 10px;
+}
+.ui-segment-bar__track {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-table-heading);
+}
+.ui-segment-bar__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-segment-bar__legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ui-segment-bar__key {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.ui-segment-bar [data-tone="strong"] {
+  background: var(--color-chart-1);
+}
+.ui-segment-bar [data-tone="soft"] {
+  background: var(--color-chart-2);
+}
+.ui-segment-bar [data-tone="rest"] {
+  background: var(--color-table-heading);
+  box-shadow: inset 0 0 0 1px var(--color-input-border);
+}
+
 /* Stepper */
 .ui-stepper {
   display: grid;
@@ -531,6 +575,16 @@ button.ui-metric:focus-visible {
   background: var(--color-surface);
   color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+/* 需要处理：停在该节点，等待人工核实 */
+.ui-stepper [data-state="attention"] .ui-stepper__dot {
+  border-color: var(--color-danger-text);
+  background: var(--color-danger-text);
+  color: var(--color-surface);
+}
+.ui-stepper [data-state="attention"] .ui-stepper__label {
+  color: var(--color-danger-text);
+  font-weight: 600;
 }
 /* 已跳过：流程已越过但事实未发生，虚线圈弱化显示 */
 .ui-stepper [data-state="skipped"] .ui-stepper__dot {

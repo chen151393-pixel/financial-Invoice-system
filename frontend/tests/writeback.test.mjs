@@ -174,6 +174,32 @@ const request = (changes = {}) => ({
   finishedAt: null,
   ...changes,
 });
+// 与后端 billUsage 契约一致：金额、占比与逐张结果都由后端给出。
+const usage = (changes = {}) => ({
+  billId: "9",
+  billNumber: "TEST-BILL",
+  purchaseOrderNo: "PO-1",
+  subsidiaryName: "上海毅鑫实业有限公司",
+  total: "1000.00",
+  amount: "100.50",
+  before: { billed: "30.00", remaining: "970.00" },
+  after: { billed: "130.50", remaining: "869.50" },
+  current: { billed: "30.00", remaining: "970.00" },
+  beforePercent: "3.00",
+  amountPercent: "10.05",
+  consistent: true,
+  detailsTotal: "30.00",
+  difference: "0.00",
+  result: "pending",
+  resultLabel: "待写入",
+  ...changes,
+});
+const steps = [
+  { key: "approved", label: "发票比对通过", state: "done", description: "已生成回写任务" },
+  { key: "query", label: "查询 NS 账单", state: "done", description: "查到 1 张账单" },
+  { key: "match", label: "匹配账单与金额", state: "current", description: "待人工确认" },
+  { key: "write", label: "写入 NS", state: "waiting", description: "" },
+];
 const handlers = {
   onRefresh() {},
   onConfirm() {},
@@ -226,6 +252,8 @@ const task = (changes = {}) => ({
             subPurchaseOrderNo: "",
             subsidiaryName: "上海毅鑫实业有限公司",
             currency: "CNY",
+            totalInvoiceAmount: "1200.00",
+            receivedInvoiceAmount: "200.00",
             availableInvoiceAmount: "1000.00",
             issues: ["缺少子采购关联"],
           },
@@ -235,6 +263,9 @@ const task = (changes = {}) => ({
   },
   plan: null,
   request: null,
+  steps,
+  billUsage: [],
+  checks: null,
   actions: { ...noActions, refresh: true, confirm: true },
   querying: false,
   audit: [],
@@ -323,8 +354,10 @@ test("候选、历史风险与不写入状态明确展示", () => {
   assert.match(html, /NS 账单未填子采购单/);
   assert.match(html, /<td[^>]*>PO-1<\/td>/);
   assert.match(html, /TEST-BILL · 上海毅鑫实业有限公司/);
+  // 查询结果直接给出账单金额、已开票与剩余开票金额
+  for (const value of ["1,200.00", "200.00", "1,000.00 CNY"]) assert.ok(html.includes(value));
   assert.doesNotMatch(html, /母采购 ID|子采购 ID|子公司 ID|子公司 1</);
-  assert.match(html, /确认并冻结方案/);
+  assert.match(html, /type="submit"[^>]*>确认账单归属/);
   assert.doesNotMatch(html, /确认执行|模拟成功|执行回写/);
 });
 
@@ -352,7 +385,7 @@ test("查询发现同号登记时展示已有记录并隐藏确认与写入入�
   assert.match(html, /7001/);
   assert.match(html, /TEST-INVOICE/);
   assert.match(html, /2026-10-30/);
-  assert.doesNotMatch(html, /确认并冻结方案|回写到 NS/);
+  assert.doesNotMatch(html, /type="submit"|回写到 NS/);
 });
 
 test("失效任务保留历史方案，隐藏确认入口", () => {
@@ -374,7 +407,7 @@ test("失效任务保留历史方案，隐藏确认入口", () => {
   });
   assert.match(html, /历史冻结方案（当前不可用）/);
   assert.match(html, /原归属凭据/);
-  assert.doesNotMatch(html, /确认并冻结方案/);
+  assert.doesNotMatch(html, /type="submit"/);
 });
 
 test("归属核实依据选填，处理记录与方案显示飞书人员姓名", () => {
@@ -440,15 +473,17 @@ test("累计与明细不一致时展示预览差额，确认前没有回写按�
       stateLabel: "待确认回写预览",
       request: request(),
       actions: { ...noActions, confirmPreview: true },
+      billUsage: [usage({ consistent: false, detailsTotal: "20.00", difference: "10.00" })],
     }),
     busy: false,
     ...handlers,
   });
-  assert.match(html, /NS 回写预览/);
-  assert.match(html, /130.50/);
-  assert.match(html, /<td[^>]*>PO-1<\/td>/);
-  assert.match(html, /不一致，差额 10.00 元/);
-  assert.match(html, /确认回写预览/);
+  assert.match(html, /写入后变为 130.50/);
+  assert.match(html, /母采购单 PO-1/);
+  assert.match(html, /累计与明细不一致/);
+  assert.match(html, /明细合计 20.00 元，差额 10.00 元/);
+  // 未勾选核对前不能确认金额
+  assert.match(html, /disabled=""[^>]*>确认金额/);
   assert.doesNotMatch(html, /回写到 NS/);
 });
 
@@ -506,11 +541,14 @@ test("部分完成只能标记已登记；结果不明可标记未写入，均�
       busy: false,
       ...handlers,
     });
+  // 部分写入从状态卡打开弹窗核实；结果不明时表单直接展开。
   const partial = view("partial", false);
-  assert.match(partial, /核实 NS 写入结果/);
-  assert.match(partial, /NS 供应商发票记录 ID：7001/);
+  assert.match(partial, />已在 NS 手工补齐</);
+  assert.match(partial, /发票记录 7001 已在 NS 建成/);
+  assert.doesNotMatch(partial, /type="radio"/);
   assert.doesNotMatch(partial, /NS 没有任何写入/);
   const unknown = view("unknown", true);
+  assert.match(unknown, /核实 NS 写入结果/);
   assert.match(unknown, /NS 没有任何写入，可重新写入/);
   assert.doesNotMatch(unknown, /重试|回写到 NS/);
 });
@@ -529,16 +567,15 @@ test("部分写入可补写账单：后端允许时按钮可用，不允许时�
       ...handlers,
     });
   const allowed = view("partial", { allowed: true, reason: "可补写账单" });
-  assert.match(allowed, /补写 NS 账单/);
+  assert.match(allowed, />补写账单</);
   assert.match(allowed, /发票记录 7001 已在 NS 建成/);
   assert.doesNotMatch(allowed, /disabled=""[^>]*>补写账单/);
-  // 两种方式并存：点“补写账单”，或在 NS 手工补齐后用原有表单标记“NS 已完整登记”
-  assert.match(allowed, /核实 NS 写入结果/);
-  assert.match(allowed, /NS 已完整登记/);
+  // 两种方式并存：点“补写账单”，或在 NS 手工补齐后填写依据标记完成
+  assert.match(allowed, />已在 NS 手工补齐</);
   const closed = view("partial", { allowed: false, reason: "NS 写入开关未开启，方案停在待写入" });
   assert.match(closed, /disabled=""[^>]*>补写账单/);
   assert.match(closed, /暂不能补写：NS 写入开关未开启/);
-  assert.doesNotMatch(view("unknown", { allowed: false, reason: "" }), /补写 NS 账单/);
+  assert.doesNotMatch(view("unknown", { allowed: false, reason: "" }), />补写账单</);
 });
 
 test("补写账单只发送任务版本，不发送金额或账单", async (t) => {
@@ -585,10 +622,10 @@ test("电商详情同时展示马帮原单和 NS 母采购单，拦截状态不�
   assert.match(html, /POE20260828065/);
   assert.match(html, /按马帮原 PO 核对/);
   assert.match(html, /可用账单额度不足/);
-  assert.doesNotMatch(html, /确认并冻结方案|NS 账单未填子采购单/);
+  assert.doesNotMatch(html, /type="submit"|NS 账单未填子采购单/);
 });
 
-test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提交", async () => {
+test("电商按原 PO 列出可用账单及三项金额，本次金额按字符串原样提交", async () => {
   const current = task({ businessLine: "ecommerce" });
   const order = current.orders[0];
   order.subPurchaseOrderId = "EC-1:PO-1";
@@ -599,12 +636,13 @@ test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提�
     { ...list[0], billId: "11", billNumber: "不可选账单" },
   );
   const html = render(Form, { task: current, busy: false, ...handlers });
-  assert.match(html, /按原 PO 分配账单/);
-  assert.match(html, /应分 100.50 元/);
-  assert.match(html, /选择 TEST-BILL/);
-  assert.match(html, /选择 另一张账单/);
+  assert.match(html, /本次应开票<\/dt><dd>100.50/);
+  for (const header of ["账单金额", "已开票金额", "剩余开票金额", "本次开票金额"])
+    assert.match(html, new RegExp(`${header}（元）`));
+  assert.match(html, /TEST-BILL 本次开票金额/);
+  assert.match(html, /另一张账单 本次开票金额/);
   assert.doesNotMatch(html, /不可选账单/);
-  assert.match(html, /确认分配并生成预览/);
+  assert.match(html, /disabled=""[^>]*>下一步：核对金额/);
   const original = globalThis.fetch;
   const submitted = [];
   globalThis.fetch = async (url, options) => {
@@ -629,7 +667,7 @@ test("电商按合同和 PO 列出可勾选账单，金额按字符串原样提�
   }
 });
 
-test("电商混合分配按原 PO 展示后端核算结果，唯一账单已勾选并锁定", async (t) => {
+test("电商混合分配按原 PO 展示后端核算结果，唯一账单只读且排在后面", async (t) => {
   const current = task({ businessLine: "ecommerce" });
   const first = current.orders[0];
   first.eligibleBillIds = ["9", "10"];
@@ -663,11 +701,13 @@ test("电商混合分配按原 PO 展示后端核算结果，唯一账单已勾�
     ],
   };
   const html = render(Form, { task: current, busy: false, ...handlers });
-  assert.match(html, /已分 50.00 元/);
-  assert.match(html, /剩余 50.50 元/);
+  assert.match(html, /已分配<\/dt><dd>50.00/);
+  assert.match(html, /待分配<\/dt><dd>50.50/);
   assert.match(html, /自动匹配/);
-  assert.match(html, /<input[^>]*选择 唯一账单[^>]*disabled[^>]*checked/);
-  assert.match(html, /<input[^>]*唯一账单 分配金额[^>]*disabled[^>]*value="110044.00"/);
+  assert.match(html, /唯一账单/);
+  assert.match(html, /110,044.00/);
+  assert.doesNotMatch(html, /唯一账单 本次开票金额/);
+  assert.ok(html.indexOf("母采购单 PO-1") < html.indexOf("母采购单 PO-2"));
   const lines = [{ orderKey: "200", billId: "9", amount: "50.00" }];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, "/api/writeback/tasks/1/allocation-progress");
@@ -675,4 +715,94 @@ test("电商混合分配按原 PO 展示后端核算结果，唯一账单已勾�
     return Response.json(current.allocationProgress);
   });
   assert.deepEqual(await api.allocationProgress("1", 3, lines), current.allocationProgress);
+});
+
+test("单张账单直接显示账单金额、已开票与剩余开票金额，写入后更新", () => {
+  const view = (changes, bill) =>
+    render(Content, {
+      task: task({
+        actions: noActions,
+        request: request({ needsConfirmation: false }),
+        ...changes,
+        billUsage: [bill],
+      }),
+      busy: false,
+      ...handlers,
+    });
+  const ready = view({ state: "ready", writeback: { allowed: true, reason: "可写入 NS" } }, usage());
+  assert.match(ready, /等你确认，尚未写入 NS/);
+  assert.match(ready, /账单金额<\/dt><dd>1,000.00/);
+  assert.match(ready, /已开票金额<\/dt><dd>30.00/);
+  assert.match(ready, /剩余开票金额<\/dt><dd>970.00/);
+  assert.match(ready, /写入后变为 869.50/);
+  const written = usage({ result: "updated", resultLabel: "已更新" });
+  const done = view(
+    { state: "applied", reason: "NS 已登记，发票记录 ID 7001" },
+    { ...written, current: written.after },
+  );
+  assert.match(done, /已开票金额<\/dt><dd>130.50/);
+  assert.match(done, /剩余开票金额<\/dt><dd>869.50/);
+  assert.match(done, /本次增加 100.50/);
+  // 结果不明时不推断 NS 现值，只给出应有金额。
+  const unknown = view(
+    { state: "unknown" },
+    usage({ result: "unknown", resultLabel: "待核实", current: { billed: "", remaining: "" } }),
+  );
+  assert.match(unknown, /已开票金额<\/dt><dd>待核实/);
+  assert.match(unknown, /应为 130.50/);
+});
+
+test("多张账单逐行标明写入结果，核对清单与进度按后端结论展示", () => {
+  const html = render(Content, {
+    task: task({
+      state: "partial",
+      actions: { ...noActions, resolve: true, repair: true },
+      request: request({ state: "partial", nsRecordId: "7001", needsConfirmation: false }),
+      steps: steps.map((step) =>
+        step.key === "write" ? { ...step, state: "attention", description: "只写入了一部分" } : step,
+      ),
+      billUsage: [
+        usage({ result: "updated", resultLabel: "已更新" }),
+        usage({ billId: "10", billNumber: "第二张", result: "not_updated", resultLabel: "未更新" }),
+      ],
+      checks: {
+        passed: false,
+        summary: "1 项须核对",
+        items: [
+          { key: "capacity", label: "账单剩余开票金额足够", passed: true, reason: "" },
+          { key: "registration", label: "NS 没有同号发票", passed: false, reason: "尚未完成核对" },
+        ],
+      },
+    }),
+    busy: false,
+    ...handlers,
+  });
+  assert.match(html, /2 张账单的开票情况/);
+  assert.match(html, /已更新/);
+  assert.match(html, /未更新/);
+  assert.match(html, /1 项须核对/);
+  assert.match(html, /尚未完成核对/);
+  assert.match(html, /data-state="attention" aria-current="step"/);
+  assert.match(html, /需要处理/);
+});
+
+test("后端 UTC 时间按北京时间显示", () => {
+  const html = render(Content, {
+    task: task({
+      actions: noActions,
+      audit: [
+        {
+          action: "write_finished",
+          actor: "system",
+          actorName: "系统",
+          detail: {},
+          at: "2026-12-25T04:01:35.980746Z",
+        },
+      ],
+    }),
+    busy: false,
+    ...handlers,
+  });
+  assert.match(html, /2026-12-25 12:01/);
+  assert.doesNotMatch(html, /T04:01/);
 });

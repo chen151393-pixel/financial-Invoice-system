@@ -29,10 +29,10 @@ export function PlanForm({
   return (
     <Card>
       <CardHeader
-        title={ecommerce ? "按原 PO 分配账单" : "确认账单分配"}
+        title={ecommerce ? "分配本次开票金额" : "确认账单归属"}
         description={
           ecommerce
-            ? "唯一可用账单已自动匹配。其余原 PO 可选一张或多张账单，各自分配金额须与应分金额一致。"
+            ? "填写每张账单本次开多少，同一母采购单的合计须等于本次应开票金额。只有一张可用账单的已自动匹配。"
             : "每张子采购单选择一张账单；同一账单的金额汇总回写。"
         }
       />
@@ -142,7 +142,7 @@ export function PlanForm({
                 onChange={(e) => setConfirmed(e.target.checked)}
               />
               {ecommerce
-                ? "已核对采购抬头、原 PO、对应账单和各张分配金额"
+                ? "已核对采购抬头、母采购单、对应账单和各张本次开票金额"
                 : "已核实票面购买方对应的实际 NS 子公司，以及各账单和子采购的归属"}
             </label>
             {ecommerce && progress.error && (
@@ -160,7 +160,7 @@ export function PlanForm({
             )}
             {error && <Alert title="操作未完成">{error}</Alert>}
             <Button variant="primary" type="submit" disabled={!canSubmit}>
-              {ecommerce ? "确认分配并生成预览" : "确认并冻结方案"}
+              {ecommerce ? "下一步：核对金额" : "确认账单归属"}
             </Button>
           </fieldset>
         </form>
