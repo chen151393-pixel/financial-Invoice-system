@@ -23,6 +23,7 @@ export interface ApprovalProgress {
   reason: string;
   nextStep: "finance" | "customs" | "both" | "import" | "tasks" | "details";
   linked?: boolean;
+  supplement?: boolean;
   taskIds: string[];
 }
 

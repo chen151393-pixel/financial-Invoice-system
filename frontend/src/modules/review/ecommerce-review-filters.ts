@@ -5,6 +5,7 @@ export const ecommerceReviewLabels: Record<EcommerceReviewStatus, string> = {
   waiting_review: "待审核报关单",
   waiting_customs: "待海关审核",
   waiting_finance: "待财务审核",
+  finance_supplement: "历史单审待补审",
   anomaly: "异常报关单",
   unit_mismatch: "单位不一致",
   auto: "可自动审核通过",
