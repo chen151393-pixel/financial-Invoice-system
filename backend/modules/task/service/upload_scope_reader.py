@@ -36,11 +36,17 @@ def upload_targets(connection, scope, line, *, queued=False, lock=False):
         raise ApiError(409, basis_guard.SUPERSEDED)
     line = anchor["business_line"]
     ids = sorted(map(int, scope.memberIds or [scope.taskId]))
+    # 先前上传的回签可能令原成员完结，仍按打开详情时的成员办理；后来加入的任务不带入。
+    rows = task_dao.by_ids(connection, ids, lock=lock)
     if scope.memberIds and not queued:
-        rows = supplier_task_dao.by_anchor(connection, anchor_id, completed=scope.completed, lock=lock)
-    else:
-        # 同批前一份回签可能令任务完结；不可因此把后来加入的同供应商任务带入队列。
-        rows = task_dao.by_ids(connection, ids, lock=lock)
+        current = supplier_task_dao.by_anchor(connection, anchor_id, completed=scope.completed, lock=lock)
+        if scope.completed:
+            joined = [r["id"] for r in current] != ids
+        else:
+            # 进行中成员全部完结后，by_anchor 会改为返回历史完成任务，不算新增成员。
+            joined = any(r["status"] != "completed" and r["id"] not in ids for r in current)
+        if joined:
+            raise ApiError(409, STALE)
     if [r["id"] for r in rows] != ids or any(
         r["status"] == "superseded" or supplier_task_dao.identity(r) != supplier_task_dao.identity(anchor)
         for r in rows

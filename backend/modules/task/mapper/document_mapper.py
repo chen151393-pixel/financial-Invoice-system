@@ -1,6 +1,11 @@
 """报关资料、回签合同与资料齐全情况的展示转换，不读取数据库。"""
 
-from ..policy.document_policy import DECLARATION_DOCUMENT_LABELS, missing_documents, revoke_block
+from ..policy.document_policy import (
+    DECLARATION_DOCUMENT_LABELS,
+    linked_revoke_block,
+    missing_documents,
+    revoke_block,
+)
 from ..vo.capability import Capability
 from ..vo.task_vo import ArchivedFile, DeclarationDocument, SignedContract, TaskCompletion
 from .task_mapper import iso
@@ -45,11 +50,14 @@ def declaration_documents(rows, task, unavailable):
     return result
 
 
-def signed_contracts(order_ids, rows, names, task, basis_reason):
+def signed_contracts(order_ids, rows, names, task, basis_reason, linked):
+    """linked：{子采购单 ID: [(关联任务 ID, 不能撤销的原因)]}，与撤销接口使用同一规则。"""
     result = []
     for order_id in order_ids:
         row = rows.get(order_id)
-        block = revoke_block(task, row, basis_reason)
+        block = revoke_block(task, row, basis_reason) or linked_revoke_block(
+            task["id"], linked.get(order_id, [])
+        )
         result.append(
             SignedContract(
                 taskId=str(task["id"]),

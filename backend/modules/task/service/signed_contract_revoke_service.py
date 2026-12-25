@@ -8,7 +8,7 @@ from backend.core.errors import ApiError
 from backend.core.write_lock import transaction
 
 from ..dao import event_dao, signed_contract_dao, task_dao, task_line_dao
-from ..policy.document_policy import revoke_block
+from ..policy.document_policy import linked_revoke_block, revoke_block
 from ..vo.signed_contract_vo import SignedRevokeResult
 from . import basis_guard
 from .progress_service import refresh_tasks
@@ -64,10 +64,15 @@ class SignedContractRevokeService:
         contract = signed_contract_dao.latest(connection, order_id, lock=True)
         if not contract or not contract["active"] or str(contract["id"]) != body.contractId:
             raise ApiError(409, STALE)
-        for task in tasks:
-            block = revoke_block(task, contract, basis_guard.reason(connection, task["id"]))
-            if block:
-                raise ApiError(409, block)
+        block = linked_revoke_block(
+            task_id,
+            [
+                (task["id"], revoke_block(task, contract, basis_guard.reason(connection, task["id"])))
+                for task in tasks
+            ],
+        )
+        if block:
+            raise ApiError(409, block)
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         if signed_contract_dao.revoke(connection, contract["id"], now) != 1:

@@ -95,6 +95,23 @@ def current_ids_by_orders(connection, order_ids):
     return sorted(connection.execute(query).scalars())
 
 
+def current_by_orders(connection, order_ids):
+    """{子采购单 ID: [未被替代的任务]}；回签按子采购单共享，撤销须核对全部关联任务。"""
+    if not order_ids:
+        return {}
+    pairs = connection.execute(
+        select(task_lines.c.purchase_order_id, task_lines.c.task_id)
+        .distinct()
+        .join(tasks, tasks.c.id == task_lines.c.task_id)
+        .where(task_lines.c.purchase_order_id.in_(order_ids), tasks.c.status != "superseded")
+    ).all()
+    rows = {row["id"]: row for row in by_ids(connection, sorted({pair.task_id for pair in pairs}))}
+    result = {}
+    for order_id, task_id in sorted(map(tuple, pairs)):
+        result.setdefault(order_id, []).append(rows[task_id])
+    return result
+
+
 def set_status(connection, task_id, status, now, *, completed_at=None):
     connection.execute(
         update(tasks)

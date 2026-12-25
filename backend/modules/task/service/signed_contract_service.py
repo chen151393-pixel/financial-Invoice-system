@@ -28,6 +28,8 @@ from .progress_service import refresh_tasks
 from .upload_scope_reader import STALE, upload_targets
 
 MAX_BYTES = 10 * 1024 * 1024
+# 单号后紧跟数字或「-数字」可能是尚未同步的更长单号，不猜测；只放行 -YYYYMMDD 日期后缀。
+LONGER_NUMBER = r"(?![0-9]|-(?!20[0-9]{6}(?![0-9]))[0-9])"
 SIGNATURES = ((b"%PDF-", ".pdf"), (b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png"))
 
 
@@ -60,9 +62,21 @@ class SignedContractService:
             content = base64.b64decode(item.content, validate=True)
         except (ValueError, binascii.Error):
             return SignedUploadItem(**result, status="failed", reason="文件内容无法读取，请重新选择文件")
-        return self.process_content(
-            item.filename, content, item.orderNo, actor, max_bytes=MAX_BYTES, line=line, queued_scope=scope
-        )
+        try:
+            return self.process_content(
+                item.filename,
+                content,
+                item.orderNo,
+                actor,
+                max_bytes=MAX_BYTES,
+                line=line,
+                queued_scope=scope,
+            )
+        except ApiError as error:
+            # 单个文件的范围或版本冲突不能掩盖同批已保存的结果。
+            if error.status != 409:
+                raise
+            return SignedUploadItem(**result, status="failed", reason=error.message)
 
     def process_content(
         self, filename, content, order_no, actor, *, max_bytes=MAX_FILE_BYTES, line=None, queued_scope=None
@@ -88,7 +102,11 @@ class SignedContractService:
         options = {"order_ids": sorted(targets.orders)} if targets else {}
         stem = PurePath(filename).stem
         orders = (
-            self.directory.orders_by_number(order_no, **options) if order_no else self._match(stem, **options)
+            self.directory.orders_by_number(order_no, **options)
+            if order_no
+            else self._match_scoped(stem, targets)
+            if targets
+            else self._match(stem)
         )
         if line:
             orders = [row for row in orders if row.get("business_line") == line]
@@ -134,18 +152,23 @@ class SignedContractService:
             if name in (row["supplier_name"], supplier_filename_name(row["supplier_name"]))
         ]
 
-    def _match(self, stem, **options):
+    def _match_scoped(self, stem, targets):
+        """范围内的单号须独立出现；先用全部有效单号排除范围外的更长单号，再核对后缀。"""
+        found = self.directory.orders_in_text(stem)
+        numbers = sorted({row["order_no"] for row in found}, key=len, reverse=True)
+
+        def standalone(number):
+            text = stem
+            for other in numbers:
+                if other != number and number in other:
+                    text = text.replace(other, "\0")
+            return re.search(r"(?<![A-Za-z0-9])" + re.escape(number) + LONGER_NUMBER, text)
+
+        return [row for row in found if targets.contains(row["id"], row) and standalone(row["order_no"])]
+
+    def _match(self, stem):
         """文件名中出现的子采购单号；一个单号包含另一个时取较长者（如 X-1 与 X-10）。"""
-        found = self.directory.orders_in_text(stem, **options)
-        if options:
-            # 范围外的长单号不会出现在候选中，不能把 SUB-2001 误认成当前的 SUB-200。
-            found = [
-                row
-                for row in found
-                if re.search(
-                    r"(?<![A-Za-z0-9])" + re.escape(row["order_no"]) + r"(?![A-Za-z0-9]|-[0-9])", stem
-                )
-            ]
+        found = self.directory.orders_in_text(stem)
         return [
             order
             for order in found
@@ -247,6 +270,6 @@ class SignedContractService:
         return SignedUploadItem(
             **result,
             status="conflict",
-            reason="该子采购单已上传过不同的回签合同，未覆盖；如需更换请联系管理员核对",
+            reason="该子采购单已上传过不同的回签合同，未覆盖；如需更换，请先在未完结的任务详情中撤销上传，再重新上传",
             archivePath=existing["archive_path"],
         )

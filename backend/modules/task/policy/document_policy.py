@@ -21,6 +21,16 @@ def revoke_block(task, contract, basis_reason):
     return basis_reason
 
 
+def linked_revoke_block(task_id, linked):
+    """linked：[(任务 ID, 不能撤销的原因)]；本任务的原因优先，其他关联任务的原因标明来源。"""
+    blocks = [(key, reason) for key, reason in linked if reason]
+    own = next((reason for key, reason in blocks if key == task_id), "")
+    if own or not blocks:
+        return own
+    key, reason = blocks[0]
+    return f"该子采购单还关联任务 #{key}：{reason}"
+
+
 def missing_documents(order_ids, archived_contracts, declaration_rows, signed_orders, business_line="trade"):
     """返回尚未到齐的资料名称列表；为空表示资料齐全。
 

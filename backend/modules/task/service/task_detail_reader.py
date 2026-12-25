@@ -13,12 +13,30 @@ from ..dao import (
     notification_dao,
     notification_delivery_dao,
     signed_contract_dao,
+    task_dao,
     task_line_dao,
 )
 from ..policy.delivery_policy import ACTIVE
+from ..policy.document_policy import revoke_block
 from .basis_guard import CHANGED, changed_task_ids
 from .notification_guard import title_blocks
 from .supplier_scope_reader import groups_for_tasks
+
+
+def _revoke_blocks(connection, signed, lines, changed):
+    """回签按子采购单共享：把详情之外的关联任务一并核对，避免按钮可点而撤销必定被拒绝。"""
+    linked = task_dao.current_by_orders(connection, sorted(signed))
+    loaded = {line["task_id"] for line in lines}
+    others = sorted({task["id"] for tasks in linked.values() for task in tasks} - loaded)
+    if others:
+        changed = changed | changed_task_ids(connection, task_line_dao.by_tasks(connection, others))
+    return {
+        order_id: [
+            (task["id"], revoke_block(task, signed[order_id], CHANGED if task["id"] in changed else ""))
+            for task in tasks
+        ]
+        for order_id, tasks in linked.items()
+    }
 
 
 def read_details(connection, rows, *, invoice_files_reader):
@@ -61,6 +79,7 @@ def read_details(connection, rows, *, invoice_files_reader):
         if row["business_line"] == "ecommerce" and row["customs_approval_id"] not in approved
     }
     signed = signed_contract_dao.by_orders(connection, sorted({line["purchase_order_id"] for line in lines}))
+    revoke_blocks = _revoke_blocks(connection, signed, lines, changed)
     return {
         "historical": historical,
         "lines": lines,
@@ -72,6 +91,7 @@ def read_details(connection, rows, *, invoice_files_reader):
             row["id"]: {
                 "task": row,
                 "historical": historical,
+                "revoke_blocks": revoke_blocks,
                 "lines": own_lines[row["id"]],
                 "documents": own_documents[row["id"]],
                 "basis_reason": "任务已被新审核版本替代"

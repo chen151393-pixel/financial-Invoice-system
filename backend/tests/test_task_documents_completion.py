@@ -13,6 +13,7 @@ from backend.app import create_app
 from backend.core.errors import ApiError
 from backend.modules.source.public import SourceDirectory
 from backend.modules.task.dto.signed_contract_dto import SignedContractRevoke, SignedContractUpload
+from backend.modules.task.entity import task_lines, tasks
 from backend.modules.task.service.contract_worker import ContractWorker
 from backend.modules.task.service.declaration_document_service import DeclarationDocumentService
 from backend.modules.task.service.progress_service import refresh_tasks
@@ -29,6 +30,7 @@ from backend.tests.test_source_storage import ns as ns  # 共用夹具
 from backend.tests.test_task import USER, approve, task_rows
 from backend.tests.test_task import app_services as app_services  # 共用夹具
 from fastapi.testclient import TestClient
+from sqlalchemy import func, insert, select, update
 
 PDF = b"%PDF-1.4\nsigned\n%%EOF"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
@@ -229,6 +231,39 @@ def test_revoke_preserves_history_and_replacement(engine, services, approved):
         None,
         1,
     ]
+
+
+def test_revoke_capability_matches_other_tasks_of_the_same_order(engine, services, approved):
+    """同一子采购单补审新增行后分属两个任务：另一任务完结时，按钮与接口须给出相同结论。"""
+    upload(services, [("SUB-200.pdf", PDF, "")])
+    with engine.begin() as connection:
+        copy = dict(connection.execute(select(tasks).where(tasks.c.id == approved["id"])).mappings().one())
+        copy.pop("id")
+        copy.update(group_key=copy["group_key"] + ":other", status="completed")
+        other = connection.execute(insert(tasks).values(copy)).inserted_primary_key[0]
+        last = connection.scalar(
+            select(func.max(task_lines.c.id)).where(task_lines.c.task_id == approved["id"])
+        )
+        connection.execute(update(task_lines).where(task_lines.c.id == last).values(task_id=other))
+
+    def revoke():
+        return SignedContractRevokeService(engine).revoke(
+            approved["id"],
+            int(doc.orderId),
+            SignedContractRevoke(requestId=uuid4(), contractId=doc.contractId),
+            USER,
+            line="trade",
+        )
+
+    doc = services["tasks"].detail(approved["id"]).signedContracts[0]
+    assert not doc.revoke.allowed and f"#{other}" in doc.revoke.reason and "已完结" in doc.revoke.reason
+    with pytest.raises(ApiError) as error:
+        revoke()
+    assert error.value.message == doc.revoke.reason
+    with engine.begin() as connection:
+        connection.execute(update(tasks).where(tasks.c.id == other).values(status="partially_received"))
+    doc = services["tasks"].detail(approved["id"]).signedContracts[0]
+    assert doc.revoke.allowed and revoke().contractId == doc.contractId
 
 
 def test_ambiguous_filename_needs_order_number(ns, engine, services):

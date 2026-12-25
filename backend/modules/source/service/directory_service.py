@@ -90,13 +90,9 @@ class SourceDirectory:
             )
         )
 
-    def orders_in_text(self, value, *, order_ids=None):
+    def orders_in_text(self, value):
         """查找单号出现在文本（如文件名）中的有效子采购单：[{id, order_no, customs_declaration_id}]。"""
-        return self._read(
-            lambda connection: purchase_order_dao.with_declarations(
-                connection, within=value, order_ids=order_ids
-            )
-        )
+        return self._read(lambda connection: purchase_order_dao.with_declarations(connection, within=value))
 
     def search(self, keyword):
         """名称包含关键字的供应商 ID、单号包含关键字的子采购单 ID（各最多 500 个）。"""

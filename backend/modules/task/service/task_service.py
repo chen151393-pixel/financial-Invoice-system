@@ -380,7 +380,9 @@ class TaskService:
             else document_mapper.declaration_documents(
                 data["declaration_documents"], task, self._declaration_unavailable()
             ),
-            signedContracts=document_mapper.signed_contracts(order_ids, signed, names, task, block),
+            signedContracts=document_mapper.signed_contracts(
+                order_ids, signed, names, task, block, data["revoke_blocks"]
+            ),
             invoiceFiles=invoice_file_mapper.section(
                 invoice_file_mapper.items(data["invoice_files"], task, lines, names, data["actor_names"]),
                 SUPERSEDED_REASON

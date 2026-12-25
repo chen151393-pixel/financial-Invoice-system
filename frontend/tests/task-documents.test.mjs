@@ -599,6 +599,22 @@ test("任务上传带原任务范围，列表批量上传保留原请求，补�
   }
 });
 
+test("合并详情以当前成员为上传锚点，不使用可能已被替代的地址编号", async () => {
+  const { taskUploadScope } = await server.ssrLoadModule("/src/shared/api/task-upload-scope.ts");
+  assert.deepEqual(taskUploadScope("42", ["60", "61"], false), {
+    taskId: "60",
+    memberIds: ["60", "61"],
+    completed: false,
+  });
+  assert.deepEqual(taskUploadScope("42", ["42"], true), {
+    taskId: "42",
+    memberIds: ["42"],
+    completed: true,
+  });
+  assert.deepEqual(taskUploadScope("42"), { taskId: "42" });
+  assert.deepEqual(taskUploadScope("42", [], true), { taskId: "42" });
+});
+
 test("报关资料重试与回签上传只提交必要字段，失败时返回后端原因", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {

@@ -196,3 +196,85 @@ def test_queued_group_does_not_expand_after_creation(ns, engine, app_services, f
     assert not rows(engine, "SELECT * FROM task_signed_contracts")
     with pytest.raises(ApiError, match="范围已变化"):
         jobs.create(manifest.model_copy(update={"requestId": uuid4()}), USER, line="trade")
+
+
+def _set_status(engine, task_id, status):
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE task_tasks SET status = :status WHERE id = :id"),
+            {"status": status, "id": int(task_id)},
+        )
+
+
+def _batch(jobs, scope, line="trade"):
+    body = CreateSignedUpload(
+        requestId=uuid4(), taskScope=scope, files=[dict(filename="SUB-201.pdf", size=1)]
+    )
+    return jobs.create(body, USER, line=line)
+
+
+def test_members_completed_by_earlier_uploads_keep_the_open_dialog_usable(two, engine, tmp_path):
+    single, group = two
+    jobs = SignedUploadService(engine, SignedUploadStore(tmp_path / "spool"))
+    first, second = group.memberIds
+    _set_status(engine, first, "completed")
+    assert _batch(jobs, group).phase
+    # 只带已完结成员而漏掉仍在进行的任务，不是原详情范围。
+    with pytest.raises(ApiError, match="范围已变化"):
+        _batch(jobs, TaskUploadScope(taskId=first, memberIds=[first]))
+    _set_status(engine, second, "completed")
+    assert _batch(jobs, group).phase
+    with pytest.raises(ApiError):
+        _batch(jobs, group, line="ecommerce")
+    _set_status(engine, second, "superseded")
+    with pytest.raises(ApiError, match="范围已变化"):
+        _batch(jobs, group)
+
+
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("SUB-200-20261026.pdf", "saved"),
+        ("SUB-200signed.pdf", "saved"),
+        ("SUB-200回签.pdf", "saved"),
+        ("SUB-200-1.pdf", "unmatched"),
+        ("SUB-200-2026102.pdf", "unmatched"),
+        ("SUB-2009.pdf", "unmatched"),
+        ("SUB-200A.pdf", "unmatched"),
+        ("SUB-200A与SUB-200.pdf", "saved"),
+    ],
+)
+def test_scoped_filename_suffix_and_longer_numbers_outside_scope(two, engine, files, name, status):
+    single, _ = two
+    # 范围外真实存在的更长单号，即使后缀是字母也不能归到当前任务。
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE source_purchase_orders SET order_no = 'SUB-200A' WHERE order_no = 'SUB-201'")
+        )
+    contracts = SignedContractService(engine, SourceDirectory(engine), files.archive)
+    body = SignedContractUpload(taskScope=single, files=[dict(filename=name, content=CONTENT)])
+    item = contracts.upload(body, USER, line="trade").items[0]
+    assert item.status == status
+    assert status != "saved" or item.orderNumber == "SUB-200"
+
+
+def test_sync_upload_keeps_saved_results_when_a_later_file_conflicts(two, engine, files, monkeypatch):
+    _, group = two
+    original, saved = files.archive.save_file, []
+
+    def supersede_during_second(*args):
+        result = original(*args)
+        saved.append(result)
+        if len(saved) == 2:
+            _set_status(engine, group.memberIds[1], "superseded")
+        return result
+
+    monkeypatch.setattr(files.archive, "save_file", supersede_during_second)
+    contracts = SignedContractService(engine, SourceDirectory(engine), files.archive)
+    names = ("SUB-200.pdf", "SUB-201.pdf")
+    body = SignedContractUpload(
+        taskScope=group, files=[dict(filename=name, content=CONTENT) for name in names]
+    )
+    items = contracts.upload(body, USER, line="trade").items
+    assert [item.status for item in items] == ["saved", "failed"] and "范围已变化" in items[1].reason
+    assert [r["order_no"] for r in rows(engine, "SELECT order_no FROM task_signed_contracts")] == ["SUB-200"]

@@ -1,5 +1,5 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import type { TaskUploadScope } from "../../../shared/api/task-upload-scope";
+import { taskUploadScope, type TaskUploadScope } from "../../../shared/api/task-upload-scope";
 import { LiveRefreshNotice } from "../../../shared/components/ui";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -217,9 +217,7 @@ export function TaskDetailPage({
   const data = state.data;
   const step = data.steps.find((item) => item.key === section);
   const superseded = data.sourceStatus === "superseded";
-  const taskScope: TaskUploadScope = grouped
-    ? { taskId: id, memberIds: (data.memberTasks ?? []).map((task) => task.id), completed }
-    : { taskId: id };
+  const taskScope = taskUploadScope(id, grouped ? data.memberTasks?.map((task) => task.id) : [], completed);
   const invoiceUpload = (label: string) =>
     renderInvoiceUpload?.({
       disabled: busy !== null || !data.invoiceFiles?.upload.allowed,
