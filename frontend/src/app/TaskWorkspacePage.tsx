@@ -92,7 +92,7 @@ export default function TaskWorkspacePage() {
             grouped={supplierTask}
             canMatch={user?.pages.includes("match")}
             renderInvoiceUpload={
-              user?.canUseInvoicePool ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
+              user?.canUploadTaskInvoices ? (options) => <InvoiceFileUploadAction {...options} /> : undefined
             }
           />
         ) : (

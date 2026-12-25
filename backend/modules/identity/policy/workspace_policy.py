@@ -8,6 +8,7 @@ LINES = ("trade", "ecommerce")
 TRADE_ONLY = {"finance", "settlement"}
 POOL = {"invoices", "match"}
 FINANCE = {"admin", "finance_manager", "finance"}
+PURCHASE = {"purchase_manager", "purchaser"}
 # 浏览器原生的 a/img 下载没有自定义请求头。仅这些单一归属的只读文件允许推断外贸端。
 TRADE_FILES = {
     f"/api/settlement/{collection}/{{batch_id}}/{suffix}"
@@ -23,6 +24,7 @@ CUSTOMS_IMPORTS = {
     "/api/review/customs-receipts/imports",
     "/api/review/customs-receipts/import-history",
 }
+INVOICE_UPLOAD = "/api/matching/invoice-files/upload"
 # 重新匹配默认作用于两端全部回执，不随财务导入放开。
 CUSTOMS_REMATCH = "/api/review/customs-receipts/rematch"
 
@@ -51,6 +53,10 @@ def workspace(roles, grants, pages):
         "pagesByLine": by_line,
         "pages": [page for page in pages if page in visible],
         "canUseInvoicePool": pool,
+        # 采购只能从开票任务详情上传本任务范围内的发票原件，不因此取得共享发票池或比对权限。
+        "canUploadTaskInvoices": bool(lines)
+        and "invoice-followup" in pages
+        and (pool or bool(PURCHASE.intersection(roles))),
         # 财务角色有任一端授权即可导入本端抬头的回执；其他角色仍须双端授权。
         "canImportCustoms": (both or pool) and "customs-match" in pages,
         "canManageAccess": "access" in global_pages,
@@ -70,10 +76,11 @@ def request_line(user, method, route, selected):
         raise ApiError(403, "导入海关回执需要海关比对页面权限，并具备财务角色或双端授权")
     if route == CUSTOMS_REMATCH and len(lines) != 2:
         raise ApiError(403, "重新匹配海关回执需要双端授权")
-    if (route == "/api/matching/invoice-files/upload" or route.startswith("/api/sync/lemon/")) and not user[
-        "canUseInvoicePool"
-    ]:
+    if route.startswith("/api/sync/lemon/") and not user["canUseInvoicePool"]:
         raise ApiError(403, "仅财务人员可操作共享发票池")
+    # 路由层看不到请求体；没有共享池权限时必须携带任务范围，由上传接口继续校验。
+    if route == INVOICE_UPLOAD and not (user["canUseInvoicePool"] or user["canUploadTaskInvoices"]):
+        raise ApiError(403, "仅财务人员和采购人员可上传发票文件")
     if selected is None and method == "GET" and route in TRADE_FILES:
         if "trade" not in lines:
             raise ApiError(403, "结汇文件仅限外贸端")

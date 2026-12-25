@@ -40,7 +40,7 @@ FINANCE_PAGES = {
     "trade": [page for page in PAGE_CODES if page not in ("access", "sync", "ecommerce-finance")],
     "ecommerce": [page for page in PAGE_CODES if page not in ("access", "sync", "finance", "settlement")],
 }
-# 采购主管不得执行的财务操作：海关、双端财务审核、发票导入、比对、发票文件和结汇。
+# 采购主管不得执行的财务操作：海关、双端财务审核、发票导入、比对和结汇。
 FINANCE_ONLY = [
     ("POST", "/api/review/customs-receipts/query"),
     ("POST", "/api/review/customs-receipts/import"),
@@ -52,7 +52,6 @@ FINANCE_ONLY = [
     ("POST", "/api/invoices/import/confirm"),
     ("POST", "/api/matching/invoice-queue/query"),
     ("POST", f"/api/matching/groups/{uuid4()}/confirm"),
-    ("POST", "/api/matching/invoice-files/upload"),
     ("POST", "/api/settlement/batches"),
 ]
 # 两个主管都不是系统管理员。
@@ -255,6 +254,21 @@ def upload_signed(system, buyer, filename):
     assert [item["status"] for item in saved["items"]] == ["saved"], saved
 
 
+def upload_task_invoice(system, buyer, task_id, ticket_no):
+    """采购只能在任务详情上传本任务发票；无范围的批量上传和跨端任务仍被拒绝。"""
+    path = "/api/matching/invoice-files/upload"
+    pdf = base64.b64encode(b"%PDF-1.4 invoice").decode()
+    body = {"files": [{"filename": f"{ticket_no}.pdf", "content": pdf}]}
+    denied = buyer.post(path, body, status=403)
+    assert "任务详情" in denied["error"]
+    scoped = {**body, "taskScope": {"taskId": str(task_id)}}
+    system.people["purchase_manager", OTHER[buyer.line]].post(path, scoped, status=403)
+    assert not rows(system.engine, "SELECT id FROM matching_invoice_files")
+    saved = buyer.post(path, scoped)
+    assert [item["status"] for item in saved["items"]] == ["saved"], saved
+    assert buyer.get(f"/api/tasks/{task_id}")["invoiceFiles"]["pendingCount"] == 0
+
+
 def assert_boundaries(system, finance, buyer, task_id):
     """有真实单据后再验越权：拒绝必须来自权限，而不是数据不存在。"""
     for method, path in FINANCE_ONLY:
@@ -295,6 +309,7 @@ def test_default_role_pages_and_session(system):
         assert user["accessLines"] == [line]
         assert user["pages"] == (FINANCE_PAGES[line] if finance else PURCHASE_PAGES)
         assert user["canImportCustoms"] is user["canUseInvoicePool"] is finance
+        assert user["canUploadTaskInvoices"] is True
         assert user["canManageAccess"] is False
 
 
@@ -353,6 +368,7 @@ def test_trade_journey(system):
         system, finance, invoice(ticket_no, [ink, fluid], remark="SUB-200"), "采购公司A"
     )
     assert buyer.get(path)["task"]["status"] == "documents_incomplete"
+    upload_task_invoice(system, buyer, task["id"], ticket_no)
     upload_signed(system, buyer, "SUB-200.pdf")
     assert buyer.get(path)["signedContracts"][0]["uploaded"] is True
 
@@ -425,6 +441,7 @@ def test_ecommerce_journey(system, monkeypatch):
     )
     (line,) = rows(system.engine, "SELECT status, received_amount FROM task_lines")
     assert line["status"] == "received" and line["received_amount"] == 3000
+    upload_task_invoice(system, buyer, task["id"], ticket_no)
     upload_signed(system, buyer, f"{order}.pdf")
     assert buyer.get(path)["signedContracts"][0]["uploaded"] is True
 

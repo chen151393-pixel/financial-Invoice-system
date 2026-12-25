@@ -227,6 +227,7 @@ def test_feishu_login_issues_session_with_inherited_roles(app, context, feishu):
         "accessLines": [],
         "pagesByLine": {},
         "canUseInvoicePool": False,
+        "canUploadTaskInvoices": False,
         "canImportCustoms": False,
     }
     assert app.state.identity.owner(session_token=client.cookies.get("ns_session")) == "user:fs:u-li"

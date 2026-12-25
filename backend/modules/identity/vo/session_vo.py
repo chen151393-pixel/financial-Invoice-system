@@ -18,6 +18,7 @@ class SessionUser(StrictModel):
     accessLines: list[str]
     pagesByLine: dict[str, list[str]]
     canUseInvoicePool: bool
+    canUploadTaskInvoices: bool
     canImportCustoms: bool
 
 

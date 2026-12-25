@@ -38,6 +38,32 @@ def test_matrix(role):
     assert not workspace([role], ["trade", "ecommerce"], without_page)["canImportCustoms"]
 
 
+def test_task_invoice_upload_is_open_to_purchase_without_the_invoice_pool():
+    upload = "/api/matching/invoice-files/upload"
+    other_pages = [page for page in PAGE_CODES if page != "invoice-followup"]
+    for role in ("purchaser", "purchase_manager"):
+        scope = workspace([role], ["ecommerce"], PAGE_CODES)
+        assert scope["canUploadTaskInvoices"] and not scope["canUseInvoicePool"]
+        assert not {"match", "invoices"} & set(scope["pages"])
+        user = {"kind": "feishu", "roles": [{"code": role}], **scope}
+        assert request_line(user, "POST", upload, "ecommerce") == "ecommerce"
+        for route, line in [
+            (upload, "trade"),
+            ("/api/matching/invoice-queue/query", "ecommerce"),
+            ("/api/sync/lemon/invoices/refresh-details", "ecommerce"),
+        ]:
+            with pytest.raises(ApiError):
+                request_line(user, "POST", route, line)
+        # 须有业务端授权和开票跟进页面。
+        assert not workspace([role], [], PAGE_CODES)["canUploadTaskInvoices"]
+        assert not workspace([role], ["ecommerce"], other_pages)["canUploadTaskInvoices"]
+    viewer = workspace(["viewer"], ["ecommerce"], PAGE_CODES)
+    assert not viewer["canUploadTaskInvoices"]
+    with pytest.raises(ApiError, match="上传发票文件"):
+        request_line({"kind": "feishu", "roles": [], **viewer}, "POST", upload, "ecommerce")
+    assert workspace(["finance"], ["trade"], PAGE_CODES)["canUploadTaskInvoices"]
+
+
 def test_dual_requires_selection_and_checks_trade_only_routes():
     user = {
         "kind": "feishu",
