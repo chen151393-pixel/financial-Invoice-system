@@ -1,6 +1,6 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
 import { LiveRefreshNotice } from "../../../shared/components/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
   Alert,
@@ -51,7 +51,7 @@ const LIST_PAGE_SIZE = 20;
 // 发票匹配状态列表按单个号码 / 名称部分匹配；多条用逗号分隔的条件只在审核队列中生效
 const single = (value: string) => (/[,，\s]/.test(value.trim()) ? "" : value.trim());
 
-export function MatchingQueuePage() {
+export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
   // 工作台"高置信度可批量通过"带 ?tier=high 进入；?view=auto 等直接打开对应概况卡
   const [searchParams] = useSearchParams();
   const initialView = (["pending", "auto", "none", "done"] as const).find(
@@ -241,6 +241,7 @@ export function MatchingQueuePage() {
               >
                 刷新
               </Button>
+              {actions}
             </span>
           }
         />

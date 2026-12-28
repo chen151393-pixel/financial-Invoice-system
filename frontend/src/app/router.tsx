@@ -22,6 +22,7 @@ const SyncWorkspacePage = lazy(() => import("./SyncWorkspacePage"));
 const SyncBatchWorkspacePage = lazy(() => import("./SyncBatchWorkspacePage"));
 const SyncNsBatchWorkspacePage = lazy(() => import("./SyncNsBatchWorkspacePage"));
 const InvoiceWorkspacePage = lazy(() => import("./InvoiceWorkspacePage"));
+const InvoiceArchiveWorkspacePage = lazy(() => import("./InvoiceArchiveWorkspacePage"));
 const MatchingWorkspacePage = lazy(() => import("./MatchingWorkspacePage"));
 const TaskWorkspacePage = lazy(() => import("./TaskWorkspacePage"));
 const RecoveryWorkspacePage = lazy(() => import("./RecoveryWorkspacePage"));
@@ -183,6 +184,10 @@ export const router = createBrowserRouter([
           { path: legacyPaths.invoiceFollowup, element: <Navigate to={paths.tasks} replace /> },
           { path: paths.invoices, element: page("invoices", "进项发票", <InvoiceWorkspacePage />) },
           { path: paths.matching, element: page("match", "发票比对", <MatchingWorkspacePage />) },
+          {
+            path: paths.matchingArchives,
+            element: page("match", "发票自动归档", <InvoiceArchiveWorkspacePage />),
+          },
           {
             path: `${paths.matching}/:invoiceId`,
             element: page("match", "发票比对", <MatchingWorkspacePage />),

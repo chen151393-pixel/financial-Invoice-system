@@ -10,7 +10,7 @@ from backend.tests.sync.test_lemon_free_detail_protocol import client, reply
 CONTENT = b"%PDF-1.7\nmock\n%%EOF"
 
 
-def download(pro, change, calls, status=200):
+def download(pro, change, calls, status=200, content=CONTENT):
     asid = 21 if pro else 7
     raw = full_invoice()
     invoice = {"invoice_no": raw["Number"], "external_id": "1", "invoice_type": 1170, "invoice_code": None}
@@ -18,7 +18,7 @@ def download(pro, change, calls, status=200):
     attachment = {
         "asId": asid,
         "invId": 1,
-        "fileSize": len(CONTENT),
+        "fileSize": len(content),
         "fileName": "invoice.PDF",
         "webDiskPath": f"https://{host}/invoice?key=private-signature",
     }
@@ -39,7 +39,7 @@ def download(pro, change, calls, status=200):
             assert "appasid" not in request.headers and "authorization" not in request.headers
             assert request.headers["cookie"] == "auth=private-cookie"
             return httpx.Response(
-                status, stream=httpx.ByteStream(CONTENT), headers={"Location": "https://example.invalid/"}
+                status, stream=httpx.ByteStream(content), headers={"Location": "https://example.invalid/"}
             )
         return (pro_reply if pro else reply)(request)
 
@@ -89,3 +89,9 @@ def test_reject_redirect_and_size_mismatch():
     assert "private" not in str(err.value)
     with pytest.raises(ApiError, match="不完整"):
         download(True, lambda d, f: f.update(fileSize=len(CONTENT) + 1), [])
+
+
+def test_complete_file_that_is_not_pdf_needs_manual_check():
+    with pytest.raises(ApiError, match="不是有效 PDF") as error:
+        download(True, lambda *_: None, [], content=b"<html>not a pdf</html>")
+    assert error.value.status == 422

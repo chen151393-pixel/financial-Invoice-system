@@ -96,19 +96,19 @@ def test_confirm_then_archive_after_restart(engine, reviewed, world, flow, tmp_p
     assert rows(engine, "SELECT * FROM matching_invoice_files") == [saved]
 
 
-def test_changed_during_download_and_retry_limit(engine, reviewed, world, flow, tmp_path):
+def test_wrong_ticket_stops_at_once_and_changes_are_rechecked(engine, reviewed, world, flow, tmp_path):
     pull(flow)
     confirm_groups(world, target(engine), OWNER)
     source = Mock()
     files = InvoiceFileService(engine, ContractArchive(tmp_path))
     worker = InvoiceArchiveWorker(files, source)
     source.download.return_value = ("bad.pdf", pdf("99999999999999999999"))
-    for i in range(4):
-        retry(engine)
-        worker.run_once()
-        assert job(engine)["attempts"] == i + 1
+    worker.run_once()
     assert job(engine)["status"] == "failed" and "票号" in job(engine)["reason"]
-    assert job(engine)["next_attempt_at"] is None
+    assert job(engine)["attempts"] == 1 and job(engine)["next_attempt_at"] is None
+    retry(engine)
+    worker.run_once()
+    assert source.download.call_count == 1
     with engine.begin() as connection:
         flow[2].publish(connection, InvoiceMatchingChanged((target(engine),), OWNER, "重新核实"))
 
@@ -121,9 +121,11 @@ def test_changed_during_download_and_retry_limit(engine, reviewed, world, flow, 
     worker.run_once()
     assert not list(tmp_path.rglob("*.pdf"))
     assert not rows(engine, "SELECT * FROM matching_invoice_files")
+    # 登记前复核到数据变化不算票面问题，下一轮按最新分配判断后跳过。
+    assert job(engine)["status"] == "pending"
     retry(engine)
     worker.run_once()
-    assert job(engine)["status"] == "skipped" and source.download.call_count == 5
+    assert job(engine)["status"] == "skipped" and source.download.call_count == 2
 
 
 def test_replaced_version_cannot_write(engine, reviewed, world, flow, tmp_path):

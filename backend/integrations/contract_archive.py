@@ -124,6 +124,18 @@ class ContractArchive:
             return self.ecommerce_root is not None
         return self.root is not None or (line is None and self.ecommerce_root is not None)
 
+    def ensure_available(self, line):
+        """写入前确认该业务的共享盘根目录可访问；CIFS 挂载仍在写入时按实际目录校验。"""
+        root = self.ecommerce_root if line == "ecommerce" else self.root
+        if root is None:
+            raise ApiError(503, "对应业务的共享盘尚未配置")
+        try:
+            available = root.resolve(strict=True).is_dir()
+        except OSError:
+            available = False
+        if not available:
+            raise ApiError(503, "共享盘暂时无法访问，请检查网络及挂载")
+
     def save(self, declaration, order_number, supplier, content, extension=".pdf"):
         """子采购合同；返回 (完整路径, 文件名)。"""
         return self.save_file(

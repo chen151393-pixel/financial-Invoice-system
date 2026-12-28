@@ -1,6 +1,6 @@
 # NS 发票对账系统
 
-柠檬云免费版、专业版进项票[比对通过后自动归档 PDF](backend/modules/matching/README.md#进项发票自动归档)。发布前执行 `npm.cmd run db:upgrade` 升至 `0098_matching_archive_jobs`，确认对应业务共享盘可写后重启后端。已有比对不批量补存。
+柠檬云免费版、专业版进项票[比对通过后自动归档 PDF](backend/modules/matching/README.md#进项发票自动归档)。发布前执行 `npm.cmd run db:upgrade` 升至 `0098_matching_archive_jobs`，确认对应业务共享盘可写后，在 `.env` 设置 `INVOICE_AUTO_ARCHIVE_ENABLED=true`（默认关闭）并重启后端。升级前已有的比对不批量补存。
 
 **账号密码与飞书登录可并存。** 系统管理员可以在「人员与权限 → 新建账号」创建独立账号。详见[账号开通和多视角验收](docs/local-accounts.md)。
 

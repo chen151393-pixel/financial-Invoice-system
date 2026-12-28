@@ -13,7 +13,7 @@ from backend.modules.source.public import line_declarations
 
 from ..dao import allocation_dao, invoice_file_dao
 from ..dao import invoice_archive_job_dao as jobs
-from ..policy.invoice_archive_policy import outcome, verify_number
+from ..policy.invoice_archive_policy import CHANGED_CODE, needs_manual, outcome, verify_number
 from .invoice_file_service import archive_targets
 
 logger = logging.getLogger(__name__)
@@ -64,19 +64,19 @@ class InvoiceArchiveWorker(ScheduledWorker):
         try:
             status, reason = self._archive(job)
         except ApiError as error:
-            status, reason = "failed", error.message
+            status, reason = "failed" if needs_manual(error) else "retry", error.message
         except SQLAlchemyError:
             # 数据库故障期间不确认消费，恢复后按同一任务重新读取。
             logger.error("进项票归档数据库查询失败，任务 %s", job["id"])
             return
         except Exception as error:  # noqa: BLE001 -- 单个损坏文件不应阻塞后续任务，禁止记录上游正文
             logger.error("进项票归档异常，任务 %s，类型 %s", job["id"], type(error).__name__)
-            status, reason = "failed", "自动归档异常，请核实附件或手动上传"
+            status, reason = "retry", "自动归档异常，将自动重试；持续出现请联系管理员或手动上传"
         now = _now()
         values = outcome(job, status, reason, now)
         with transaction(self.engine, "matching") as connection:
             jobs.finish(connection, job, values, now)
-        if status == "failed":
+        if status in ("failed", "retry"):
             logger.warning(
                 "进项票自动归档未完成，任务 %s，第 %s 次，状态 %s",
                 job["id"],
@@ -106,14 +106,17 @@ class InvoiceArchiveWorker(ScheduledWorker):
             invoice, _, heads = snapshot
             if all(invoice_file_dao.get(connection, invoice["id"], target) for target in heads):
                 return "saved", "关联报关单已有归档记录"
-        if not self.files.archive or not all(self.files.archive.configured(line) for line, _ in heads):
+        if not self.files.archive:
             raise ApiError(503, "对应业务的共享盘尚未配置")
+        # 共享盘断开时会持续重试，先确认目录可用，避免每轮都登录柠檬云并重复下载。
+        for line in sorted({line for line, _ in heads}):
+            self.files.archive.ensure_available(line)
         original, content = self.attachments.download(invoice)
         verify_number(content, invoice)
 
         def verify(connection):
             if self._snapshot(connection, job) != snapshot:
-                raise ApiError(409, "发票、分配或目录已变化，未登记原件，请核实归档")
+                raise ApiError(409, "发票、分配或目录已变化，未登记原件，将重新核实", code=CHANGED_CODE)
 
         result = self.files.save(
             invoice, heads, content, ".pdf", original, "柠檬云自动归档", [], verify=verify

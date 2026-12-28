@@ -24,7 +24,7 @@ from backend.modules.invoice.public import invoices_by_number, lock_invoice
 from backend.modules.source.public import declaration_archive_heads, line_declarations
 from backend.modules.task.public import ecommerce_archive_heads, upload_targets
 
-from ..dao import allocation_dao, invoice_file_dao
+from ..dao import allocation_dao, invoice_archive_job_dao, invoice_file_dao
 from ..policy.invoice_file_policy import CANCELLED
 from ..vo.invoice_file_vo import InvoiceFileItem, InvoiceFileResult
 
@@ -237,6 +237,9 @@ class InvoiceFileService:
                 save = self.archive.save_ecommerce if target[0] == "ecommerce" else self.archive.save_file
                 written[target] = save(head, filename, content)
             except ApiError as error:
+                # 后台归档按错误类别决定重试或转人工，不能只留下文字原因。
+                if verify:
+                    raise
                 return InvoiceFileItem(**result, status="failed", reason=error.message, archivePaths=paths)
         try:
             with transaction(self.engine, None if verify else "matching") as connection:
@@ -269,11 +272,16 @@ class InvoiceFileService:
                         now,
                     )
                     paths.append(path)
+                if not verify and not conflicts:
+                    # 人工补齐后让失败任务重新核对，归档记录齐全即转为已归档，不再留在失败列表。
+                    invoice_archive_job_dao.restart_failed(connection, invoice["id"], now)
         except ApiError as error:
             if not scope or error.status != 409:
                 raise
             return InvoiceFileItem(**result, status="conflict", reason=error.message, archivePaths=paths)
         except IntegrityError:
+            if verify:
+                raise ApiError(503, "该发票文件正在被同时上传，将重新核对") from None
             return InvoiceFileItem(
                 **result, status="conflict", reason="该发票文件正在被同时上传，请刷新后核对"
             )

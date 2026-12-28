@@ -1530,8 +1530,8 @@ NS 来源按批后台保存记录与结果，不保存令牌。
 | invoice_id | BIGINT UNSIGNED | 否 | 本地发票 ID，唯一 |
 | version_id | BIGINT UNSIGNED | 否 | 触发时的本地发票版本 ID |
 | revision | INT | 否 | 任务轮次 |
-| status | VARCHAR(16) | 否 | pending 等待处理或重试，saved 已归档，skipped 已失效，failed 重试结束 |
-| attempts | INT | 否 | 本轮处理次数 |
+| status | VARCHAR(16) | 否 | pending 等待处理或重试，saved 已归档，skipped 已失效，failed 须人工处理，不再自动重试 |
+| attempts | INT | 否 | 本轮处理次数，连接类故障不设上限 |
 | next_attempt_at | DATETIME(6) | 是 | UTC 下次处理时间，结束时为空 |
 | reason | VARCHAR(255) | 否 | 脱敏结果或失败说明 |
 | created_at / updated_at | DATETIME(6) | 否 | 创建及最近更新时间，UTC |

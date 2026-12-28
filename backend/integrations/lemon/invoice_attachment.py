@@ -75,6 +75,9 @@ def _download(session, file, host):
     except (httpx.HTTPError, httpx.InvalidURL, ValueError):
         # 上游异常可能带有签名 URL，禁止写入日志或任务原因。
         raise ApiError(502, "柠檬云附件地址或网络响应异常") from None
-    if len(content) != size or not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
-        raise ApiError(502, "柠檬云附件内容不完整或不是 PDF")
+    if len(content) != size:
+        raise ApiError(502, "柠檬云附件内容不完整")
+    # 长度完整但格式不对，重新下载结果相同，须人工核实。
+    if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
+        raise ApiError(422, "柠檬云附件不是有效 PDF，请人工核实后上传")
     return bytes(content)
