@@ -1,4 +1,5 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { hasCriteria, landsOnAll, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { listTasks } from "../api";
@@ -39,10 +40,18 @@ export function useWritebackList() {
   const data =
     result.data?.businessLine && result.data.businessLine !== query.businessLine ? null : result.data;
   const error = result.error;
+  const landing = useSearchLanding<WritebackGroup | "">(query.group);
   const live = useLiveQuery({
     queryKey: requestKey,
     read: (signal) => listTasks(query, signal),
-    receive: (data) => setResult({ key: requestKey, data, error: "" }),
+    receive: (data) => {
+      setResult({ key: requestKey, data, error: "" });
+      // 查询栏选定的细分状态属于查询条件，不自动放宽
+      const target = landing.settle(
+        query.state ? null : landsOnAll(query.group, "", data.total, data.counts.all),
+      );
+      if (target !== null) apply({ group: target, page: 1 }, true);
+    },
     fail: (reason) =>
       setResult((previous) => ({
         ...previous,
@@ -51,6 +60,15 @@ export function useWritebackList() {
       })),
   });
   function change(patch: Partial<TaskQuery>) {
+    if ("group" in patch || "businessLine" in patch) landing.reset();
+    apply(patch);
+  }
+  function search(patch: Partial<TaskQuery>) {
+    const { state, keyword, taskNo, invoiceNo, supplierName, parentOrderNo } = { ...query, ...patch };
+    const group = landing.submit(hasCriteria({ keyword, taskNo, invoiceNo, supplierName, parentOrderNo }));
+    apply({ ...patch, group: state ? "" : group });
+  }
+  function apply(patch: Partial<TaskQuery>, replace = false) {
     const next = { ...query, ...patch };
     const values = new URLSearchParams();
     values.set("businessLine", next.businessLine || "all");
@@ -62,7 +80,7 @@ export function useWritebackList() {
     if (next.state) values.set("state", next.state);
     if (next.page > 1) values.set("page", String(next.page));
     if (next.pageSize !== 20) values.set("pageSize", String(next.pageSize));
-    setParams(values);
+    setParams(values, { replace });
     // 同一条件再次查询也应重新读取状态与计数。
     setRefresh((value) => value + 1);
   }
@@ -71,5 +89,16 @@ export function useWritebackList() {
   }
   const selected: WritebackGroup | "all" =
     query.group || data?.states?.find((state) => state.state === query.state)?.group || "all";
-  return { query, data, error, loading, change, reload, selected, liveError: live.error };
+  return {
+    query,
+    data,
+    error,
+    loading,
+    change,
+    search,
+    reload,
+    selected,
+    landed: landing.landed,
+    liveError: live.error,
+  };
 }

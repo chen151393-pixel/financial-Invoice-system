@@ -21,6 +21,7 @@ export { Segmented } from "./Segmented";
 export { StatCard, StatGrid, type StatTone } from "./StatCard";
 export { Alert, EmptyState, ErrorState, Skeleton } from "./States";
 export { LiveRefreshNotice } from "./LiveRefreshNotice";
+export { SearchLandingNotice } from "./SearchLandingNotice";
 export { Stepper, type StepItem } from "./Stepper";
 export { Tabs } from "./Tabs";
 export { DonutChart, type DonutSegment } from "./charts/DonutChart";

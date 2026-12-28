@@ -1,5 +1,6 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { hasCriteria, landsOnAll, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
 import type { CurrencyEvidence } from "../types";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -27,6 +28,18 @@ const FILTER_LABELS: Record<(typeof FILTERS)[number], string> = {
   pending: "待审核",
   approved: "审核通过",
 };
+const CARD_LABELS = {
+  margin_alert: "申报幅度异常",
+  unit_mismatch: "单位不一致",
+  auto: "可自动审核通过",
+  customs_approved: "海关审核通过",
+  approved_this_month: "本月审核通过",
+};
+
+const statusLabel = (status: ReviewFilter) =>
+  status in FILTER_LABELS
+    ? FILTER_LABELS[status as keyof typeof FILTER_LABELS]
+    : (CARD_LABELS[status as keyof typeof CARD_LABELS] ?? "当前状态");
 
 export function ReviewPage({ links }: { links?: ReviewLinks }) {
   const [searchParams] = useSearchParams();
@@ -64,6 +77,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   const [submitting, setSubmitting] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const submitLock = useRef(false);
+  const landing = useSearchLanding<ReviewFilter>(query.status);
   const live = useLiveQuery({
     start: () => setState({ kind: "loading" }),
     queryKey: JSON.stringify([query, refresh]),
@@ -73,11 +87,20 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
       setState({ kind: "ready", result });
       if (!background) setLoads((value) => value + 1);
       setCounts(result.counts);
+      const target = landing.settle(landsOnAll(query.status, "all", result.total, result.counts.all));
+      if (target) showStatus(target);
     },
     fail: (error) =>
       setState({ kind: "error", message: error instanceof Error ? error.message : "加载失败，请稍后重试" }),
   });
 
+  function showStatus(status: ReviewFilter) {
+    setQuery((current) => ({ ...current, status, page: 1 }));
+  }
+  function selectStatus(status: ReviewFilter) {
+    landing.reset();
+    showStatus(status);
+  }
   async function approve(note: string, evidence: CurrencyEvidence[]) {
     if (!review || submitLock.current) return;
     submitLock.current = true;
@@ -116,28 +139,10 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
   return (
     <div className="fr-page">
       <LiveRefreshNotice error={live.error} />
-      {counts && (
-        <ReviewStats
-          counts={counts}
-          value={query.status}
-          onSelect={(status) => setQuery((current) => ({ ...current, status, page: 1 }))}
-        />
-      )}
+      {counts && <ReviewStats counts={counts} value={query.status} onSelect={selectStatus} />}
       <Card className="fr-panel">
         <CardHeader
-          title={
-            query.status === "margin_alert"
-              ? "报关单 · 申报幅度异常"
-              : query.status === "unit_mismatch"
-                ? "报关单 · 单位不一致"
-                : query.status === "auto"
-                  ? "报关单 · 可自动审核通过"
-                  : query.status === "customs_approved"
-                    ? "报关单 · 海关审核通过"
-                    : query.status === "approved_this_month"
-                      ? "报关单 · 本月审核通过"
-                      : "报关单"
-          }
+          title={query.status in CARD_LABELS ? `报关单 · ${statusLabel(query.status)}` : "报关单"}
           actions={
             <Segmented
               label="按审核状态筛选"
@@ -148,7 +153,7 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
                 label: FILTER_LABELS[key],
                 count: counts?.[key],
               }))}
-              onChange={(status: ReviewFilter) => setQuery((current) => ({ ...current, status, page: 1 }))}
+              onChange={selectStatus}
             />
           }
         />
@@ -163,17 +168,27 @@ export function ReviewPage({ links }: { links?: ReviewLinks }) {
           }}
           busy={busy}
           onSearch={(criteria) => {
+            const status = landing.submit(hasCriteria(criteria));
             setQuery((current) => ({
               ...current,
               ...criteria,
+              status,
               keyword: "",
               supplierId: "",
               page: 1,
               exactDeclarationNo:
                 criteria.documentNo === current.exactDeclarationNo ? current.exactDeclarationNo : "",
             }));
+            setRefresh((value) => value + 1);
           }}
         />
+        {landing.landed && state.kind === "ready" && (
+          <SearchLandingNotice
+            from={statusLabel(landing.landed.from)}
+            to={statusLabel(landing.landed.to)}
+            subject="报关单"
+          />
+        )}
         <FinanceComparison
           key={state.kind === "ready" ? `ready-${loads}` : state.kind}
           state={state}

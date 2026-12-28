@@ -1,4 +1,4 @@
-import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
 import { Link } from "react-router";
 import { writebackRequestPath } from "../../../app/paths";
 import {
@@ -24,7 +24,8 @@ import type { WritebackGroup } from "../types";
 import "../writeback.css";
 
 export function WritebackListPage() {
-  const { query, data, error, loading, change, reload, selected, liveError } = useWritebackList();
+  const { query, data, error, loading, change, search, reload, selected, landed, liveError } =
+    useWritebackList();
   const unavailable = data?.availability?.allowed === false;
   function select(group: WritebackGroup | "") {
     change({ group, state: "", page: 1 });
@@ -95,9 +96,16 @@ export function WritebackListPage() {
           query={query}
           states={data?.states}
           busy={loading}
-          onSearch={change}
+          onSearch={search}
           onReset={reset}
         />
+        {landed && !loading && !error && (
+          <SearchLandingNotice
+            from={groupLabels[landed.from || "all"]}
+            to={groupLabels[landed.to || "all"]}
+            subject="回写任务"
+          />
+        )}
         {loading ? (
           <Skeleton label="正在加载回写任务" />
         ) : error ? (

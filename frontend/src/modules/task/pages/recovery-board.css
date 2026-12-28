@@ -418,3 +418,10 @@
 .rv-tasks .ui-button {
   justify-self: start;
 }
+
+.rv-elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}

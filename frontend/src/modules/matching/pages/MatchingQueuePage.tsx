@@ -1,6 +1,7 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { LiveRefreshNotice } from "../../../shared/components/ui";
-import { useRef, useState } from "react";
+import { useSearchLanding } from "../../../shared/hooks/useSearchLanding";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Alert,
@@ -79,9 +80,7 @@ export function MatchingQueuePage() {
   const [batchRows, setBatchRows] = useState<InvoiceQueueRow[] | null>(null);
   const [batchResult, setBatchResult] = useState<InvoiceBatchResult | null>(null);
   const [batchError, setBatchError] = useState("");
-  // 只有用户提交查询后的首次结果才决定是否切换卡片；自动刷新和手动选卡不切换
-  const searching = useRef(false);
-  const [landed, setLanded] = useState(false);
+  const landing = useSearchLanding<View>(view);
   const listed = view === "none" || view === "done";
 
   const live = useLiveQuery({
@@ -108,12 +107,10 @@ export function MatchingQueuePage() {
     receive: ([data, rows]) => {
       setState({ kind: "ready", data });
       setList({ kind: "ready", data: rows });
-      const searched = searching.current;
-      searching.current = false;
-      if (searched && !listed && landsOnUnsuggested(query, data.counts.pending, rows.counts.none)) {
-        pick("none");
-        setLanded(true);
-      }
+      const target = landing.settle(
+        !listed && landsOnUnsuggested(query, data.counts.pending, rows.counts.none) ? "none" : null,
+      );
+      if (target) show(target);
     },
     fail: (error) => {
       const message = error instanceof Error ? error.message : "审核队列读取失败";
@@ -132,8 +129,10 @@ export function MatchingQueuePage() {
   }
   function pick(next: View) {
     if (busy) return;
-    searching.current = false;
-    setLanded(false);
+    landing.reset();
+    show(next);
+  }
+  function show(next: View) {
     setView(next);
     setListPage(1);
     setList({ kind: "loading" });
@@ -141,9 +140,9 @@ export function MatchingQueuePage() {
   }
   function search(filters: Partial<QueueQuery>) {
     if (busy) return;
-    // 上次由查询自动切到“未生成建议”的，换条件后先回到待审核重新判断
-    if (landed) pick("pending");
-    searching.current = true;
+    // 上次由查询自动切到“未生成建议”的，换条件后先回到原卡片重新判断
+    const base = landing.submit(true);
+    if (base !== view) show(base);
     setListPage(1);
     setList({ kind: "loading" });
     change(filters);
@@ -295,10 +294,10 @@ export function MatchingQueuePage() {
         <div className="matching-body">
           {listed ? (
             <>
-              {landed && listData && (
-                <Alert tone="info">
-                  当前条件没有待审核的建议，已切换到“未生成建议”；可进入详情手动关联。
-                </Alert>
+              {landing.landed && listData && (
+                <SearchLandingNotice from="待审核发票" to="未生成建议" subject="发票">
+                  可进入详情手动关联。
+                </SearchLandingNotice>
               )}
               {listData?.notice && <Alert tone="info">{listData.notice}</Alert>}
               {list.kind === "loading" && <Skeleton label="正在读取发票" rows={2} />}

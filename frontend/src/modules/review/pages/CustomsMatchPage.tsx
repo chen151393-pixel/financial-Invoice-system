@@ -1,5 +1,6 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { hasCriteria, landsOnAll, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import {
@@ -20,7 +21,7 @@ import { CustomsImportDialog } from "../components/CustomsImportDialog";
 import { CustomsImportJobs } from "../components/CustomsImportJobs";
 import { useCustomsImports } from "../useCustomsImports";
 import { CustomsReceiptRow } from "../components/CustomsReceiptRow";
-import { CustomsSearchForm, DIFFERENCE_LABELS } from "../components/CustomsSearchForm";
+import { CustomsSearchForm, DIFFERENCE_COUNTS, DIFFERENCE_LABELS } from "../components/CustomsSearchForm";
 import { CustomsStats } from "../components/CustomsStats";
 import { ReviewListToolbar } from "../components/ReviewListToolbar";
 import { queryCustomsReceipts } from "../customs-api";
@@ -48,6 +49,8 @@ const FILTERS: readonly { value: CustomsFilter; label: string; count: (c: Custom
   { value: "ns_missing", label: "来源待处理", count: (c) => c.nsMissing },
   { value: "approved", label: "已审核通过", count: (c) => c.approved },
 ];
+const statusLabel = (status: CustomsFilter) =>
+  FILTERS.find((filter) => filter.value === status)?.label ?? "全部";
 const TITLES: Record<CustomsFilter, string> = {
   all: "海关回执列表",
   matched: "海关回执 · 一致",
@@ -71,6 +74,8 @@ export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewL
   const [selection, setSelection] = useState<number[]>([]);
   const [approval, setApproval] = useState<CustomsReceipt[] | null>(null);
 
+  const landing = useSearchLanding<CustomsFilter>(query.status);
+
   const live = useLiveQuery({
     start: () => setState({ kind: "loading" }),
     queryKey: JSON.stringify([query, refresh]),
@@ -87,6 +92,15 @@ export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewL
             .map((item) => item.id),
         );
       }
+      // 概况张数不含差异类型条件；选了差异类型时按该类型的张数判断
+      const everything = query.difference
+        ? DIFFERENCE_COUNTS[query.difference](result.counts)
+        : result.counts.receipts;
+      const target = landing.settle(landsOnAll(query.status, "all", result.total, everything));
+      if (target) {
+        setSearchParams((current) => customsSearchParams(current, query, target), { replace: true });
+        showStatus(target);
+      }
     },
     fail: (error) =>
       setState({ kind: "error", message: error instanceof Error ? error.message : "加载失败，请稍后重试" }),
@@ -96,7 +110,11 @@ export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewL
   const items = state.kind === "ready" ? state.result.items : [];
   const selectable = items.filter((item) => item.approval.allowed);
   const chosen = selectable.filter((item) => selection.includes(item.id));
-  const setStatus = (status: CustomsFilter) => setQuery((current) => ({ ...current, status, page: 1 }));
+  const showStatus = (status: CustomsFilter) => setQuery((current) => ({ ...current, status, page: 1 }));
+  const setStatus = (status: CustomsFilter) => {
+    landing.reset();
+    showStatus(status);
+  };
   const reload = () => setRefresh((value) => value + 1);
   const imports = useCustomsImports(reload, canImport);
   return (
@@ -109,6 +127,7 @@ export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewL
           value={query.businessLine}
           disabled={busy}
           onChange={(businessLine) => {
+            landing.reset();
             setSearchParams(
               (current) => {
                 const next = new URLSearchParams(current);
@@ -155,19 +174,29 @@ export function CustomsMatchPage({ links, canImport = false }: { links?: ReviewL
           counts={counts}
           initial={query}
           onSearch={(criteria) => {
-            setSearchParams((current) => customsSearchParams(current, criteria, query.status), {
+            const status = landing.submit(hasCriteria(criteria));
+            setSearchParams((current) => customsSearchParams(current, criteria, status), {
               replace: true,
             });
             setQuery((current) => ({
               ...current,
               ...criteria,
+              status,
               page: 1,
               exactDeclarationNo:
                 criteria.declarationNo === current.exactDeclarationNo ? current.exactDeclarationNo : "",
             }));
+            reload();
           }}
         />
         <div className="fr-preview">
+          {landing.landed && state.kind === "ready" && (
+            <SearchLandingNotice
+              from={statusLabel(landing.landed.from)}
+              to={statusLabel(landing.landed.to)}
+              subject="海关回执"
+            />
+          )}
           {state.kind === "ready" && (
             <ReviewListToolbar
               summary={

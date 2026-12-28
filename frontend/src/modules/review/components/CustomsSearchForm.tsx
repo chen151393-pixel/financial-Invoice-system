@@ -27,7 +27,7 @@ export const DIFFERENCE_LABELS: Record<CustomsDifferenceKind, string> = {
   total_mismatch: "总价不一致",
   line_missing: "品名缺行",
 };
-const DIFFERENCE_COUNTS: Record<CustomsDifferenceKind, (counts: CustomsCounts) => number> = {
+export const DIFFERENCE_COUNTS: Record<CustomsDifferenceKind, (counts: CustomsCounts) => number> = {
   quantity_mismatch: (c) => c.quantityMismatch,
   unit_mismatch: (c) => c.unitMismatch,
   total_mismatch: (c) => c.totalMismatch,

@@ -156,6 +156,21 @@ def test_board_filters_views_and_pagination():
     assert paged.list.pages == 2 and len(paged.list.items) == 1
 
 
+def test_matched_tasks_cover_every_month_and_card_under_the_same_filters():
+    rows = [
+        row(1, "2026-11", supplier=1, name="任丘科迈"),
+        row(2, "2026-09", supplier=3, name="泉州贺稳"),
+        row(3, "2026-10", supplier=3, name="泉州贺稳", status="completed"),
+        {**row(4, "2026-10", supplier=3, name="泉州贺稳"), "export_on": None, "month": None, "due": None},
+    ]
+    found = RecoveryService.board(rows, RecoveryQuery(supplierName="贺稳"), TODAY)
+    # 当前月份没有结果，其他月份有两个；缺出口日期的任务不能按月份查看，不计入
+    assert found.list.total == 0 and found.cards.due.tasks == 0 and found.matchedTasks == 2
+    every = RecoveryService.board(rows, RecoveryQuery(supplierName="贺稳", month="all", view="due"), TODAY)
+    assert every.list.summary.tasks == every.matchedTasks == 2
+    assert RecoveryService.board(rows, RecoveryQuery(supplierName="不存在"), TODAY).matchedTasks == 0
+
+
 @pytest.mark.parametrize(
     ("now", "today", "month"),
     [

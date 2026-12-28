@@ -11,12 +11,14 @@ import {
   ErrorState,
   Field,
   LiveRefreshNotice,
+  SearchLandingNotice,
   Pagination,
   Segmented,
   Skeleton,
   type Column,
 } from "../../../shared/components/ui";
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
+import { hasCriteria, landsOnAll, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
 import type { ReviewLinks } from "../approval-progress";
 import {
   ApprovalNextAction,
@@ -80,6 +82,7 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
   const [counts, setCounts] = useState<EcommerceReviewResult["counts"]>();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [reload, setReload] = useState(0);
+  const landing = useSearchLanding<EcommerceReviewStatus>(query.status);
   const live = useLiveQuery({
     queryKey: JSON.stringify([query, reload]),
     read: (signal) => queryEcommerceReview(query, signal),
@@ -87,6 +90,8 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
     receive: (data) => {
       setState({ kind: "ready", data });
       setCounts(data.counts);
+      const target = landing.settle(landsOnAll(query.status, "all", data.total, data.counts.all));
+      if (target) change({ status: target });
     },
     fail: (error) =>
       setState({ kind: "error", message: error instanceof Error ? error.message : "查询失败，请稍后重试" }),
@@ -104,10 +109,15 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
         next.set(key, String(value));
       }
     }
-    setParams(next, { replace: true, preventScrollReset: true });
+    // 条件没有变化时地址不变，需另行触发重新读取
+    if (next.toString() === params.toString()) refresh();
+    else setParams(next, { replace: true, preventScrollReset: true });
   }
   const refresh = () => setReload((version) => version + 1);
-  const select = (status: EcommerceReviewStatus) => change({ status });
+  const select = (status: EcommerceReviewStatus) => {
+    landing.reset();
+    change({ status });
+  };
   const busy = state.kind === "loading";
   const columns: Column<EcommerceReviewSummary>[] = [
     {
@@ -229,7 +239,7 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
             createdTo: query.createdTo,
           }}
           busy={busy}
-          onSearch={change}
+          onSearch={(criteria) => change({ ...criteria, status: landing.submit(hasCriteria(criteria)) })}
         >
           <Field label="细分状态">
             <select
@@ -257,6 +267,13 @@ export function EcommerceReviewPage({ links }: { links?: ReviewLinks }) {
         )}
         {state.kind === "ready" && (
           <div className="fr-preview">
+            {landing.landed && (
+              <SearchLandingNotice
+                from={ecommerceReviewLabels[landing.landed.from]}
+                to={ecommerceReviewLabels[landing.landed.to]}
+                subject="报关单"
+              />
+            )}
             <ReviewListToolbar
               summary={`本页 ${state.data.items.length} 张报关单 · 共 ${state.data.total} 张`}
             >

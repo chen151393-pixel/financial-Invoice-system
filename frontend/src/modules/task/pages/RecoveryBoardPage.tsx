@@ -13,6 +13,7 @@ import {
   SectionTitle,
   Skeleton,
 } from "../../../shared/components/ui";
+import { RecoveryElsewhere, tasksElsewhere } from "../components/RecoveryElsewhere";
 import { RecoveryCharts } from "../components/RecoveryCharts";
 import { RecoverySearch } from "../components/RecoverySearch";
 import { RecoveryStats } from "../components/RecoveryStats";
@@ -116,6 +117,7 @@ export function RecoveryBoardPage() {
       return next;
     });
   }
+  const elsewhere = tasksElsewhere(board, query);
   const allOpen = list.items.length > 0 && list.items.every((group) => expanded.has(group.key));
   return (
     <div className="rv-page" aria-busy={busy}>
@@ -202,7 +204,22 @@ export function RecoveryBoardPage() {
         ) : (
           <EmptyState
             title={`没有${VIEW_TITLES[list.view]}的任务`}
-            description="可切换出口月份或上方卡片，或清除筛选条件后再看"
+            description={
+              elsewhere
+                ? "当前条件在其他卡片或月份有任务，点击下方按钮切换查看。"
+                : "可切换出口月份或上方卡片，或清除筛选条件后再看"
+            }
+            action={
+              elsewhere && (
+                <RecoveryElsewhere
+                  board={board}
+                  found={elsewhere}
+                  query={query}
+                  busy={busy}
+                  onSearch={search}
+                />
+              )
+            }
           />
         )}
         {list.total > 0 && (

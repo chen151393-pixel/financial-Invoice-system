@@ -1,5 +1,6 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { hasCriteria, landsOnAll, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { matchingInvoicePath } from "../../../app/paths";
@@ -59,6 +60,7 @@ const MATCH_OPTIONS: readonly [MatchFilter, string][] = [
   ["none", "未匹配"],
   ["excluded", "不参与比对"],
 ];
+const matchLabel = (status: MatchFilter) => MATCH_OPTIONS.find(([key]) => key === status)?.[1] ?? "全部";
 const readMatch = (value: string | null): MatchFilter =>
   MATCH_OPTIONS.find(([key]) => key === value)?.[0] ?? "all";
 
@@ -97,6 +99,7 @@ export function InvoiceListPage() {
   const [detailError, setDetailError] = useState("");
   const [generated, setGenerated] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const accounts = useInvoiceAccounts(query.version);
+  const landing = useSearchLanding<MatchFilter>(query.matchStatus);
   const filters = distributionFilters(query);
   const summaryKey = JSON.stringify([filters.toString(), query.version]);
 
@@ -163,6 +166,13 @@ export function InvoiceListPage() {
       setNotice(response.notice);
       setLoading(false);
       setError("");
+      const target = landing.settle(
+        landsOnAll(query.matchStatus, "all", response.list.total, response.counts.all),
+      );
+      if (target) {
+        changeMatch(target);
+        changeQuery({ ...query, matchStatus: target, page: 1 });
+      }
     },
     fail: (reason) => {
       setError(reason instanceof Error ? reason.message : "读取发票失败");
@@ -232,16 +242,19 @@ export function InvoiceListPage() {
           accounts={accounts}
           loading={loading}
           onChange={setDraft}
-          onSubmit={() =>
+          onSubmit={() => {
+            const matchStatus = landing.submit(hasCriteria(draft));
+            changeMatch(matchStatus);
             changeQuery({
               ...draft,
-              matchStatus: query.matchStatus,
+              matchStatus,
               page: 1,
               pageSize: query.pageSize,
               version: query.version + 1,
-            })
-          }
+            });
+          }}
           onReset={() => {
+            landing.reset();
             setDraft(emptyFilters);
             changeMatch("all");
             changeQuery({
@@ -273,12 +286,20 @@ export function InvoiceListPage() {
             disabled={loading}
             options={MATCH_OPTIONS.map(([value, label]) => ({ value, label, count: matchCounts?.[value] }))}
             onChange={(matchStatus) => {
+              landing.reset();
               changeMatch(matchStatus);
               changeQuery({ ...query, matchStatus, page: 1 });
             }}
           />
           <span>概况卡与分布图按票面条件统计，不随匹配状态变化</span>
         </div>
+        {landing.landed && !loading && (
+          <SearchLandingNotice
+            from={matchLabel(landing.landed.from)}
+            to={matchLabel(landing.landed.to)}
+            subject="发票"
+          />
+        )}
         {notice && <Alert tone="warning">{notice}</Alert>}
         {generated && <Alert tone={generated.tone}>{generated.text}</Alert>}
         <InvoiceDetailRefresh state={detailRefresh} />
@@ -294,7 +315,7 @@ export function InvoiceListPage() {
                 title={
                   query.matchStatus === "all"
                     ? "当前条件下没有发票"
-                    : `当前条件下没有「${MATCH_OPTIONS.find(([key]) => key === query.matchStatus)?.[1]}」的发票`
+                    : `当前条件下没有「${matchLabel(query.matchStatus)}」的发票`
                 }
                 description={
                   query.matchStatus === "all"

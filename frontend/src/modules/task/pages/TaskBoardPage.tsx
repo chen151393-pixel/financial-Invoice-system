@@ -1,5 +1,6 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
-import { LiveRefreshNotice } from "../../../shared/components/ui";
+import { hasCriteria, useSearchLanding } from "../../../shared/hooks/useSearchLanding";
+import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { paths } from "../../../app/paths";
@@ -24,6 +25,7 @@ import { BoardTaskItem } from "../components/BoardTaskItem";
 import { NotifyBatchDialog } from "../components/NotifyBatchDialog";
 import { SignedContractUpload } from "../components/SignedContractUpload";
 import { BoardSearch } from "../components/BoardSearch";
+import { landingNode } from "../hooks/board-landing";
 import { readBoardQuery, writeBoardQuery } from "../hooks/board-query";
 import type { NotifyBatchGroup, NotifyGroupBatchResult, TaskBoard, TaskBoardQuery } from "../types/board";
 import { stageLabels } from "../types/task";
@@ -62,6 +64,8 @@ export function TaskBoardPage({
   const [selecting, setSelecting] = useState(false);
   const [batch, setBatch] = useState<NotifyBatch | null>(null);
 
+  const landing = useSearchLanding<TaskBoardQuery["node"]>(query.node);
+
   const live = useLiveQuery({
     queryKey: JSON.stringify([query, refresh]),
     paused: uploading || selecting || batch !== null,
@@ -70,6 +74,8 @@ export function TaskBoardPage({
     receive: (data) => {
       setState({ kind: "ready", data });
       setLast(data);
+      const target = landing.settle(landingNode(query, data));
+      if (target !== null) change({ node: target });
     },
     fail: (error) =>
       setState({ kind: "error", message: error instanceof Error ? error.message : "开票任务加载失败" }),
@@ -126,6 +132,7 @@ export function TaskBoardPage({
     if (changed) reload();
   }
   function showAll() {
+    landing.reset();
     change({
       supplierName: "",
       companyName: "",
@@ -146,11 +153,13 @@ export function TaskBoardPage({
   const board = candidate?.businessLine && candidate.businessLine !== query.businessLine ? null : candidate;
   const busy = state.kind === "loading" || (state.kind === "ready" && !board);
   const unavailable = board?.availability?.allowed === false;
-  const nodeLabel = query.node
-    ? (board?.nodes.find((node) => node.key === query.node)?.label ?? "任务")
-    : query.stage
-      ? "当前业务状态的任务"
-      : "全部进行中";
+  const labelOf = (key: TaskBoardQuery["node"]) =>
+    key
+      ? (board?.nodes.find((node) => node.key === key)?.label ?? "任务")
+      : query.stage
+        ? "当前业务状态的任务"
+        : "全部进行中";
+  const nodeLabel = labelOf(query.node);
   const legacyRecord = query.declarationNo ? "" : query.recordNo;
   const legacyOrder = query.containerNo ? "" : query.purchaseOrderNo;
   const scoped = Boolean(
@@ -191,7 +200,10 @@ export function TaskBoardPage({
         <BusinessLineFilter
           value={query.businessLine}
           disabled={busy || uploading || selecting || batch !== null}
-          onChange={(businessLine) => change({ businessLine, supplierId: "", keyword: "" })}
+          onChange={(businessLine) => {
+            landing.reset();
+            change({ businessLine, supplierId: "", keyword: "" });
+          }}
         />
       </PageHeaderControls>
       <LiveRefreshNotice error={live.error} />
@@ -201,7 +213,11 @@ export function TaskBoardPage({
           openTotal={board.openTotal}
           value={query.node}
           showOpenTotal={!query.stage}
-          onChange={(node) => !busy && change({ node })}
+          onChange={(node) => {
+            if (busy) return;
+            landing.reset();
+            change({ node });
+          }}
         />
       ) : (
         state.kind === "loading" && <Skeleton rows={1} label="正在汇总任务节点" />
@@ -266,17 +282,20 @@ export function TaskBoardPage({
           values={searchValues}
           busy={busy}
           filtered={filtered}
-          onSearch={(values) =>
+          onSearch={(values) => {
+            const supplierId = values.supplierName ? "" : query.supplierId;
             change({
               ...values,
-              supplierId: values.supplierName ? "" : query.supplierId,
+              supplierId,
+              node: landing.submit(hasCriteria({ ...values, supplierId })),
               keyword: "",
               recordNo: "",
               purchaseOrderNo: "",
-            })
-          }
+            });
+          }}
           onClear={() =>
             change({
+              node: landing.submit(false),
               supplierName: "",
               companyName: "",
               declarationNo: "",
@@ -319,7 +338,8 @@ export function TaskBoardPage({
               )}
               <Button
                 size="sm"
-                onClick={() =>
+                onClick={() => {
+                  landing.reset();
                   change({
                     stage: "",
                     createdFrom: "",
@@ -329,8 +349,8 @@ export function TaskBoardPage({
                     recordNo: "",
                     purchaseOrderNo: "",
                     node: "",
-                  })
-                }
+                  });
+                }}
               >
                 清除范围
               </Button>
@@ -376,6 +396,15 @@ export function TaskBoardPage({
               </Alert>
             </div>
           )}
+        {landing.landed && state.kind === "ready" && (
+          <div className="tb-scope">
+            <SearchLandingNotice
+              from={labelOf(landing.landed.from)}
+              to={labelOf(landing.landed.to)}
+              subject="任务"
+            />
+          </div>
+        )}
         <section className="tb-list" aria-labelledby="tb-list-title">
           {state.kind === "loading" && <Skeleton label="正在读取开票任务" />}
 

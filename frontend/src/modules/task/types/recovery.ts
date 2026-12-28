@@ -123,6 +123,8 @@ export interface RecoveryBoard {
   dueDate: string | null;
   defaultMonth: string;
   unclassified?: { tasks: number; reason: string };
+  // 当前条件在全部出口月份命中的任务数（不限月份与卡片）；旧版接口不返回
+  matchedTasks?: number;
   cards: RecoveryCards;
   months: RecoveryMonth[];
   recentRate: number | null;

@@ -238,6 +238,7 @@ class RecoveryService:
             },
             dueDate=None if month == "all" else policy.due_date(month).isoformat(),
             defaultMonth=default,
+            matchedTasks=len(dated),
             cards=policy.cards(cohort, overdue, month, today),
             months=months,
             recentRate=recent,

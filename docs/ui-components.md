@@ -10,6 +10,8 @@
 
 `LiveRefreshNotice`：复用 `Alert` 展示自动更新失败。传 `error` 时说明读取失败且保留上次数据；正常编辑或确认期间的暂停不显示提示，也不占空间。不计算业务状态或请求接口。查询调度由 `shared/hooks/useLiveQuery.ts` 管理，输入、选择、弹窗和提交期间的暂停保护继续保留。
 
+`SearchLandingNotice`：查询后自动切换卡片时，说明原卡片没有结果、当前展示的是哪张卡片。传 `from`、`to`、`subject`（如“发票”），可附一句后续操作；以 `role="status"` 播报。切换时机由 `shared/hooks/useSearchLanding.ts` 管理，切到哪里由业务页面按后端张数决定。
+
 `SearchSelect`：可搜索单选下拉，候选由调用方经后端查询，以 `{value, label}` 传入，不在组件内过滤业务数据；提供加载、空结果、失败与重试、清除、禁用状态。支持方向键、Enter 选择、Escape 收起和 Tab 离开；用于海关回执批次抬头与列表抬头筛选，样式集中在 `search-select.css`。
 
 ## 单值环形展示与分页计量单位（2026-10-28）

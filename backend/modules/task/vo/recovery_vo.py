@@ -152,6 +152,8 @@ class RecoveryBoard(StrictModel):
     dueDate: str | None = None
     defaultMonth: str
     unclassified: RecoveryUnclassified = Field(default_factory=RecoveryUnclassified)
+    # 当前条件在全部出口月份命中的任务数，不受所选月份和卡片影响；用于提示其他范围有结果
+    matchedTasks: int = 0
     cards: RecoveryCards
     months: list[RecoveryMonth]
     recentRate: float | None = None
