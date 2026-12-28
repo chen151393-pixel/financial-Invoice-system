@@ -2,8 +2,20 @@ import { Link, useSearchParams } from "react-router";
 import { supplierTaskPath, taskPath } from "../../../app/paths";
 import { Alert, Badge, DataTable, Progress, Stepper } from "../../../shared/components/ui";
 import { money } from "../../../shared/format/money";
-import type { BoardItem } from "../types/board";
+import type { BoardItem, BoardMember } from "../types/board";
 import { NODE_GLYPHS, NODE_TONES } from "./BoardNodeCards";
+
+/** 当前节点标签；有待补资料时在旁边列出名称，不只靠颜色提示。 */
+function NodeStatus({ item }: { item: BoardMember }) {
+  return (
+    <>
+      <Badge tone={NODE_TONES[item.currentNode]}>{item.currentLabel}</Badge>
+      {!!item.pendingMaterials?.length && (
+        <span className="tb-item__pending">尚缺：{item.pendingMaterials.join("、")}</span>
+      )}
+    </>
+  );
+}
 
 type Selection = { checked: boolean; disabled: boolean; onToggle: () => void };
 
@@ -61,7 +73,7 @@ export function BoardTaskItem({
         <div className="tb-item__summary">
           <div className="tb-item__title">
             <h3 id={`tb-item-${task.id}`}>{multiple ? title : <Link to={detailPath}>{title}</Link>}</h3>
-            <Badge tone={NODE_TONES[item.currentNode]}>{item.currentLabel}</Badge>
+            <NodeStatus item={item} />
           </div>
           <p className="tb-item__meta">
             <span>
@@ -159,7 +171,11 @@ export function BoardTaskItem({
             {
               key: "status",
               header: "当前节点",
-              render: (member) => <Badge tone={NODE_TONES[member.currentNode]}>{member.currentLabel}</Badge>,
+              render: (member) => (
+                <span className="tb-item__status">
+                  <NodeStatus item={member} />
+                </span>
+              ),
             },
             {
               key: "amount",

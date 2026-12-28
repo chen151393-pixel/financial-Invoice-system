@@ -9,6 +9,8 @@
 - `orders`：以子采购单 ID 和报关单为分组键，包含 `orderId`、`orderNumber`、`recordNumber` 和该单的 `invoices`；没有有效关联发票的子采购单也保留，明确展示待关联。一单多票、一票多单均来自已通过分配，不按名称猜测；`items` 继续保留去重后的文件事实。
 - `pendingCount` 和中文 `summary` 由后端生成；`upload` 为 `allowed/reason`，已被替代、来源变化、无有效关联或共享盘未配置时禁用。
 - `archiveStatus` 和 `archiveStatusLabel` 用于完结资料中的独立文件状态：无有效关联为 `unmatched`（待比对关联），存在未上传的关联发票为 `missing`（待上传），已关联发票均归档为 `ready`（已关联发票文件已齐）。此处不推断子采购单是否已收齐，也不改变现有任务自动完结规则。
+- 状态为 `missing` 时，`completion.reminders` 返回“进项发票文件”，并计入 `completion.reason` 和完成节点说明，与回签合同一起显示为“尚缺”。它不进入 `completion.missing`，不影响 `ready` 和自动完结。`unmatched` 时尚无可补传的发票，不提示缺文件。
+- 开票跟进列表用相同规则返回 `reminders`，完成节点说明与详情一致。`pendingMaterials` 供状态标签旁显示：影响完结的缺件仅在“待补资料”节点列出，进项发票文件在任何节点都列出，包括已完成任务。它不参与节点归类和卡片计数，由 `service/board_reminders.py` 只对当前页批量读取。
 
 task 经 matching 的 `public.invoice_file_scope` 读取有效分配及文件事实，不访问 matching 私有表。同一发票分配到多张报关单时，各报关单单独展示归档状态；同一报关单内重复引用的发票合并展示子采购单号。待审核、已取消、待复核、已失效分配以及作废、红冲票不进入清单。
 

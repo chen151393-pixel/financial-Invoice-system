@@ -10,7 +10,7 @@ from backend.core.errors import ApiError
 
 from ..dao import document_dao, notification_dao, supplier_task_dao, task_dao, task_line_dao
 from ..dao.notification_scope_dao import match_scope
-from ..mapper import invoice_file_mapper
+from ..mapper import document_mapper, invoice_file_mapper
 from ..mapper.task_detail_mapper import sections
 from ..mapper.task_history_mapper import records as history_records
 from ..policy.notification_policy import EDITABLE_STATUSES, attachment_names, default_message
@@ -123,11 +123,14 @@ class SupplierTaskService:
                 name for detail in details if detail.completion for name in detail.completion.missing
             )
         )
+        reminders = document_mapper.invoice_file_reminders(base.invoiceFiles)
+        lacking = missing + reminders
         base.completion = base.completion.model_copy(
             update={
                 "ready": not missing,
                 "missing": missing,
-                "reason": "资料已全部到齐" if not missing else "尚缺：" + "、".join(missing),
+                "reminders": reminders,
+                "reason": "资料已全部到齐" if not lacking else "尚缺：" + "、".join(lacking),
             }
         )
         base.steps[-1].description = "已完成" if node == "done" else base.completion.reason

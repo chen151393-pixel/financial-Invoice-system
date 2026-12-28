@@ -22,13 +22,13 @@ NODE_HINTS = {
     "invoices": "已通知，等待发票到达",
     "comparison": "已收部分发票，剩余待开",
     "completion": "发票已收齐，资料未齐",
-    "done": "发票与资料已全部到齐",
+    "done": "发票已收齐，任务已完结",
 }
 ECOMMERCE_HINTS = {
     **NODE_HINTS,
     "documents": "历史任务资料待核实",
     "notification": "合同随开票通知生成",
-    "completion": "发票已收齐，待补回签",
+    "completion": "发票已收齐，待补回签或发票文件",
 }
 NEXT_ACTIONS = {
     "documents": "系统自动从 NS 下载子采购合同；下载失败时进入跟进详情重试。",
@@ -56,6 +56,11 @@ def next_action(node, missing):
     if "回签合同" in missing:
         text += "回签合同可在开票跟进页批量上传。"
     return text
+
+
+def pending_materials(node, missing, reminders):
+    """标签旁列出的待补资料：影响完结的缺件到待补资料节点才列出，提醒补传的文件始终列出。"""
+    return [*(missing if node == "completion" else []), *reminders]
 
 
 def current_node(steps):

@@ -155,6 +155,8 @@ export interface SignedContract {
 export interface TaskCompletion {
   ready: boolean;
   missing: string[];
+  // 需补传但不影响自动完结的资料；旧版接口不返回。
+  reminders?: string[];
   reason: string;
 }
 export interface ContractSource {

@@ -80,6 +80,7 @@ def board_facts(connection, rows, *, node_only=False, node_facts=None, known_lin
             "lines": own[row["id"]],
             "steps": steps,
             "node": current_node(steps),
+            "completion": completion,
             "missing": completion.missing,
             "blocked": "",
             "notice_status": notice["status"] if notice else None,

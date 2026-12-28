@@ -21,6 +21,8 @@ export interface BoardMember {
   notifyTargets: NotifyBatchTarget[];
   notifyScopeRevision: string;
   notifyMemberIds?: string[];
+  // 状态标签旁的待补资料，由后端按节点给出；旧版接口不返回。
+  pendingMaterials?: string[];
 }
 
 export interface BoardItem extends BoardMember {

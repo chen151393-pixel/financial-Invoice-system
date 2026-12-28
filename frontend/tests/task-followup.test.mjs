@@ -338,6 +338,38 @@ test("任务卡片默认展开流程，展示阻塞原因、零金额进度；�
   assert.doesNotMatch(html, /class="ui-card /);
 });
 
+test("任务标签旁列出后端返回的待补资料，合并明细逐供应商显示，没有时不显示", () => {
+  const render = (item) =>
+    renderToStaticMarkup(
+      createElement(
+        Router,
+        null,
+        createElement(BoardTaskItem, { item: { steps: [], missing: [], ...item } }),
+      ),
+    );
+  const base = {
+    task,
+    currentNode: "completion",
+    currentLabel: "待补资料",
+    notifyRecord: { allowed: false },
+  };
+  const pendingMaterials = ["回签合同", "进项发票文件"];
+  assert.match(
+    render({ ...base, pendingMaterials }),
+    /待补资料<\/span><span[^>]*>尚缺：回签合同、进项发票文件</,
+  );
+  // missing 不直接用于标签，避免早期节点提前提示
+  assert.doesNotMatch(render({ ...base, missing: ["回签合同"] }), /尚缺/);
+  const html = render({
+    ...base,
+    members: [
+      { ...base, pendingMaterials: ["进项发票文件"] },
+      { ...base, task: { ...task, id: "2" }, pendingMaterials: [] },
+    ],
+  });
+  assert.equal(html.match(/尚缺：进项发票文件/g).length, 1);
+});
+
 test("任务概览汇总合同份数，完整子采购单号留在合同区", () => {
   const html = renderToStaticMarkup(
     createElement(TaskOverview, {
@@ -470,7 +502,10 @@ test("供应商合并任务进入独立详情路由，报关单模式写入查�
         createElement(
           Routes,
           null,
-          createElement(Route, { path: "/tasks/supplier/:taskId", element: createElement(TaskWorkspacePage) }),
+          createElement(Route, {
+            path: "/tasks/supplier/:taskId",
+            element: createElement(TaskWorkspacePage),
+          }),
         ),
       ),
     ),

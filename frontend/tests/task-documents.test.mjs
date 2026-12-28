@@ -19,6 +19,7 @@ let server,
   TaskReview,
   InvoiceFiles,
   InvoiceFileUploadAction,
+  CompletionMissing,
   InvoiceFileCompletion;
 before(async () => {
   server = await createServer({
@@ -47,6 +48,7 @@ before(async () => {
   ({ TaskReview } = await server.ssrLoadModule("/src/modules/task/components/TaskReview.tsx"));
   ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
   ({ default: InvoiceFileUploadAction } = await server.ssrLoadModule("/src/app/InvoiceFileUploadAction.tsx"));
+  ({ CompletionMissing } = await server.ssrLoadModule("/src/modules/task/components/CompletionMissing.tsx"));
   ({ InvoiceFileCompletion } = await server.ssrLoadModule(
     "/src/modules/task/components/InvoiceFileCompletion.tsx",
   ));
@@ -178,6 +180,19 @@ test("完结资料独立显示进项发票归档事实，区分待比对、待�
   const unknown = renderToStaticMarkup(createElement(InvoiceFileCompletion, { onView() {} }));
   assert.match(unknown, /归档状态待获取/);
   assert.doesNotMatch(unknown, /0 \/ 0|已关联发票文件已齐/);
+});
+
+test("完结资料把待补传的进项发票文件与影响完结的缺件一并列出", () => {
+  const render = (completion) =>
+    renderToStaticMarkup(createElement(CompletionMissing, { completion, ready: "回签合同已齐" }));
+  const both = render({ missing: ["回签合同"], reminders: ["进项发票文件"] });
+  assert.match(both, /尚缺：回签合同.*尚缺：进项发票文件/);
+  assert.doesNotMatch(both, /已齐/);
+  const reminder = render({ missing: [], reminders: ["进项发票文件"] });
+  assert.match(reminder, /回签合同已齐.*尚缺：进项发票文件/);
+  // 旧版接口不返回 reminders
+  assert.doesNotMatch(render({ missing: [] }), /尚缺/);
+  assert.match(render(null), /资料情况待获取/);
 });
 
 test("右侧完结资料并列显示查看与上传入口，受限时保留归档进度与原因", () => {

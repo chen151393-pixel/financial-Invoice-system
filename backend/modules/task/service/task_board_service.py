@@ -16,6 +16,7 @@ from ..policy.board_policy import (
     NODES,
     declaration_key,
     next_action,
+    pending_materials,
 )
 from ..policy.business_line_policy import availability
 from ..policy.notification_group_policy import member_revision, record_block
@@ -26,6 +27,7 @@ from ..vo.capability import Capability
 from ..vo.notification_vo import NotificationBatchTarget
 from ..vo.task_vo import BoardItem, BoardMember, BoardNode, TaskBoard
 from .board_facts import board_facts
+from .board_reminders import apply_invoice_file_reminders
 from .task_service import READ_ERROR
 
 
@@ -132,6 +134,9 @@ class TaskBoardService:
         facts = board_facts(connection, page_rows, node_facts=facts)
         lines = [line for row in page_rows for line in facts[row["id"]]["lines"]]
         names = self.queries.names(page_rows, lines)
+        apply_invoice_file_reminders(
+            connection, page_rows, facts, names, reader=self.queries.invoice_files_reader
+        )
         contacts = notification_dao.latest_sent_by_tasks(connection, page_ids)
         owners = task_owner_dao.names_by_tasks(
             connection, [row["id"] for row in page_rows if row["business_line"] == "ecommerce"]
@@ -210,6 +215,8 @@ class TaskBoardService:
             nextAction=next_action(node, fact["missing"]),
             blockedReason=fact["blocked"],
             missing=fact["missing"],
+            reminders=fact["reminders"],
+            pendingMaterials=pending_materials(node, fact["missing"], fact["reminders"]),
             notifyRecord=Capability(allowed=not block, reason=block or "线下通知供应商后可勾选批量登记。"),
             notifyTargets=[
                 NotificationBatchTarget(

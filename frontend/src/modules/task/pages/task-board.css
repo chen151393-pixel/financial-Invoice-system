@@ -112,6 +112,17 @@
   gap: var(--space-small);
   overflow-wrap: anywhere;
 }
+.tb-item__status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--space-small);
+}
+.tb-item__pending {
+  color: var(--color-feedback);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .tb-item__head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 210px auto;

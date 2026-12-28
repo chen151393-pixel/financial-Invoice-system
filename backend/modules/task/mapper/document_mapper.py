@@ -10,6 +10,7 @@ from ..vo.capability import Capability
 from ..vo.task_vo import ArchivedFile, DeclarationDocument, SignedContract, TaskCompletion
 from .task_mapper import iso
 
+INVOICE_FILE = "进项发票文件"
 STATUS = {"pending": "待下载", "archived": "已保存到共享盘", "failed": "下载失败"}
 
 
@@ -75,9 +76,32 @@ def signed_contracts(order_ids, rows, names, task, basis_reason, linked):
     return result
 
 
-def completion(order_ids, documents, declaration_rows, signed_rows, business_line="trade"):
+def completion(
+    order_ids, documents, declaration_rows, signed_rows, business_line="trade", *, invoice_files=None
+):
     archived = {int(doc.orderId) for doc in documents if doc.status == "ready"}
-    return completion_of(order_ids, archived, declaration_rows, signed_rows, business_line)
+    result = completion_of(order_ids, archived, declaration_rows, signed_rows, business_line)
+    return with_reminders(result, invoice_file_reminders(invoice_files))
+
+
+def with_reminders(result, reminders):
+    """把只提醒补传的资料写入说明；详情与开票跟进列表共用同一文案，ready 与 missing 不变。"""
+    if not reminders:
+        return result
+    condition = f"；发票收齐且{'、'.join(result.missing)}到齐后任务完结" if result.missing else ""
+    return result.model_copy(
+        update={
+            "reminders": reminders,
+            "reason": f"尚缺：{'、'.join(result.missing + reminders)}{condition}",
+        }
+    )
+
+
+def invoice_file_reminders(invoice_files):
+    """已比对通过但原文件未归档时提醒补传；只作展示，不进入 missing，不影响自动完结。"""
+    if invoice_files is not None and invoice_files.archiveStatus == "missing":
+        return [INVOICE_FILE]
+    return []
 
 
 def completion_of(order_ids, archived, declaration_rows, signed_rows, business_line="trade"):

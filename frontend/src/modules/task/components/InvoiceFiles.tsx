@@ -19,7 +19,9 @@ export function InvoiceFiles({
         <Badge tone={!data?.items.length ? "neutral" : data.pendingCount ? "warning" : "success"}>
           {data?.summary || "归档状态待获取"}
         </Badge>
-        <span className="it-help">展开按子采购单查看</span>
+        <span className="it-help">
+          {data?.pendingCount ? `尚缺 ${data.pendingCount} 份进项发票文件，` : ""}展开按子采购单查看
+        </span>
         <span className="it-materials__chevron">
           <Icon name="chevronRight" />
         </span>

@@ -4,8 +4,10 @@ from dataclasses import replace
 
 import pytest
 from backend.app import create_app
+from backend.modules.task.dto.task_dto import TaskBoardQuery
 from backend.modules.task.mapper import invoice_file_mapper
 from backend.modules.task.service.supplier_task_service import SupplierTaskService
+from backend.modules.task.service.task_board_service import TaskBoardService
 from backend.modules.task.vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceOrder
 from backend.tests.invoice_files import invoice
 from backend.tests.test_matching import FLUID, INK, import_invoices, invoice_id
@@ -30,12 +32,21 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert tasks.detail(task_id).invoiceFiles.orders[0].orderNumber == "SUB-200"
     assert tasks.detail(task_id).invoiceFiles.orders[0].invoices == []
     assert tasks.detail(task_id).invoiceFiles.archiveStatus == "unmatched"
+    assert tasks.detail(task_id).completion.reminders == []
     confirm_all(world, imported)
     before = tasks.detail(task_id)
     section = before.invoiceFiles
     assert section.summary == "0 / 1 已归档" and section.pendingCount == 1
     assert section.upload.allowed
     assert section.archiveStatus == "missing" and section.archiveStatusLabel == "待上传"
+    # 提醒补传原文件，但不进入影响自动完结的缺件。
+    assert before.completion.reminders == ["进项发票文件"]
+    assert "进项发票文件" not in before.completion.missing
+    assert "进项发票文件" in before.completion.reason
+    merged = SupplierTaskService(tasks).detail(task_id)
+    assert merged.completion.reminders == ["进项发票文件"]
+    assert merged.completion.missing == before.completion.missing
+    assert merged.completion.reason.endswith("、进项发票文件")
     assert section.items[0].invoiceNumber == NUMBER
     assert section.items[0].orderNumbers == ["SUB-200"]
     assert section.items[0].recordNumber == "CD870" and not section.items[0].uploaded
@@ -49,7 +60,11 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert saved.uploaded and saved.filename == f"发票_{NUMBER}.pdf"
     assert saved.archivePath == uploaded.archivePaths[0] and saved.uploadedAt
     # 文件上传只增加归档事实，不能冒充财务审核、收票或任务完结。
-    assert after.task == before.task and after.completion == before.completion
+    assert after.task == before.task
+    assert after.completion.missing == before.completion.missing
+    assert after.completion.ready == before.completion.ready
+    assert after.completion.reminders == [] and "进项发票文件" not in after.completion.reason
+    assert SupplierTaskService(tasks).detail(task_id).completion.reminders == []
 
 
 @pytest.mark.parametrize(
@@ -95,6 +110,41 @@ def test_grouped_invoice_files_keep_each_declaration(ns, engine, app_services, f
         (NUMBER, "CD870", True),
         (second, "CD871", False),
     }
+
+
+@pytest.mark.parametrize("group_by", ["supplier", "declaration"])
+def test_board_lists_missing_invoice_file_without_changing_nodes(
+    engine, app_services, files, world, imported, group_by
+):
+    tasks = app_services["tasks"]
+    board = TaskBoardService(engine, tasks.directory, tasks)
+    query = TaskBoardQuery(groupBy=group_by)
+    assert board.browse(query).items[0].reminders == []
+    confirm_all(world, imported)
+    before = board.browse(query)
+    item = before.items[0]
+    assert item.reminders == ["进项发票文件"] and "进项发票文件" not in item.missing
+    assert "进项发票文件" in item.steps[-1].description
+    if group_by == "declaration":
+        assert item.steps == tasks.detail(int(item.task.id)).steps
+    # 未到待补资料节点时只列已收发票缺的文件，不提前列出回签等缺件。
+    expected = [*item.missing, "进项发票文件"] if item.currentNode == "completion" else ["进项发票文件"]
+    assert item.pendingMaterials == expected
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE task_tasks SET status='documents_incomplete'"))
+    waiting = board.browse(query).items[0]
+    assert waiting.currentNode == "completion"
+    assert waiting.pendingMaterials == [*waiting.missing, "进项发票文件"] and "回签合同" in waiting.missing
+    # 已完成任务仍提醒补传，节点保持已完成。
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE task_tasks SET status='completed'"))
+    done = board.browse(TaskBoardQuery(groupBy=group_by, node="done"))
+    assert done.total == 1 and done.items[0].currentNode == "done"
+    assert done.items[0].pendingMaterials == ["进项发票文件"]
+    assert done.items[0].steps[-1].description == "已完成"
+    upload(files, [(f"{NUMBER}.pdf", PDF, "")])
+    after = board.browse(TaskBoardQuery(groupBy=group_by, node="done"))
+    assert after.items[0].pendingMaterials == [] and after.nodes == done.nodes
 
 
 def test_same_invoice_merges_orders_but_keeps_separate_declarations():

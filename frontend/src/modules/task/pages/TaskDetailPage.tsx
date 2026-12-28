@@ -29,6 +29,7 @@ import { SignedContractUpload } from "../components/SignedContractUpload";
 import { SignedRevokeDialog } from "../components/SignedRevokeDialog";
 import { TaskDocuments } from "../components/TaskDocuments";
 import { InvoiceFiles } from "../components/InvoiceFiles";
+import { CompletionMissing } from "../components/CompletionMissing";
 import { InvoiceFileCompletion } from "../components/InvoiceFileCompletion";
 import { TaskHistory } from "../components/TaskHistory";
 import { TaskLines } from "../components/TaskLines";
@@ -333,6 +334,9 @@ export function TaskDetailPage({
                     <p>
                       发票全部收齐（或按当前依据人工登记差异结束）且资料全部到齐后，任务自动完成。
                       {data.completion ? `资料情况：${data.completion.reason}。` : ""}
+                      {data.completion?.reminders?.length
+                        ? `${data.completion.reminders.join("、")}需补传归档，但不影响任务自动完成。`
+                        : ""}
                     </p>
                   </NodeText>
                   <Button onClick={() => navigate("documents")}>查看合同与资料</Button>
@@ -369,29 +373,15 @@ export function TaskDetailPage({
               title={<span id="itd-docs-title">完结资料</span>}
               description={
                 data.task.businessLine === "ecommerce"
-                  ? "子采购合同随通知生成，收票后需补齐回签合同。"
+                  ? "子采购合同随通知生成，收票后需补齐回签合同和进项发票文件。"
                   : "子采购合同、报关单、销售合同、报关发票（NS 下载）、回签合同、进项发票文件"
               }
             />
             <CardContent>
-              {data.completion ? (
-                data.completion.missing.length ? (
-                  <ul className="itd-missing">
-                    {data.completion.missing.map((name) => (
-                      <li key={name}>
-                        <span aria-hidden="true">!</span>
-                        尚缺：{name}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="itd-ready">
-                    ✓ {data.task.businessLine === "ecommerce" ? "回签合同已齐" : "合同与报关资料已齐"}
-                  </p>
-                )
-              ) : (
-                <p className="it-help">资料情况待获取</p>
-              )}
+              <CompletionMissing
+                completion={data.completion}
+                ready={data.task.businessLine === "ecommerce" ? "回签合同已齐" : "合同与报关资料已齐"}
+              />
               <InvoiceFileCompletion
                 data={data.invoiceFiles}
                 onView={() => navigate("comparison")}

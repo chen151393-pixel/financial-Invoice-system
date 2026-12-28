@@ -195,6 +195,8 @@ class TaskCompletion(StrictModel):
 
     ready: bool
     missing: list[str]
+    # 需补传但不影响自动完结的资料；与 missing 分开，避免展示提醒变成完结条件
+    reminders: list[str] = Field(default_factory=list)
     reason: str
 
 
@@ -290,6 +292,8 @@ class BoardMember(StrictModel):
     notifyTargets: list[NotificationBatchTarget] = Field(default_factory=list)
     notifyScopeRevision: str = ""
     notifyMemberIds: list[str] = Field(default_factory=list)
+    # 状态标签旁显示的待补资料，已按当前节点筛选
+    pendingMaterials: list[str] = Field(default_factory=list)
 
 
 class BoardItem(BoardMember):
@@ -302,6 +306,8 @@ class BoardItem(BoardMember):
     # 来源或开票依据变化时不能继续推进，需财务重新审核
     blockedReason: str = ""
     missing: list[str]
+    # 需补传但不影响自动完结的资料，含义同 TaskCompletion.reminders
+    reminders: list[str] = Field(default_factory=list)
 
 
 class TaskBoard(StrictModel):

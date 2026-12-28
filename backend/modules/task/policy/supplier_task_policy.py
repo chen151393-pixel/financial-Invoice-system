@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from ..vo.capability import Capability
 from ..vo.task_vo import BoardItem, BoardMember, TaskStep
-from .board_policy import NODE_LABELS
+from .board_policy import NODE_LABELS, pending_materials
 from .followup_policy import amounts
 from .notification_group_policy import group_revision
 from .stage_policy import STAGE_LABELS, task_stage
@@ -106,11 +106,13 @@ def board_item(items, lines, *, supplier_mode, supplier_count, members=None):
     steps, node = steps_and_node([item.steps for item in items], merged.businessLine)
     apply_status(merged, node)
     missing = list(dict.fromkeys(name for item in items for name in item.missing))
+    reminders = list(dict.fromkeys(name for item in items for name in item.reminders))
+    lacking = missing + reminders
     targets = [target for item in items for target in item.notifyTargets]
     if steps[2].state != "skipped":
         steps[2].description = "已全部通知" if steps[2].state == "done" else "待通知供应商"
     steps[-1].description = (
-        "已完成" if node == "done" else ("尚缺：" + "、".join(missing) if missing else "发票收齐后任务完结")
+        "已完成" if node == "done" else ("尚缺：" + "、".join(lacking) if lacking else "发票收齐后任务完结")
     )
     if not supplier_mode:
         # 同单不同供应商共用展示卡，不合并办理。每行保留独立的通知范围和版本。
@@ -140,6 +142,8 @@ def board_item(items, lines, *, supplier_mode, supplier_count, members=None):
         nextAction=NODE_LABELS[node],
         blockedReason="；".join(dict.fromkeys(item.blockedReason for item in items if item.blockedReason)),
         missing=missing,
+        reminders=reminders,
+        pendingMaterials=pending_materials(node, missing, reminders),
         notifyRecord=record,
         notifyTargets=[] if members else targets,
         notifyScopeRevision=""

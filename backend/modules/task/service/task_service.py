@@ -336,8 +336,25 @@ class TaskService:
         if notice_block and not superseded:
             notification.edit = notification.record = notification.send = Capability(reason=notice_block)
         prepare_reason = next((doc.prepare.reason for doc in documents if not doc.prepare.allowed), "")
+        invoice_files = invoice_file_mapper.section(
+            invoice_file_mapper.items(data["invoice_files"], task, lines, names, data["actor_names"]),
+            SUPERSEDED_REASON
+            if superseded
+            else block
+            or (
+                ("电商共享盘路径尚未配置" if ecommerce else "合同共享盘路径尚未配置")
+                if self.archive is None or not self.archive.configured(task["business_line"])
+                else ""
+            ),
+            purchase_orders=invoice_file_mapper.orders(task, lines, names),
+        )
         completion = document_mapper.completion(
-            order_ids, documents, data["declaration_documents"], signed, task["business_line"]
+            order_ids,
+            documents,
+            data["declaration_documents"],
+            signed,
+            task["business_line"],
+            invoice_files=invoice_files,
         )
         detail = TaskDetail(
             task=summary,
@@ -383,18 +400,7 @@ class TaskService:
             signedContracts=document_mapper.signed_contracts(
                 order_ids, signed, names, task, block, data["revoke_blocks"]
             ),
-            invoiceFiles=invoice_file_mapper.section(
-                invoice_file_mapper.items(data["invoice_files"], task, lines, names, data["actor_names"]),
-                SUPERSEDED_REASON
-                if superseded
-                else block
-                or (
-                    ("电商共享盘路径尚未配置" if ecommerce else "合同共享盘路径尚未配置")
-                    if self.archive is None or not self.archive.configured(task["business_line"])
-                    else ""
-                ),
-                purchase_orders=invoice_file_mapper.orders(task, lines, names),
-            ),
+            invoiceFiles=invoice_files,
             completion=completion,
             downloadEnvironment=self.contracts.environment if self.contracts else "",
             notification=notification,
