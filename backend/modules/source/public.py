@@ -10,7 +10,7 @@ from .dao.logistics_declaration_dao import run_counts as logistics_run_counts
 from .dao.purchase_order_dao import lines as purchase_order_lines
 from .dao.supplier_owner_directory_dao import directory as supplier_owner_directory
 from .dao.unit_dictionary_dao import unit_names
-from .mapper.contract_preview_mapper import preview_rows as ecommerce_contract_preview
+from .mapper.contract_preview_mapper import preview as ecommerce_contract_preview
 from .policy.admission_policy import admission_issues, admission_reason
 from .policy.declared_price_policy import (
     declared_cny,

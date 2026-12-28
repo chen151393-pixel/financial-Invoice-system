@@ -20,6 +20,7 @@ let server,
   InvoiceFiles,
   InvoiceFileUploadAction,
   CompletionMissing,
+  ContractSheet,
   InvoiceFileCompletion;
 before(async () => {
   server = await createServer({
@@ -49,6 +50,7 @@ before(async () => {
   ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
   ({ default: InvoiceFileUploadAction } = await server.ssrLoadModule("/src/app/InvoiceFileUploadAction.tsx"));
   ({ CompletionMissing } = await server.ssrLoadModule("/src/modules/task/components/CompletionMissing.tsx"));
+  ({ ContractSheet } = await server.ssrLoadModule("/src/modules/task/components/ContractSheet.tsx"));
   ({ InvoiceFileCompletion } = await server.ssrLoadModule(
     "/src/modules/task/components/InvoiceFileCompletion.tsx",
   ));
@@ -193,6 +195,27 @@ test("完结资料把待补传的进项发票文件与影响完结的缺件一�
   // 旧版接口不返回 reminders
   assert.doesNotMatch(render({ missing: [] }), /尚缺/);
   assert.match(render(null), /资料情况待获取/);
+});
+
+test("合同预览把后端返回的印章放在指定单元格，无章合同不显示图片", () => {
+  const cell = (text) => ({ text, rowSpan: 1, colSpan: 1 });
+  const rows = [[cell("合同")], [cell("需方："), cell("测试需方")]];
+  const stamp = {
+    image: "data:image/png;base64,AA==",
+    row: 1,
+    cell: 1,
+    left: 2,
+    top: 3,
+    width: 228,
+    height: 178,
+  };
+  const html = renderToStaticMarkup(createElement(ContractSheet, { rows, stamp }));
+  assert.match(
+    html,
+    /测试需方<img src="data:image\/png;base64,AA==" alt="需方印章" width="228" height="178"/,
+  );
+  assert.equal(html.match(/<img/g).length, 1);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(ContractSheet, { rows })), /<img/);
 });
 
 test("右侧完结资料并列显示查看与上传入口，受限时保留归档进度与原因", () => {

@@ -3,6 +3,7 @@ import { Alert, Badge, Button, DataTable, Dialog, EmptyState } from "../../../sh
 import { money } from "../../../shared/format/money";
 import { downloadContracts, previewContract } from "../api/ecommerceContracts";
 import type { ContractPreview, EcommerceContractRow, TaskDetail } from "../types/task";
+import { ContractSheet } from "./ContractSheet";
 import "./ecommerce-contracts.css";
 
 function ContractLines({ rows }: { rows: EcommerceContractRow[] }) {
@@ -184,21 +185,7 @@ export function EcommerceContracts({ detail, busy }: { detail: TaskDetail; busy:
             <Alert tone="warning">需方尚未配置印章，下载的合同为无章版本。</Alert>
           )}
           {error && <Alert tone="danger">{error}</Alert>}
-          <div className="it-contract-sheet" role="region" aria-label="合同工作表，可横向滚动">
-            <table aria-label="采购合同正文">
-              <tbody>
-                {preview.rows.map((cells, i) => (
-                  <tr key={i}>
-                    {cells.map((cell, j) => (
-                      <td key={j} rowSpan={cell.rowSpan} colSpan={cell.colSpan}>
-                        {cell.text}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ContractSheet rows={preview.rows} stamp={preview.stamp} />
         </Dialog>
       )}
     </section>

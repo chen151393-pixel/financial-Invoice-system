@@ -34,7 +34,7 @@
 
 | 路径 | 结果 |
 | --- | --- |
-| `/api/task/{task_id}/contracts/{order_id}/preview` | 文件名、SHA-256 摘要和工作表 `rows`，单元格含 `text/rowSpan/colSpan` |
+| `/api/task/{task_id}/contracts/{order_id}/preview` | 文件名、SHA-256 摘要和工作表 `rows`，单元格含 `text/rowSpan/colSpan`；`stamp` 为文件内嵌印章的图片、所在单元格及像素尺寸，无章合同为 `null` |
 | `/api/task/{task_id}/contracts/{order_id}/download` | XLSX 二进制。从预览下载时传 `previewSha256`，内容变化返回 409 |
 | `/api/task/{task_id}/contracts/archive` | 当前任务范围全部合同的 ZIP，重名时追加单号。范围或依据失效时整包拒绝 |
 

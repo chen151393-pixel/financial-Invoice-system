@@ -54,3 +54,14 @@
 .it-contract-sheet tr:has(td[colspan="6"]) td:last-child {
   text-align: right;
 }
+
+.it-contract-sheet__stamped {
+  position: relative;
+}
+
+/* 与 Excel 一致盖在签署栏文字上方；不拦截文字选择，也不受全局图片缩放影响。 */
+.it-contract-sheet__stamped img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}

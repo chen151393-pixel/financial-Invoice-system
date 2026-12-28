@@ -176,6 +176,16 @@ export interface ContractPreview {
   filename: string;
   sha256: string;
   rows: { text: string; rowSpan: number; colSpan: number }[][];
+  // 取自同一份 Excel 的印章；row/cell 为 rows 中的位置，其余单位为像素。
+  stamp?: {
+    image: string;
+    row: number;
+    cell: number;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null;
 }
 
 export interface EcommerceContractRow {

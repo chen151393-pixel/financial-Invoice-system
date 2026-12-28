@@ -67,7 +67,7 @@ class EcommerceContractService:
             filename=_filename(file["filename"]),
             sha256=file["sha256"],
             hasStamp=file["has_stamp"],
-            rows=ecommerce_contract_preview(file["content"]),
+            **ecommerce_contract_preview(file["content"]),
         )
 
     def download(self, task_id, order_id, body):
