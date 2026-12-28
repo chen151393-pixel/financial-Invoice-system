@@ -79,3 +79,18 @@ test("审核队列把视图与置信度分段交给后端", async () => {
   assert.equal(calls[0].body.tier, "high");
   assert.equal(calls[0].body.invoiceFrom, null);
 });
+
+test("查询后没有待审核但有未生成建议时切换卡片，范围不一致时不切换", async () => {
+  const { landsOnUnsuggested } = await server.ssrLoadModule("/src/modules/matching/pages/queue-landing.ts");
+  const query = { anomaly: "all", invoiceNo: "", supplierName: "供应商甲", invoiceFrom: "", invoiceTo: "" };
+  assert.equal(landsOnUnsuggested(query, 0, 1), true);
+  assert.equal(landsOnUnsuggested({ ...query, supplierName: "", invoiceNo: "2600" }, 0, 1), true);
+  // 仍有待审核，或两边都没有结果
+  assert.equal(landsOnUnsuggested(query, 2, 1), false);
+  assert.equal(landsOnUnsuggested(query, 0, 0), false);
+  // 没有填写条件（清除）
+  assert.equal(landsOnUnsuggested({ ...query, supplierName: " " }, 0, 1), false);
+  // 多条条件和建议类型不作用于匹配状态列表，张数不是同一范围
+  assert.equal(landsOnUnsuggested({ ...query, supplierName: "供应商甲，供应商乙" }, 0, 1), false);
+  assert.equal(landsOnUnsuggested({ ...query, anomaly: "abnormal" }, 0, 1), false);
+});

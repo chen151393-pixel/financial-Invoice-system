@@ -100,7 +100,10 @@ export function InvoiceListPage() {
   const filters = distributionFilters(query);
   const summaryKey = JSON.stringify([filters.toString(), query.version]);
 
-  function updateQuery(next: Query) {
+  function updateQuery(requested: Query) {
+    // 重复点击同一条件时也重新读取，否则查询键不变，页面会停在加载状态
+    const unchanged = JSON.stringify(requested) === JSON.stringify(query);
+    const next = unchanged ? { ...requested, version: requested.version + 1 } : requested;
     setLoading(true);
     setError("");
     setSelected(null);
