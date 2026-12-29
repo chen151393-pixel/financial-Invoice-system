@@ -7,6 +7,9 @@ export interface TaskInvoiceFile {
   orderNumbers: string[];
   orderIds?: string[];
   uploaded: boolean;
+  // 查看原件所需的文件记录与所属任务；尚未归档时为空
+  fileId?: string | null;
+  taskId?: string | null;
   filename: string;
   archivePath: string | null;
   uploadedAt: string | null;

@@ -16,6 +16,7 @@ from backend.modules.matching.service.invoice_file_service import InvoiceFileSer
 from backend.modules.source.public import SourceDirectory
 from backend.modules.task.dto.signed_contract_dto import SignedContractRevoke
 from backend.modules.task.dto.upload_scope_dto import TaskUploadScope
+from backend.modules.task.service.invoice_file_view_service import InvoiceFileViewService
 from backend.modules.task.service.signed_contract_revoke_service import SignedContractRevokeService
 from backend.modules.task.service.signed_contract_service import SignedContractService
 from backend.modules.task.service.supplier_task_service import SupplierTaskService
@@ -99,6 +100,9 @@ def test_ecommerce_files_share_one_directory(engine, world, tmp_path):
     assert detail.invoiceFiles.archiveStatus == "ready"
     assert detail.invoiceFiles.items[0].archivePath == invoice.archivePaths[0]
     assert detail.invoiceFiles.items[0].recordNumber == NUMBER
+    viewer = InvoiceFileViewService(engine, archive, invoice_file_scope)
+    file_id = int(detail.invoiceFiles.items[0].fileId)
+    assert viewer.read(task_id, file_id) == (f"发票_{TICKET}.pdf", "application/pdf", PDF)
 
 
 def test_revoke_ecommerce_from_grouped_detail(engine, tmp_path):

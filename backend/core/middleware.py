@@ -82,9 +82,10 @@ class RequestGuard:
                         (b"cache-control", cache_control),
                         (b"x-content-type-options", b"nosniff"),
                         (b"referrer-policy", referrer_policy),
+                        # blob: 只供本页脚本显示已鉴权读取的发票 PDF 与图片，不放行外部来源。
                         (
                             b"content-security-policy",
-                            b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+                            b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src blob:; connect-src 'self'; frame-ancestors 'none'",
                         ),
                     ]
                 )

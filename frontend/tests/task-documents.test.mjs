@@ -72,6 +72,8 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
     archivePath: "/mnt/contracts/进项发票.pdf",
     uploadedAt: "2026-12-07T01:00:00Z",
     uploadedBy: "张采购",
+    taskId: "9",
+    fileId: "31",
   };
   const html = renderToStaticMarkup(
     createElement(InvoiceFiles, {
@@ -101,6 +103,8 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
                 invoiceId: "2",
                 invoiceNumber: "26000000000000000002",
                 uploaded: false,
+                taskId: null,
+                fileId: null,
                 filename: "",
                 archivePath: null,
                 uploadedAt: null,
@@ -132,6 +136,9 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
   ])
     assert.ok(html.includes(value), value);
   assert.doesNotMatch(html, /下载发票|重新下载|NS 下载/);
+  // 只有已归档的发票可以预览
+  assert.equal((html.match(/aria-label="预览发票/g) || []).length, 1);
+  assert.match(html, /aria-label="预览发票 26000000000000000001"/);
   assert.match(html, /子采购单 \/ 报关单/);
   assert.match(html, /SUB-201[\s\S]*尚未关联已通过比对的进项发票/);
   assert.ok(html.indexOf("<strong>SUB-200</strong>") < html.indexOf(row.invoiceNumber));

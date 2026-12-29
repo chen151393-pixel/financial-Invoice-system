@@ -1,11 +1,16 @@
 """任务资料中的进项发票清单：有效分配范围、文件归档及供应商合并视图。"""
 
 from dataclasses import replace
+from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from backend.app import create_app
+from backend.core.errors import ApiError
+from backend.modules.matching.public import invoice_file_scope
 from backend.modules.task.dto.task_dto import TaskBoardQuery
 from backend.modules.task.mapper import invoice_file_mapper
+from backend.modules.task.service.invoice_file_view_service import InvoiceFileViewService
 from backend.modules.task.service.supplier_task_service import SupplierTaskService
 from backend.modules.task.service.task_board_service import TaskBoardService
 from backend.modules.task.vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceOrder
@@ -65,6 +70,46 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert after.completion.ready == before.completion.ready
     assert after.completion.reminders == [] and "进项发票文件" not in after.completion.reason
     assert SupplierTaskService(tasks).detail(task_id).completion.reminders == []
+
+
+def refused(viewer, task_id, file_id):
+    with pytest.raises(ApiError) as error:
+        viewer.read(task_id, file_id)
+    return error.value.status
+
+
+def test_preview_reads_only_verified_file_of_this_task(engine, app_services, files, world, imported):
+    tasks = app_services["tasks"]
+    task_id = task_rows(engine)[0]["id"]
+    confirm_all(world, imported)
+    assert tasks.detail(task_id).invoiceFiles.items[0].fileId is None
+    upload(files, [(f"{NUMBER}.pdf", PDF, "")])
+    saved = tasks.detail(task_id).invoiceFiles.items[0]
+    grouped = SupplierTaskService(tasks).detail(task_id).invoiceFiles.items[0]
+    assert (saved.taskId, saved.fileId) == (grouped.taskId, grouped.fileId)
+    file_id, path = int(saved.fileId), Path(saved.archivePath)
+    viewer = InvoiceFileViewService(engine, tasks.archive, invoice_file_scope)
+    assert viewer.read(int(saved.taskId), file_id) == (f"发票_{NUMBER}.pdf", "application/pdf", PDF)
+    assert refused(viewer, task_id, file_id + 1) == refused(viewer, task_id + 999, file_id) == 404
+    # 内容被替换、登记路径越出共享盘、文件被移走时都不返回正文
+    path.write_bytes(PDF + b"x")
+    assert refused(viewer, task_id, file_id) == 409
+    path.write_bytes(PDF)
+    outside = tasks.archive.root.parent / "outside.pdf"
+    outside.write_bytes(PDF)
+    change = text("UPDATE matching_invoice_files SET archive_path=:path")
+    with engine.begin() as connection:
+        connection.execute(change, {"path": str(outside)})
+    assert refused(viewer, task_id, file_id) == 409
+    with engine.begin() as connection:
+        connection.execute(change, {"path": str(path)})
+    path.unlink()
+    assert refused(viewer, task_id, file_id) == 404
+    path.write_bytes(PDF)
+    # 比对取消后，原文件不再属于此任务
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE matching_allocations SET status='cancelled'"))
+    assert refused(viewer, task_id, file_id) == 404
 
 
 @pytest.mark.parametrize(
@@ -187,6 +232,21 @@ def test_task_invoice_file_http_contract(context, engine, app_services, files, w
             assert section["archiveStatus"] == "missing"
             assert section["orders"][0]["orderNumber"] == "SUB-200"
             assert section["orders"][0]["invoices"][0]["invoiceNumber"] == NUMBER
+        upload(files, [(f"{NUMBER}.pdf", PDF, "")])
+        item = client.get(f"/api/tasks/{task_id}").json()["invoiceFiles"]["items"][0]
+        url = f"/api/task/{item['taskId']}/invoice-files/{item['fileId']}/content"
+        response = client.post(url, headers=headers, json={})
+        assert response.status_code == 200 and response.content == PDF
+        assert response.headers["content-type"] == "application/pdf"
+        assert unquote(response.headers["content-disposition"]).endswith(f"''发票_{NUMBER}.pdf")
+        assert response.headers["cache-control"] == "no-store"
+        policy = response.headers["content-security-policy"]
+        assert "frame-src blob:;" in policy and "img-src 'self' data: blob:;" in policy
+        assert "script-src 'self';" in policy and "frame-ancestors 'none'" in policy
+        ecommerce = {**headers, "X-Business-Line": "ecommerce"}
+        assert client.post(url, headers=ecommerce, json={}).status_code == 403
+        client.cookies.clear()
+        assert client.post(url, headers=headers, json={}).status_code == 401
 
 
 def test_purchase_order_groups_support_multiple_invoices_and_shared_invoice():

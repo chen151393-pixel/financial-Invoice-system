@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Badge, DataTable, EmptyState, Icon } from "../../../shared/components/ui";
 import type { TaskInvoiceFile, TaskInvoiceFiles } from "../types/invoice-file";
 import { formatTime } from "./format";
+import { InvoiceFilePreview } from "./InvoiceFilePreview";
 import "./task-materials.css";
 
 /** 与回签合同共用折叠样式；状态与可上传条件均由后端返回。 */
@@ -88,6 +89,7 @@ function InvoiceFileEntry({ invoice }: { invoice: TaskInvoiceFile }) {
         <Badge tone={invoice.uploaded ? "success" : "warning"}>
           {invoice.uploaded ? "已上传" : "尚未上传"}
         </Badge>
+        <InvoiceFilePreview invoice={invoice} />
       </div>
       <span>{invoice.filename || "尚无进项发票文件"}</span>
       {invoice.uploadedAt && (

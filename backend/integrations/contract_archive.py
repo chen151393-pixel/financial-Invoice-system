@@ -16,6 +16,7 @@ from backend.core.errors import ApiError
 from backend.core.names import supplier_filename_name
 
 CHINA_TIME = timezone(timedelta(hours=8))
+MAX_READ_BYTES = 20 * 1024 * 1024
 
 
 def _clean(value):
@@ -135,6 +136,25 @@ class ContractArchive:
             available = False
         if not available:
             raise ApiError(503, "共享盘暂时无法访问，请检查网络及挂载")
+
+    def read_file(self, line, path, digest):
+        """按登记的绝对路径读取已归档文件，限定在该业务共享盘内并核对校验值，不改动文件。"""
+        self.ensure_available(line)
+        root = self.ecommerce_root if line == "ecommerce" else self.root
+        try:
+            target = Path(path).resolve(strict=True)
+            if not target.is_relative_to(root.resolve(strict=True)) or not target.is_file():
+                raise ApiError(409, "文件的归档位置不在当前共享盘内，请联系管理员核实")
+            if target.stat().st_size > MAX_READ_BYTES:
+                raise ApiError(409, "文件超过 20 MB，请到共享盘查看")
+            content = target.read_bytes()
+        except FileNotFoundError:
+            raise ApiError(404, "共享盘上找不到该文件，可能已被移动、改名或删除") from None
+        except OSError:
+            raise ApiError(503, "共享盘上的文件暂时无法读取，请稍后重试") from None
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise ApiError(409, "共享盘上的文件与归档时不一致，未展示；请人工核对该文件")
+        return content
 
     def save(self, declaration, order_number, supplier, content, extension=".pdf"):
         """子采购合同；返回 (完整路径, 文件名)。"""

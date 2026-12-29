@@ -208,6 +208,7 @@ from .modules.sync.service.sync_history_service import SyncHistoryService
 from .modules.task.controller.board_controller import create_router as task_board_router
 from .modules.task.controller.delivery_controller import create_router as delivery_router
 from .modules.task.controller.ecommerce_contract_controller import create_router as ecommerce_contract_router
+from .modules.task.controller.invoice_file_controller import create_router as task_invoice_file_router
 from .modules.task.controller.recovery_controller import create_router as task_recovery_router
 from .modules.task.controller.signed_contract_controller import create_router as signed_contract_router
 from .modules.task.controller.signed_upload_controller import JSON_BODY_LIMITS
@@ -229,6 +230,7 @@ from .modules.task.service.delivery_reconcile_service import DeliveryReconcileSe
 from .modules.task.service.delivery_submit_service import DeliverySubmitService
 from .modules.task.service.document_service import DocumentService
 from .modules.task.service.ecommerce_contract_service import EcommerceContractService
+from .modules.task.service.invoice_file_view_service import InvoiceFileViewService
 from .modules.task.service.notification_service import NotificationService
 from .modules.task.service.progress_service import on_allocation_changed
 from .modules.task.service.recovery_service import RecoveryService
@@ -671,6 +673,7 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
     )
     app.include_router(task_board_router(TaskBoardService(engine, directory, task_queries)))
     app.include_router(ecommerce_contract_router(EcommerceContractService(engine)))
+    app.include_router(task_invoice_file_router(InvoiceFileViewService(engine, archive, invoice_file_scope)))
     app.include_router(task_recovery_router(RecoveryService(engine, logistics_scope=logistics_jobs.scope)))
     signed_contracts = SignedContractService(engine, directory, archive, logistics_scope=logistics_jobs.scope)
     app.include_router(signed_contract_router(signed_contracts, SignedContractRevokeService(engine)))

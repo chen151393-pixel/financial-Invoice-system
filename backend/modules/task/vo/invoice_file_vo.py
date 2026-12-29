@@ -16,6 +16,9 @@ class TaskInvoiceFile(StrictModel):
     orderNumbers: list[str]
     orderIds: list[str] = Field(default_factory=list)
     uploaded: bool
+    # 查看原件时回传：文件记录及其所属任务；尚未归档时为空
+    fileId: str | None = None
+    taskId: str | None = None
     filename: str = ""
     archivePath: str | None = None
     uploadedAt: str | None = None

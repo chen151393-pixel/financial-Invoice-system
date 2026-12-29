@@ -30,6 +30,8 @@ def items(rows, task, lines, names, people):
                 ),
                 orderIds=sorted({str(line["purchase_order_id"]) for line in matched}),
                 uploaded=saved is not None,
+                fileId=str(saved["id"]) if saved else None,
+                taskId=str(task["id"]) if saved else None,
                 filename=saved["filename"] if saved else "",
                 archivePath=saved["archive_path"] if saved else None,
                 uploadedAt=iso(saved["created_at"]) if saved else None,
