@@ -2,6 +2,8 @@
 
 from decimal import Decimal
 
+import pytest
+from backend.core.errors import ApiError
 from backend.modules.invoice.entity import headers
 from backend.modules.sync.dao import lemon_binding_dao as bindings
 from backend.tests.sync.test_lemon_invoices import BASE, OWNER, body, invoice
@@ -48,6 +50,17 @@ def test_account_filter_options_and_totals(setup, monkeypatch):
         assert client.get("/api/invoices", params=filters).json()["total"] == 0
         assert client.get("/api/matching/invoice-totals", params=filters).json()["amounts"] == []
     assert client.get(f"{BASE}/invoices/accounts").json()["items"] == options
+    # 财务与管理员看到相同的账套名称；同步配置仍仅管理员可读，服务身份不放行。
+    finance = "user:fs:finance-manager"
+    assert setup.accounts.invoice_accounts(finance)["items"] == options
+    for denied in (
+        lambda: setup.accounts.configuration(finance),
+        lambda: setup.accounts.select(finance, "8"),
+        lambda: setup.accounts.invoice_accounts("service:feishu"),
+    ):
+        with pytest.raises(ApiError) as error:
+            denied()
+        assert error.value.status == 403
 
 
 def test_excel_historical_options_and_validation(setup):

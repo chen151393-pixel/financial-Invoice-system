@@ -238,7 +238,7 @@ API 拉票支持 `businessTypes` 文本多选，默认“采购固定资产、�
 
 ## 进项发票账套选项
 
-`GET /api/sync/lemon/invoices/accounts` 返回 `{items: [{value, label}]}`，仅管理员可读。经 invoice 门面获取已入库账套，复用当前环境和身份的拉票记录、绑定记录补充名称；不调用上游、不切换当前同步账套、不要求绑定仍有效。专业版与默认版按各自命名空间区分，Excel 显示“账套未对齐”，无法还原名称的历史账套保留原标识。选项不受列表筛选或分页影响。验证见 `backend/tests/sync/test_invoice_accounts.py`。
+`GET /api/sync/lemon/invoices/accounts` 返回 `{items: [{value, label}]}`。具有“进项发票”页面权限和共享发票池资格的人员可读（财务专员、财务主管、管理员），服务身份拒绝；账套绑定、选择与拉票配置仍仅管理员可用。经 invoice 门面获取已入库账套，复用当前环境和身份的拉票记录、绑定记录补充名称；不调用上游、不切换当前同步账套、不要求绑定仍有效。专业版与默认版按各自命名空间区分，Excel 显示“账套未对齐”，无法还原名称的历史账套保留原标识。选项不受列表筛选或分页影响。验证见 `backend/tests/sync/test_invoice_accounts.py`。
 
 ## 未出库报关单拉取时跳过（2026-10-23）
 

@@ -10,11 +10,13 @@ from ..policy.lemon_detail_policy import account_namespace
 
 
 def invoice_accounts(binding, owner):
+    """进项发票页的筛选项：页面与共享发票池权限由入口校验，不要求系统管理员；同步配置仍仅管理员可用。"""
     settings = binding.settings
-    binding.require_admin(owner)
+    if owner.startswith("service:"):
+        raise ApiError(403, "服务身份不能读取账套选项")
     if binding.engine is None:
         raise ApiError(503, "业务数据库未配置")
-    scope = binding._scope(owner)
+    scope = binding.system_scope()
     try:
         with binding.engine.connect() as connection:
             accounts = read_invoice_accounts(connection)

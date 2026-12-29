@@ -191,6 +191,9 @@ def test_isolation_through_session_and_real_task(context, engine, approved):
             # 权限已放行，空请求体由参数校验拒绝（400）；重新匹配影响两端，仍不放开。
             assert client.post("/api/review/customs-receipts/import", json={}).status_code == 400
             assert client.post("/api/review/customs-receipts/rematch", json={}).status_code == 403
+            # 进项发票页的账套筛选随共享发票池放行，同步配置仍仅管理员可读。
+            assert client.get("/api/sync/lemon/invoices/accounts").json() == {"items": []}
+            assert client.get("/api/sync/lemon/invoices/configuration").status_code == 403
         assert client.get("/api/matching/invoice-totals").status_code == 200
         assert client.get(detail).status_code == 403
         grant([], "finance")
