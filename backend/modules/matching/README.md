@@ -270,6 +270,20 @@ MySQL 的 `SUM(CASE ...)` 返回 Decimal，待审核建议非空时曾导致队�
 - 详情实时重算；部署后已有建议的保存置信度、分档需点“重新生成建议”更新。无需数据库迁移，不自动确认、不写 NS。
 - 验证：`test_matching_sales_reference.py`、`test_declared_price.py`、`test_matching_order_priority.py`、`test_matching_whole_order.py`。
 
+## 进项发票自动归档
+
+升级到 `0098_matching_archive_jobs` 后，由 `.env` 的 `INVOICE_AUTO_ARCHIVE_ENABLED` 控制，默认 `false`，验收后改为 `true` 并重启后端。关闭期间比对通过的发票仍登记排队，但不登录柠檬云、不写共享盘；开启后从队列继续处理，不会漏掉关闭期间的发票。启用前核实[共享盘](../../../docs/archive-mounts.md)和[柠檬云绑定](../../../docs/lemon-account-binding.md)。不扫描历史票，不要求开启定时拉票或 NS 回写。
+
+- `InvoiceMatchingChanged` 在原事务登记 `matching_invoice_archive_jobs`，仅处理免费版与专业版 API 票的已通过且复核有效分配。Excel 来源仍人工上传。取消、作废、红冲、换版待复核或不再有效的分配不触发新下载。
+- `InvoiceArchiveWorker` 在事务提交后按发票执行。先检查归档记录，缺件时按[原账套下载](../../../docs/lemon-invoice-sync-plan.md#进项票原件)，在共享盘写入前及登记前复核发票版本、分配、来源和目录。若写盘后状态改变，保留盘上文件供核实，不登记成功。
+- 与人工上传共用 `matching_invoice_files` 和文件命名。外贸按 NS 报关单、电商按物流报关单确定共享盘，一票跨柜分目录保存，重复目录只存一份。已登记的文件保留，磁盘同名异内容不覆盖。登记人显示“柠檬云自动归档”，原件不入库。
+- 失败分两类，判定在 `policy/invoice_archive_policy.py`：
+  - **持续重试**：柠檬云、共享盘、网络、绑定或账套授权、账本忙及未预期异常。首次失败后间隔 1、10 分钟，之后每小时一次，不限次数，直到成功；服务重启继续处理。共享盘无法访问时不登录柠檬云。
+  - **归档失败**：接口以 404、409、422（不带 `code`）表示的票面、附件或归档资料问题，例如票号不符、没有附件、不是唯一 PDF、共享盘已有同名不同内容文件、报关资料不完整。不再自动重试，须人工处理。
+- 系统管理员在“发票比对 → 自动归档处理”（`/matching/archives`）查看归档失败、等待重试和排队中的发票。接口 `GET /api/matching/invoice-archives?state=failed|retrying|waiting` 与 `POST /api/matching/invoice-archives/{id}/retry`（`invoice_archive_controller.py` → `invoice_archive_service.py`），均由后端校验管理员身份。“重新归档”只按当前发票版本重新排队并递增轮次，下载与复核仍由后台任务执行；开关关闭或已在排队时拒绝。
+- 未成功时保留任务详情的人工上传；人工上传成功后，失败任务自动重新核对归档记录，已补齐则转为已归档，不再下载。文件状态不改变审核、收票金额、完结或回写规则。
+- 验证见 `backend/tests/matching/test_invoice_archive.py`、`test_invoice_archive_recovery.py`、`backend/tests/sync/test_lemon_attachment.py`。真实账套只读验证与共享盘写入验收分开执行。
+
 ## 发票文件批量上传（2026-10-26）
 
 - 接口 `POST /api/matching/invoice-files/upload`（`invoice_file_controller.py` → `invoice_file_service.py`）接收 `{files: [{filename, content, invoiceNo?}], taskScope?}`，原文件使用 base64，单次最多 20 个、单个 10 MB，仅 PDF、JPG、PNG（按文件头识别）。

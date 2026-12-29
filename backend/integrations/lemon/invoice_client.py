@@ -11,6 +11,7 @@ import httpx
 from backend.core.errors import ApiError
 
 from .free_accounts import LemonFreeAccounts
+from .invoice_attachment import download_attachment
 from .invoice_details import LemonInvoiceDetails
 from .professional_accounts import LemonProfessionalAccounts
 from .professional_invoices import LemonProfessionalInvoices
@@ -130,6 +131,10 @@ class LemonInvoiceClient:
     def invoice_details(self, token, asid, records, selected_ids, *, professional):
         accounts = self.professional if professional else self.free
         return LemonInvoiceDetails(accounts).enrich(token, asid, records, selected_ids)
+
+    def invoice_attachment(self, token, asid, invoice, *, professional):
+        accounts = self.professional if professional else self.free
+        return download_attachment(LemonInvoiceDetails(accounts), token, asid, invoice, professional)
 
     def accounts(self, token):
         data = self._post(

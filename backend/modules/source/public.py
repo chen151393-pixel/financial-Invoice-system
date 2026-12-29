@@ -30,7 +30,12 @@ from .service.customs_origin_reader import (
     logistics_job_numbers,
 )
 from .service.declaration_service import DeclarationService, digest, snapshot, snapshots, snapshots_for_digest
-from .service.directory_service import SourceDirectory, china_day_range, declaration_ids_created
+from .service.directory_service import (
+    SourceDirectory,
+    china_day_range,
+    declaration_archive_heads,
+    declaration_ids_created,
+)
 from .service.ecommerce_contract_service import contract_rows as ecommerce_contract_rows
 from .service.ecommerce_contract_service import contracts as ecommerce_contracts
 from .service.ecommerce_contract_service import filenames as ecommerce_contract_names
@@ -99,6 +104,7 @@ __all__ = [
     "snapshots_for_digest",
     # 来源目录（task）：供应商、采购公司、子采购单号与行品名的只读查询
     "SourceDirectory",
+    "declaration_archive_heads",
     # 子采购行比对上下文（matching）：purchase_lines(connection, line_ids) → {ID: 上下文含 digest}
     "purchase_lines",
     "supplier_line_ids",

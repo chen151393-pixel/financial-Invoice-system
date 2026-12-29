@@ -35,6 +35,8 @@ export const paths = {
   supplierOwners: "/suppliers/owners",
   invoices: "/invoices",
   matching: "/matching",
+  // 自动归档失败与重试任务，仅系统管理员可用
+  matchingArchives: "/matching/archives",
   sync: "/sync",
   syncNs: "/sync/ns",
   syncLemon: "/sync/lemon",

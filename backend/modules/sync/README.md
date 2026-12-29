@@ -46,7 +46,7 @@
 - 单个关联组提交待核实时，连接和账户锁恢复后标记本页 `partial` 并继续后续分页，该组在本批次不重试。整页结果不可确认（例如服务重启时页仍为 running）或连接/账户锁无法恢复导致 interrupted 时，仍立即停止该批次并自动暂停计划，`pausedReason` 说明原因；管理员核对本地记录后重新保存即恢复。计划保存人失去管理员角色时同样自动暂停。
 - 执行标记与阶段进度在当前进程内存中，沿用单 API worker 约束；多进程部署需改为共享标记。
 
-**文件**：`entity/ns_plan.py`、`dao/ns_plan_dao.py`、`dto/ns_plan_dto.py`、`policy/ns_plan_policy.py`（下一页判定与汇总，纯函数）、`vo/ns_plan_vo.py`、`service/ns_plan_service.py`（计划与入队）、`service/ns_batch_service.py`（查询）、`service/ns_job_service.py`（执行）、`service/ns_plan_worker.py`、`controller/ns_plan_controller.py`。与柠檬云共用：`dto/schedule_dto.py`（时间与回扫天数校验）、`policy/schedule_policy.py`（北京时间触发计算）、`service/scheduled_worker.py`（常驻循环与命名锁）。迁移 `0040_sync_ns_plans` 新增 `sync_ns_plans`，并为 `sync_runs` 加 `ns_plan_id`、为 `sync_ns_runs` 加 `run_id`；只有尚无计划、计划批次和计划分页记录时才允许降级，否则拒绝，以免丢失待核实证据。
+**文件**：`entity/ns_plan.py`、`dao/ns_plan_dao.py`、`dto/ns_plan_dto.py`、`policy/ns_plan_policy.py`（下一页判定与汇总，纯函数）、`vo/ns_plan_vo.py`、`service/ns_plan_service.py`（计划与入队）、`service/ns_batch_service.py`（查询）、`service/ns_job_service.py`（执行）、`service/ns_plan_worker.py`、`controller/ns_plan_controller.py`。与柠檬云共用：`dto/schedule_dto.py`（时间与回扫天数校验）、`policy/schedule_policy.py`（北京时间触发计算）、`backend/core/scheduled_worker.py`（常驻循环与命名锁）。迁移 `0040_sync_ns_plans` 新增 `sync_ns_plans`，并为 `sync_runs` 加 `ns_plan_id`、为 `sync_ns_runs` 加 `run_id`；只有尚无计划、计划批次和计划分页记录时才允许降级，否则拒绝，以免丢失待核实证据。
 
 **验证**：`backend/tests/sync/test_ns_plan.py` 覆盖计划编辑（版本冲突、权限、配置未就绪、输入校验）、按类型入队与窗口冻结、同一时点不重复、活动批次不叠加、游标翻页与计数汇总、逐单失败、锁冲突排队与次数上限、待核实停止并自动暂停、重启后待核实不重跑、保存人失权暂停、近 14 天统计不重复计数、HTTP 接口，以及经真实 source 保存流程的再次回扫只更新并补齐字段、不新增重复单据。使用 SQLite 与替身 NS，未连接真实 NS 或 MySQL；MySQL 上的命名锁竞争沿用柠檬云 worker 的既有验证，本计划未单独在 MySQL 上验证。
 
@@ -247,3 +247,7 @@ API 拉票支持 `businessTypes` 文本多选，默认“采购固定资产、�
 ## 近 14 天同步情况（2026-10-27）
 
 `GET /api/sync/health`（`controller/sync_health_controller.py` → `service/sync_health_service.py`）：按北京时间汇总最近 14 天 NS 报关单、NS 子采购、柠檬云发票三行的每日执行结果。数据来自 `sync_ns_runs`（NS 批次，按 `created_at`）、`sync_runs`（后台批次，按 `started_at`）和 `sync_lemon_runs` 中不属于批次的手动拉票；排队、已拆分的分片不算一次执行。每天的结果由 `policy/sync_health_policy.py` 判定：全部成功、全部失败、成败混合或有部分成功记为部分成功、只有执行中记为执行中、没有执行记为未执行；返回当天执行次数与失败次数。只读，不触发同步。测试：`backend/tests/test_sync_health.py`。
+
+## 进项发票附件
+
+`service/lemon_attachment_service.py` 由应用装配注入 matching 后台任务，使用系统绑定重新核对授权，按原始来源账套和版本读取进项票原件。不会切换同步页的选中账套、写入拉票批次或改变发票版本。见[两版协议与边界](../../../docs/lemon-invoice-sync-plan.md#进项票原件)。

@@ -1,7 +1,7 @@
 import { useLiveQuery } from "../../../shared/hooks/useLiveQuery";
 import { useSearchLanding } from "../../../shared/hooks/useSearchLanding";
 import { LiveRefreshNotice, SearchLandingNotice } from "../../../shared/components/ui";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import {
   Alert,
@@ -51,7 +51,7 @@ const TIERS: [QueueQuery["tier"], string][] = [
 ];
 const LIST_PAGE_SIZE = 20;
 
-export function MatchingQueuePage() {
+export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
   // 工作台"高置信度可批量通过"带 ?tier=high 进入；?view=auto 等直接打开对应概况卡
   const [searchParams] = useSearchParams();
   const initialView = (["pending", "auto", "none", "done"] as const).find(
@@ -261,6 +261,7 @@ export function MatchingQueuePage() {
               >
                 刷新
               </Button>
+              {actions}
             </span>
           }
         />

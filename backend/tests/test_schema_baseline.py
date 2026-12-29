@@ -88,6 +88,7 @@ TABLES = {
     "invoice_items",
     "matching_allocations",
     "matching_invoice_files",
+    "matching_invoice_archive_jobs",
     "sync_runs",
     "sync_cursors",
     "sync_lemon_bindings",
@@ -344,6 +345,7 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             # 0039 的只读目录可由企微重建、0040 的空计划表、0041 的未配置角色页面与 0042 的空海关回执表无数据，允许回退；
             # 0057 的空导入队列、0060 的空账套目录也允许回退；供应商绑定和业务版本证据必须保留。
             evidence_tables = TABLES - {
+                "matching_invoice_archive_jobs",
                 "source_contract_stamps",
                 "sync_logistics_jobs",
                 "sync_logistics_pages",
@@ -377,6 +379,7 @@ def test_downgrade_refuses_to_erase_version_evidence(tmp_path):
             }
             assert evidence_tables <= set(inspect(connection).get_table_names())
             assert "sync_lemon_accounts" not in inspect(connection).get_table_names()
+            assert "matching_invoice_archive_jobs" not in inspect(connection).get_table_names()
             assert connection.execute(text("SELECT id FROM invoice_lines")).scalar_one() == 77
     finally:
         engine.dispose()

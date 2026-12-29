@@ -48,6 +48,9 @@ from .modules.invoice.service.import_service import ImportService
 from .modules.invoice.service.invoice_service import InvoiceService
 from .modules.invoice.service.invoice_stats_service import InvoiceStatsService
 from .modules.invoice.service.lemon_invoice_service import on_lemon_invoices_fetched
+from .modules.matching.controller.invoice_archive_controller import (
+    create_router as invoice_archive_router,
+)
 from .modules.matching.controller.invoice_file_controller import JSON_BODY_LIMITS as INVOICE_FILE_BODY_LIMITS
 from .modules.matching.controller.invoice_file_controller import create_router as invoice_file_router
 from .modules.matching.controller.matching_controller import create_router as matching_router
@@ -60,6 +63,8 @@ from .modules.matching.public import (
 )
 from .modules.matching.service import ledger_service
 from .modules.matching.service.allocation_service import AllocationService
+from .modules.matching.service.invoice_archive_service import InvoiceArchiveService
+from .modules.matching.service.invoice_archive_worker import InvoiceArchiveWorker, queue_invoice_archives
 from .modules.matching.service.invoice_file_service import InvoiceFileService
 from .modules.matching.service.invoice_list_service import InvoiceListService
 from .modules.matching.service.matching_query_service import MatchingQueryService
@@ -183,6 +188,7 @@ from .modules.sync.public import (
 from .modules.sync.pull_service import PullService
 from .modules.sync.service import ConnectionService
 from .modules.sync.service.lemon_account_service import LemonAccountService
+from .modules.sync.service.lemon_attachment_service import LemonAttachmentService
 from .modules.sync.service.lemon_batch_service import LemonBatchService
 from .modules.sync.service.lemon_binding_service import LemonBindingService
 from .modules.sync.service.lemon_invoice_service import LemonInvoiceService, on_lemon_invoices_stored
@@ -280,6 +286,8 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
             app.state.wecom_directory_worker.start()
             app.state.signed_upload_worker.start()
             app.state.lemon_worker.start()
+            if settings.invoice_auto_archive_enabled:
+                app.state.invoice_archive_worker.start()
             app.state.ns_plan_worker.start()
             app.state.logistics_worker.start()
             app.state.review_calculation_worker.start()
@@ -305,6 +313,8 @@ def create_app(settings=None, ns=None, engine=None, wecom=None, lemon=None, lemo
                 await asyncio.to_thread(app.state.review_calculation_worker.stop)
             if hasattr(app.state, "signed_upload_worker"):
                 await asyncio.to_thread(app.state.signed_upload_worker.stop)
+            if hasattr(app.state, "invoice_archive_worker"):
+                await asyncio.to_thread(app.state.invoice_archive_worker.stop)
             if hasattr(app.state, "lemon_worker"):
                 await asyncio.to_thread(app.state.lemon_worker.stop)
             if hasattr(app.state, "ns_plan_worker"):
@@ -396,6 +406,7 @@ def create_events(*, writeback_queue_enabled=True, writeback_tail_limit=DEFAULT_
         InvoiceMatchingChanged,
         partial(on_matching_changed, tail_limit=writeback_tail_limit, enabled=writeback_queue_enabled),
     )
+    events.subscribe(InvoiceMatchingChanged, queue_invoice_archives)
     events.subscribe(SourceChanged, partial(on_source_changed, events=events))
     events.subscribe(PurchaseBasisInvalidated, partial(ledger_service.on_basis_invalidated, events=events))
     events.subscribe(PurchaseBasisRestored, partial(ledger_service.on_basis_restored, events=events))
@@ -709,8 +720,18 @@ def _register_business(app, settings, ns, contract_ns, wecom, engine, lemon_invo
             InvoiceListService(engine),
         )
     )
-    invoice_files = InvoiceFileService(engine, directory, archive, logistics_scope=logistics_jobs.scope)
+    invoice_files = InvoiceFileService(engine, archive, logistics_scope=logistics_jobs.scope)
+    app.state.invoice_archive_worker = InvoiceArchiveWorker(
+        invoice_files, LemonAttachmentService(lemon_accounts)
+    )
     app.include_router(invoice_file_router(invoice_files))
+    app.include_router(
+        invoice_archive_router(
+            InvoiceArchiveService(
+                engine, app.state.identity.require_admin, enabled=settings.invoice_auto_archive_enabled
+            )
+        )
+    )
     pulls = PullService(settings, ns, source_storage)
     app.include_router(sync_router(ConnectionService(settings, ns), pulls))
     app.state.ns_runs = NsRunService(engine, pulls)

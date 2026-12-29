@@ -54,6 +54,8 @@ class Settings:
     vendor_bill_query_script: str = ""
     vendor_bill_query_deploy: str = ""
     writeback_query_enabled: bool = False
+    # 比对通过后自动下载柠檬云发票并写共享盘；关闭时只登记排队，开启后继续处理。
+    invoice_auto_archive_enabled: bool = False
     writeback_queue_enabled: bool = True
     # 默认只允许人工点击写入；开启后后台才会自动写入已就绪任务。
     writeback_auto_execute: bool = False
@@ -326,6 +328,9 @@ def load_settings(source=None):
     prepare_enabled = get("WRITEBACK_QUERY_ENABLED", "false").lower()
     if prepare_enabled not in {"true", "false"}:
         raise ValueError("WRITEBACK_QUERY_ENABLED 须为 true 或 false")
+    auto_archive = get("INVOICE_AUTO_ARCHIVE_ENABLED", "false").strip().lower()
+    if auto_archive not in {"true", "false"}:
+        raise ValueError("INVOICE_AUTO_ARCHIVE_ENABLED 须为 true 或 false")
     queue_enabled = get("WRITEBACK_QUEUE_ENABLED", "true").lower()
     if queue_enabled not in {"true", "false"}:
         raise ValueError("WRITEBACK_QUEUE_ENABLED 须为 true 或 false")
@@ -361,6 +366,7 @@ def load_settings(source=None):
         vendor_bill_query_script=bill_script,
         vendor_bill_query_deploy=bill_deploy,
         writeback_query_enabled=prepare_enabled == "true",
+        invoice_auto_archive_enabled=auto_archive == "true",
         writeback_queue_enabled=queue_enabled == "true",
         writeback_auto_execute=auto_execute == "true",
         vendor_bill_writeback_script=writeback_script,

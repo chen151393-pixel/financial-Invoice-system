@@ -3,8 +3,7 @@
 import logging
 
 from backend.core.errors import ApiError
-
-from .scheduled_worker import ScheduledWorker
+from backend.core.scheduled_worker import ScheduledWorker
 
 logger = logging.getLogger(__name__)
 
