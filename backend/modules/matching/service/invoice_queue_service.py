@@ -2,7 +2,12 @@
 
 from decimal import Decimal
 
-from backend.modules.invoice.public import invoice_display_status, read_invoices
+from backend.modules.invoice.public import (
+    invoice_display_status,
+    read_buyer_titles,
+    read_invoice_buyers,
+    read_invoices,
+)
 
 from ..dao import allocation_dao, invoice_queue_dao
 from ..mapper.allocation_mapper import invoice_side
@@ -24,6 +29,7 @@ def invoice_queue(connection, query, render_rows, suppliers):
         if group["invoice_id"] in headers and invoice_display_status(headers[group["invoice_id"]]) == "normal"
     ]
 
+    titles = read_buyer_titles(connection, list(headers.values()))
     cached = {}
 
     def views(batch):
@@ -49,6 +55,7 @@ def invoice_queue(connection, query, render_rows, suppliers):
             result.append(
                 InvoiceQueueRow(
                     invoice=invoice_side(invoices[group["invoice_id"]]),
+                    buyerTitle=titles[group["invoice_id"]],
                     proposalCount=len(own),
                     purchaseOrders=list(
                         dict.fromkeys(
@@ -117,4 +124,5 @@ def invoice_queue(connection, query, render_rows, suppliers):
         pages=pages,
         counts=counts,
         suppliers=suppliers(connection),
+        buyers=read_invoice_buyers(connection),
     )

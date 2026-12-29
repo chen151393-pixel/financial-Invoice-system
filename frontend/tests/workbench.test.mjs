@@ -554,9 +554,11 @@ test("比对队列显示异常分类，异常建议不能勾选批量通过；�
       anomaly: "abnormal",
       invoiceNo: "001,002",
       supplierName: "甲;乙",
+      buyer: "采购公司乙",
       invoiceFrom: "",
       invoiceTo: "",
     },
+    buyers: ["采购公司甲", "采购公司乙"],
     busy: false,
     onApply() {},
   });
@@ -569,6 +571,9 @@ test("比对队列显示异常分类，异常建议不能勾选批量通过；�
   assert.match(filters, /<span>供应商<\/span>/);
   assert.doesNotMatch(filters, /ui-sr-only/);
   assert.doesNotMatch(filters, /全部供应商/);
+  assert.match(filters, /<span>抬头<\/span>/);
+  assert.match(filters, /全部抬头/);
+  assert.match(filters, /<option value="采购公司乙" selected="">/);
 });
 
 test("漏斗上一环节为 0 时说明暂无通过率，只有第一步标为起点", () => {

@@ -9,6 +9,8 @@ class InvoiceRow(StrictModel):
     date: str | None
     seller: str | None
     sellerTaxNo: str | None
+    # 购买方抬头：票面缺失时按所属柠檬云账套补充展示，仍无则为空
+    buyerTitle: str | None
     type: str | None
     businessType: str | None
     status: str

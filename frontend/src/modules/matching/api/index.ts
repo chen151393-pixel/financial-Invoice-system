@@ -49,6 +49,7 @@ export const queryInvoiceMatchList = <List>(filters: InvoiceMatchFilters, signal
       seller_name: filters.seller_name,
       seller_tax_no: filters.seller_tax_no,
       account: filters.account,
+      buyer: filters.buyer,
       status: filters.status,
       date_from: filters.date_from || null,
       date_to: filters.date_to || null,

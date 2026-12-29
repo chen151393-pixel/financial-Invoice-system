@@ -106,6 +106,8 @@ class SummaryBody(StrictModel):
 class QueueQuery(StrictModel):
     invoiceNo: SearchText = ""
     supplierName: SearchText = ""
+    # 发票购买方抬头，取自响应 buyers；规范化后精确匹配
+    buyer: str = Field(default="", max_length=255)
     tier: Literal["all", "high", "medium", "low"] = "all"
     # pending：全部待审核发票；auto：可自动审核通过（置信度 100% 且无需异常说明，可批量审核）
     view: Literal["pending", "auto"] = "pending"

@@ -29,6 +29,7 @@ def row(header, line_count):
         date=header["invoice_date"].isoformat() if header["invoice_date"] else None,
         seller=header["seller_name"],
         sellerTaxNo=header["seller_tax_no"],
+        buyerTitle=header["buyer_title"],
         type=header["invoice_type"],
         businessType=header["business_type"],
         status=LABELS[status],

@@ -323,4 +323,6 @@ MySQL 的 `SUM(CASE ...)` 返回 Decimal，待审核建议非空时曾导致队�
 
 `POST /api/matching/invoice-queue/query` 与兼容的 `/queue` 新增 `invoiceNo`、`supplierName` 字符串。发票号码按票面号码、供应商按关联子采购单供应商名称部分匹配；中英文逗号、分号、换行可分隔多条，同框 OR、跨框 AND，最多 50 条且每条 120 字符，通配符按字面匹配。日期、建议类型、置信度继续与搜索条件取交集；旧 `supplierId` 仍兼容。
 
+2026-12-29 新增 `buyer`（购买方抬头，规范化后精确匹配，与其他条件取交集），`/invoices/query` 同步支持，四张概况卡张数随之变化。响应 `buyers` 为已入库发票的全部抬头，每行 `buyerTitle` 为展示抬头。缺少购买方的旧 API 票按所属柠檬云账套的抬头展示与筛选，不改写票头，不参与比对评分；Excel 票仍为空。测试：`backend/tests/matching/test_invoice_buyer_filter.py`。
+
 `queue_scope.py` 经 invoice/source 公共门面读取完整 ID 范围，空结果保持空集合；整票队列先筛选命中发票，再读取该票全部待审核建议，计数与分页保持整票口径，不隐藏同票其他异常。不改审核规则，不需要数据库迁移。

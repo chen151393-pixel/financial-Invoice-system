@@ -65,6 +65,7 @@ export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
     supplierId: "",
     invoiceNo: searchParams.get("invoiceNo") || "",
     supplierName: searchParams.get("supplierName") || "",
+    buyer: "",
     invoiceFrom: "",
     invoiceTo: "",
     page: 1,
@@ -74,6 +75,8 @@ export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<Remote<InvoiceQueue>>({ kind: "loading" });
   const [list, setList] = useState<Remote<InvoiceMatchList<MatchPageList>>>({ kind: "loading" });
+  // 重新读取期间保留上次的抬头选项，避免已选抬头从下拉中消失
+  const [buyers, setBuyers] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
@@ -94,6 +97,7 @@ export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
             invoice_no: single(query.invoiceNo),
             seller_name: single(query.supplierName),
             account: "",
+            buyer: query.buyer,
             status: "",
             date_from: query.invoiceFrom,
             date_to: query.invoiceTo,
@@ -106,6 +110,7 @@ export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
       ]),
     receive: ([data, rows]) => {
       setState({ kind: "ready", data });
+      setBuyers(data.buyers);
       setList({ kind: "ready", data: rows });
       const target = landing.settle(
         !listed && landsOnUnsuggested(query, data.counts.pending, rows.counts.none) ? "none" : null,
@@ -270,9 +275,11 @@ export function MatchingQueuePage({ actions }: { actions?: ReactNode }) {
             anomaly: query.anomaly,
             invoiceNo: query.invoiceNo,
             supplierName: query.supplierName,
+            buyer: query.buyer,
             invoiceFrom: query.invoiceFrom,
             invoiceTo: query.invoiceTo,
           }}
+          buyers={buyers}
           busy={busy || state.kind === "loading"}
           onApply={search}
           batchAction={

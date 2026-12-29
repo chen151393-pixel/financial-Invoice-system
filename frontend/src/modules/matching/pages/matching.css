@@ -7,6 +7,10 @@
 .matching-queue .ui-filter-bar .ui-field--grow {
   flex: 1 1 220px;
 }
+/* 公司抬头较长，限制下拉宽度，避免把查询按钮挤到下一行 */
+.matching-buyer-select {
+  width: 200px;
+}
 .matching-row {
   display: flex;
   flex-wrap: wrap;

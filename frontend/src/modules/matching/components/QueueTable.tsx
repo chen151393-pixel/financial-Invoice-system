@@ -24,7 +24,7 @@ export function QueueTable({
       label="待审核发票"
       rows={rows}
       rowKey={(row) => row.invoice.id}
-      minWidth={1100}
+      minWidth={1240}
       columns={[
         {
           key: "select",
@@ -59,6 +59,7 @@ export function QueueTable({
             </div>
           ),
         },
+        { key: "buyer", header: "购买方抬头", width: "180px", render: (row) => row.buyerTitle || "未提供" },
         { key: "date", header: "开票日期", width: "105px", render: ({ invoice }) => invoice.date || "—" },
         {
           key: "gross",

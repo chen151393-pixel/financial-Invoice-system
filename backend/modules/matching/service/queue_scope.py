@@ -22,8 +22,9 @@ def queue_scope(connection, query):
                 query.invoiceFrom,
                 query.invoiceTo,
                 number_terms=search_terms(query.invoiceNo),
+                buyer=query.buyer,
             )
         )
-        if query.invoiceFrom or query.invoiceNo
+        if query.invoiceFrom or query.invoiceNo or query.buyer.strip()
         else None,
     }

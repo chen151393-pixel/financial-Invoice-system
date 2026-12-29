@@ -60,9 +60,19 @@ def read_invoice_paper(connection, invoice_id):
     }
 
 
-def invoice_ids_between(connection, start, end, *, number_terms=()):
-    """比对队列的发票 ID：可选起止日期与票面号码部分匹配，多号码取并集。"""
-    return header_dao.ids_between(connection, start, end, number_terms=number_terms)
+def invoice_ids_between(connection, start, end, *, number_terms=(), buyer=""):
+    """比对队列的发票 ID：可选起止日期、购买方抬头与票面号码部分匹配，多号码取并集。"""
+    return header_dao.ids_between(connection, start, end, number_terms=number_terms, buyer=buyer)
+
+
+def read_invoice_buyers(connection):
+    """已入库发票的购买方抬头选项，不受当前筛选影响。"""
+    return header_dao.buyer_names(connection)
+
+
+def read_buyer_titles(connection, invoices):
+    """{发票 ID: 展示抬头}；invoices 为 read_invoices 的结果。仅供展示，不参与比对评分。"""
+    return header_dao.buyer_titles(connection, invoices)
 
 
 def read_invoice_accounts(connection):

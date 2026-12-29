@@ -1,6 +1,8 @@
 """发票票头：去重查询、新增、列表、详情与加锁。"""
 
-from sqlalchemy import case, extract, func, insert, literal_column, or_, select
+from sqlalchemy import and_, case, extract, func, insert, literal_column, or_, select
+
+from backend.core.names import normalize_name
 
 from ..entity import headers, items, raw_records
 
@@ -31,8 +33,61 @@ def insert_header(connection, values, now):
     ).inserted_primary_key[0]
 
 
+def _account_buyers():
+    """每个柠檬云 API 账套最近一张带购买方的票头 ID；一个账套只属于一家公司，Excel 固定标识不能这样推断。"""
+    return (
+        select(func.max(headers.c.id))
+        .where(
+            headers.c.buyer_name.is_not(None),
+            or_(headers.c.lemon_account.like("open2:%"), headers.c.lemon_account.like("professional:%")),
+        )
+        .group_by(headers.c.lemon_account)
+        .correlate(None)
+    )
+
+
+def _buyer_condition(name):
+    """按规范化抬头精确筛选；缺少购买方的旧 API 票按所属账套的抬头归入。"""
+    normalized = normalize_name(name)
+    owned = headers.alias("buyer_accounts")
+    accounts_of = select(owned.c.lemon_account).where(
+        owned.c.id.in_(_account_buyers()), owned.c.buyer_name_normalized == normalized
+    )
+    return or_(
+        headers.c.buyer_name_normalized == normalized,
+        and_(headers.c.buyer_name.is_(None), headers.c.lemon_account.in_(accounts_of)),
+    )
+
+
+def buyer_names(connection):
+    """已入库发票的全部购买方抬头；括号、空格写法不同的同一抬头只保留最近写法。"""
+    latest = (
+        select(func.max(headers.c.id))
+        .where(headers.c.buyer_name_normalized.is_not(None))
+        .group_by(headers.c.buyer_name_normalized)
+        .correlate(None)
+    )
+    return sorted(connection.scalars(select(headers.c.buyer_name).where(headers.c.id.in_(latest))))
+
+
+def buyer_titles(connection, rows):
+    """{发票 ID: 展示抬头}：票面购买方优先，缺失时用所属账套的抬头，仍无则为 None。不改写票头。"""
+    known = {}
+    if any(row["buyer_name"] is None for row in rows):
+        known = dict(
+            connection.execute(
+                select(headers.c.lemon_account, headers.c.buyer_name).where(
+                    headers.c.id.in_(_account_buyers())
+                )
+            ).all()
+        )
+    return {row["id"]: row["buyer_name"] or known.get(row["lemon_account"]) for row in rows}
+
+
 def _conditions(query):
     conditions = []
+    if normalize_name(query.buyer):
+        conditions.append(_buyer_condition(query.buyer))
     if query.account:
         conditions.append(headers.c.lemon_account == query.account)
     # 独立字段取交集；原 q 保留兼容既有调用方的跨字段搜索。
@@ -66,9 +121,11 @@ def _conditions(query):
     return conditions
 
 
-def ids_between(connection, start, end, *, number_terms=()):
-    """按可选日期范围及票面号码部分匹配查询 ID；多号码取并集。"""
+def ids_between(connection, start, end, *, number_terms=(), buyer=""):
+    """按可选日期范围、购买方抬头及票面号码部分匹配查询 ID；多号码取并集。"""
     query = select(headers.c.id)
+    if normalize_name(buyer):
+        query = query.where(_buyer_condition(buyer))
     if start:
         query = query.where(headers.c.invoice_date >= start)
     if end:
@@ -248,6 +305,8 @@ def page(connection, query, include_ids=None):
             headers.c.invoice_date,
             headers.c.seller_name,
             headers.c.seller_tax_no,
+            headers.c.buyer_name,
+            headers.c.lemon_account,
             headers.c.invoice_type,
             headers.c.business_type,
             headers.c.status,
@@ -264,7 +323,9 @@ def page(connection, query, include_ids=None):
         .offset((query.page - 1) * query.page_size)
         .limit(query.page_size)
     ).mappings()
-    return total, totals, [dict(row) for row in rows]
+    rows = [dict(row) for row in rows]
+    titles = buyer_titles(connection, rows)
+    return total, totals, [{**row, "buyer_title": titles[row["id"]]} for row in rows]
 
 
 def by_ids(connection, invoice_ids, *, lock=False):

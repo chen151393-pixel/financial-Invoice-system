@@ -17,7 +17,7 @@ export function MatchStatusTable({
       label="比对发票"
       rows={rows}
       rowKey={(row) => row.id}
-      minWidth={760}
+      minWidth={920}
       columns={[
         {
           key: "number",
@@ -29,6 +29,7 @@ export function MatchStatusTable({
             </div>
           ),
         },
+        { key: "buyer", header: "购买方抬头", render: (row) => row.buyerTitle || "未提供" },
         { key: "date", header: "开票日期", width: "110px", render: (row) => row.date || "—" },
         {
           key: "gross",

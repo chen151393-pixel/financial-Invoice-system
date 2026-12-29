@@ -2,17 +2,30 @@ import { useState, type ReactNode } from "react";
 import { Button, Field, FilterBar, SearchInput } from "../../../shared/components/ui";
 import type { QueueQuery } from "../types/matching";
 
-type Filters = Pick<QueueQuery, "anomaly" | "invoiceNo" | "supplierName" | "invoiceFrom" | "invoiceTo">;
-const EMPTY: Filters = { anomaly: "all", invoiceNo: "", supplierName: "", invoiceFrom: "", invoiceTo: "" };
+type Filters = Pick<
+  QueueQuery,
+  "anomaly" | "invoiceNo" | "supplierName" | "buyer" | "invoiceFrom" | "invoiceTo"
+>;
+const EMPTY: Filters = {
+  anomaly: "all",
+  invoiceNo: "",
+  supplierName: "",
+  buyer: "",
+  invoiceFrom: "",
+  invoiceTo: "",
+};
 
-/** 比对队列筛选：异常 / 正常、子采购单供应商、开票日期（起止须同时填写，由后端校验）。 */
+/** 比对队列筛选：子采购单供应商、购买方抬头、异常 / 正常、开票日期（起止须同时填写，由后端校验）。 */
 export function QueueFilters({
   value,
+  buyers,
   busy,
   onApply,
   batchAction,
 }: {
   value: Filters;
+  /** 购买方抬头选项，来自后端 */
+  buyers: string[];
   busy: boolean;
   onApply: (filters: Filters) => void;
   batchAction?: ReactNode;
@@ -56,6 +69,21 @@ export function QueueFilters({
           placeholder="输入供应商名称，多条用逗号分隔"
           onValueChange={(supplierName) => set({ supplierName })}
         />
+      </Field>
+      <Field label="抬头">
+        <select
+          className="matching-buyer-select"
+          name="buyer"
+          value={draft.buyer}
+          onChange={(event) => set({ buyer: event.target.value })}
+        >
+          <option value="">全部抬头</option>
+          {buyers.map((buyer) => (
+            <option key={buyer} value={buyer}>
+              {buyer}
+            </option>
+          ))}
+        </select>
       </Field>
       <Field label="建议类型">
         <select

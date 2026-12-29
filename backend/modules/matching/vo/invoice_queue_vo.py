@@ -7,6 +7,8 @@ from .matching_vo import Capability, InvoiceSide, SupplierOption, Tier
 
 class InvoiceQueueRow(StrictModel):
     invoice: InvoiceSide
+    # 票面缺少购买方时按所属柠檬云账套补充，仅供展示
+    buyerTitle: str | None
     proposalCount: int
     purchaseOrders: list[str]
     confidence: str
@@ -24,3 +26,4 @@ class InvoiceQueue(StrictModel):
     pages: int
     counts: dict[str, int]
     suppliers: list[SupplierOption]
+    buyers: list[str]

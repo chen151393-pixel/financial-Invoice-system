@@ -29,9 +29,11 @@ class InvoiceService:
         try:
             with self._connect() as connection:
                 found = header_dao.by_ids(connection, [invoice_id])
+                titles = header_dao.buyer_titles(connection, found)
                 item_rows = item_dao.by_invoices(connection, [invoice_id])
         except SQLAlchemyError:
             raise ApiError(503, "发票详情读取失败，请检查业务数据库") from None
         if not found:
             raise ApiError(404, "发票不存在")
-        return invoice_mapper.detail(found[0], [row for row in item_rows if row["is_active"]])
+        header = {**found[0], "buyer_title": titles[found[0]["id"]]}
+        return invoice_mapper.detail(header, [row for row in item_rows if row["is_active"]])

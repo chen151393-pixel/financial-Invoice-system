@@ -106,6 +106,10 @@ API 业务类型支持多选，默认“采购固定资产”和“采购支出�
 
 验证：`tests/sync/test_lemon_detail_refresh.py` 覆盖空票头补行、空响应原因与重复版本；既有匹配测试继续检查版本失效和占用保护。无需数据库迁移。
 
+## 购买方抬头（2026-12-29）
+
+列表查询新增可选 `buyer`，按规范化购买方名称精确筛选；列表与详情返回 `buyerTitle`。票面购买方优先，缺失时取同一柠檬云 API 账套最近一张带购买方发票的名称（一个账套只属于一家公司），Excel 固定标识 `lemon` 不推断。原字段 `buyer` 与票头数据不变。门面 `read_invoice_buyers`、`read_buyer_titles` 供比对队列使用。无需数据库迁移。
+
 ## 按账套筛选
 
 `GET /api/invoices` 新增可选 `account`（最长 100 字符，空值表示全部），按票头 `lemon_account` 精确筛选，与关键字、票面状态和日期取交集。分页总数、票面汇总和 `read_invoice_amount_scope` 共用条件；未知账套返回空结果。`read_invoice_accounts(connection)` 只读返回全量已入库账套标识，供 sync 补充本地名称，不依赖当前页。无需数据库迁移。

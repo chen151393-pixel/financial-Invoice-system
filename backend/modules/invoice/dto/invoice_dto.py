@@ -12,6 +12,7 @@ class InvoiceQuery(BaseModel):
     seller_name: str = Field(default="", max_length=100, description="供应商名称部分匹配")
     seller_tax_no: str = Field(default="", max_length=100, description="供应商税号部分匹配")
     account: str = Field(default="", max_length=100, description="来源账套标识；空值查询全部账套")
+    buyer: str = Field(default="", max_length=255, description="购买方抬头，规范化后精确匹配；空值不限")
     page: int = Field(default=1, ge=1, le=100000)
     page_size: int = Field(default=20, ge=1, le=100)
     status: Literal["", "normal", "red_letter", "red_offset", "void", "unknown"] = ""

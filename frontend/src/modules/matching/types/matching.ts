@@ -189,6 +189,8 @@ export type Queue = {
 export type QueueQuery = {
   invoiceNo: string;
   supplierName: string;
+  // 购买方抬头，取自响应 buyers；空字符串为不限
+  buyer: string;
   tier: "all" | "high" | "medium" | "low";
   // pending：全部待审核；auto：可自动审核通过（置信度 100% 且无需异常说明）
   view: "pending" | "auto";
@@ -203,6 +205,7 @@ export type QueueQuery = {
 };
 export type InvoiceQueueRow = {
   invoice: InvoiceMatching["invoice"];
+  buyerTitle: string | null;
   proposalCount: number;
   purchaseOrders: string[];
   confidence: string;
@@ -215,6 +218,8 @@ export type InvoiceQueue = Omit<Queue, "rows" | "counts"> & {
   rows: InvoiceQueueRow[];
   // all/high/medium/low 为当前视图内的置信度分段；pending/auto 为概况卡张数
   counts: Record<"all" | "high" | "medium" | "low" | "pending" | "auto", number>;
+  // 已入库发票的全部购买方抬头，供筛选下拉使用
+  buyers: string[];
 };
 
 export type InvoiceBatchResult = {
@@ -254,6 +259,7 @@ export type InvoiceMatchFilters = {
   invoice_no?: string;
   seller_name?: string;
   seller_tax_no?: string;
+  buyer?: string;
   account: string;
   status: string;
   date_from: string;
@@ -275,6 +281,7 @@ export type MatchPageInvoice = {
   number: string;
   date: string | null;
   seller: string | null;
+  buyerTitle: string | null;
   currency: string;
   gross: string | null;
 };
