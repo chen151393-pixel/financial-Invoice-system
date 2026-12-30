@@ -25,15 +25,14 @@ import {
   recordSupplierTaskNotification,
 } from "../api/task";
 import { formatTime } from "../components/format";
+import { OrderReceipts } from "../components/OrderReceipts";
 import { SignedContractUpload } from "../components/SignedContractUpload";
 import { SignedRevokeDialog } from "../components/SignedRevokeDialog";
 import { TaskDocuments } from "../components/TaskDocuments";
-import { InvoiceFiles } from "../components/InvoiceFiles";
 import { CompletionMissing } from "../components/CompletionMissing";
 import { InvoiceFileCompletion } from "../components/InvoiceFileCompletion";
 import { TaskHistory } from "../components/TaskHistory";
 import { TaskLines } from "../components/TaskLines";
-import { TaskReceiptCard } from "../components/TaskReceiptCard";
 import { TaskNotification } from "../components/TaskNotification";
 import { TaskOverview, type Section } from "../components/TaskOverview";
 import { TaskReview } from "../components/TaskReview";
@@ -71,7 +70,7 @@ type Feedback = { error: boolean; text: string } | null;
 
 /**
  * 开票任务详情：概览 + 六个节点；左侧「当前节点」卡片放该节点的处理内容（进入页面即停在当前节点），
- * 发票比对节点展示应开明细与收票进度；右侧为完结资料、流转记录和任务信息。
+ * 发票比对节点按子采购单合并展示收票金额、对应发票和原文件，下方为应开明细；右侧为完结资料、流转记录和任务信息。
  */
 export function TaskDetailPage({
   id,
@@ -263,11 +262,20 @@ export function TaskDetailPage({
                   <Button size="sm" onClick={() => navigate("notification")}>
                     前往通知供应商
                   </Button>
-                ) : section !== current ? (
-                  <Button size="sm" onClick={() => navigate(current)}>
-                    回到当前节点
-                  </Button>
-                ) : undefined
+                ) : (
+                  <>
+                    {section === "comparison" && canMatch && (
+                      <Link className="ui-button ui-button--secondary ui-button--sm" to={paths.matching}>
+                        前往发票比对
+                      </Link>
+                    )}
+                    {section !== current && (
+                      <Button size="sm" onClick={() => navigate(current)}>
+                        回到当前节点
+                      </Button>
+                    )}
+                  </>
+                )
               }
             />
             <CardContent>
@@ -316,17 +324,11 @@ export function TaskDetailPage({
                 </NodeText>
               )}
               {section === "comparison" && (
-                <div className="it-materials">
-                  <NodeText title="发票比对">
-                    <p>{data.compare.reason}</p>
-                    {canMatch && (
-                      <Link className="ui-button ui-button--secondary" to={paths.matching}>
-                        前往发票比对
-                      </Link>
-                    )}
-                  </NodeText>
-                  <InvoiceFiles data={data.invoiceFiles} uploadAction={invoiceUpload("上传发票文件")} />
-                </div>
+                <OrderReceipts
+                  detail={data}
+                  uploadAction={invoiceUpload("上传发票文件")}
+                  onNotification={() => navigate("notification")}
+                />
               )}
               {section === "completion" && (
                 <div className="itd-content">
@@ -345,10 +347,6 @@ export function TaskDetailPage({
               )}
             </CardContent>
           </Card>
-
-          {section === "comparison" && (
-            <TaskReceiptCard detail={data} onNotification={() => navigate("notification")} />
-          )}
 
           {section === "comparison" && (
             <Card aria-labelledby="itd-lines-title">

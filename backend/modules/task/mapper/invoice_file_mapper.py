@@ -1,8 +1,10 @@
 """按任务与原报关单展示进项发票归档事实，不查询数据库或改变任务完结规则。"""
 
+from ..policy.followup_policy import amounts
+from ..policy.task_policy import RECEIPT_LABELS, order_receipt
 from ..vo.capability import Capability
 from ..vo.invoice_file_vo import TaskInvoiceFile, TaskInvoiceFiles, TaskInvoiceOrder
-from .task_mapper import iso
+from .task_mapper import expected_total, iso, text
 
 
 def _record_number(task, names):
@@ -29,6 +31,9 @@ def items(rows, task, lines, names, people):
                     {names["orders"].get(line["purchase_order_id"], "") for line in matched} - {""}
                 ),
                 orderIds=sorted({str(line["purchase_order_id"]) for line in matched}),
+                invoiceDate=invoice["invoice_date"].isoformat() if invoice["invoice_date"] else None,
+                amount=text(invoice["amount"]) if invoice["amount"] is not None else None,
+                currency=invoice["currency"] or "",
                 uploaded=saved is not None,
                 fileId=str(saved["id"]) if saved else None,
                 taskId=str(task["id"]) if saved else None,
@@ -43,14 +48,27 @@ def items(rows, task, lines, names, people):
 
 def orders(task, lines, names):
     """保留全部子采购单；尚未匹配发票时也明确展示待关联，不按票号猜测采购归属。"""
-    return [
-        TaskInvoiceOrder(
-            orderId=str(order_id),
-            orderNumber=names["orders"].get(order_id, ""),
-            recordNumber=_record_number(task, names),
-        )
-        for order_id in sorted({line["purchase_order_id"] for line in lines})
-    ]
+    grouped = {}
+    for line in lines:
+        grouped.setdefault(line["purchase_order_id"], []).append(line)
+    return [_order(task, order_id, own, names) for order_id, own in sorted(grouped.items())]
+
+
+def _order(task, order_id, lines, names):
+    status = order_receipt(lines)
+    outstanding, _, _ = amounts(lines)
+    return TaskInvoiceOrder(
+        orderId=str(order_id),
+        orderNumber=names["orders"].get(order_id, ""),
+        recordNumber=_record_number(task, names),
+        taskId=str(task["id"]),
+        expectedAmount=expected_total(lines),
+        receivedAmount=text(sum(line["received_amount"] for line in lines)),
+        outstandingAmount=text(outstanding) if outstanding is not None else None,
+        currency=task["currency"] or "",
+        receiptStatus=status,
+        receiptStatusLabel=RECEIPT_LABELS[status],
+    )
 
 
 def section(rows, block="", purchase_orders=()):
@@ -88,7 +106,8 @@ def merge(sections):
     purchase_orders = {}
     for value in sections:
         for order in value.orders:
-            purchase_orders[(order.orderId, order.recordNumber)] = order
+            # 按原任务区分，避免同单分属不同任务时丢失其中一份收票金额。
+            purchase_orders[(order.orderId, order.recordNumber, order.taskId)] = order
         for row in value.items:
             key = (row.invoiceId, row.recordNumber)
             if key in rows:

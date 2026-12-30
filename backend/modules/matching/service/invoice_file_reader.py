@@ -18,6 +18,9 @@ def invoice_file_scope(connection, purchase_line_ids, declaration_ids, logistics
         {
             "invoice_id": invoice["id"],
             "invoice_no": invoice["invoice_no"],
+            "invoice_date": invoice["invoice_date"],
+            "amount": invoice["amount_including_tax"],
+            "currency": invoice["currency"],
             "purchase_line_ids": pairs[invoice["id"]],
             "files": files.get(invoice["id"], {}),
         }

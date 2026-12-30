@@ -212,7 +212,12 @@ def steps(
         ),
         ("notification", "通知供应商", notification_label, notification_sent),
         ("invoices", "等待收票", "已收到发票" if received else "等待供应商开票", received),
-        ("comparison", "发票比对", "全部任务行已结束" if invoiced else "收票后在发票比对页审核", invoiced),
+        (
+            "comparison",
+            "发票比对",
+            "各子采购单收票已结束" if invoiced else "收票后在发票比对页审核",
+            invoiced,
+        ),
         ("completion", "完成", "已完成" if completed else completion_reason or "尚未完成", completed),
     ]
     reached = max(index for index, node in enumerate(nodes) if node[3])

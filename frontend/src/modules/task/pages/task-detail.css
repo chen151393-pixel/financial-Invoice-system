@@ -152,6 +152,12 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* 缺件提示与进项发票文件是两件事，分隔开避免读成一行 */
+.itd-aside .it-materials__section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
 .itd-aside__actions {
   display: flex;
   flex-wrap: wrap;

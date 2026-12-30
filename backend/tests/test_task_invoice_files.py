@@ -1,6 +1,7 @@
 """任务资料中的进项发票清单：有效分配范围、文件归档及供应商合并视图。"""
 
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -10,6 +11,7 @@ from backend.core.errors import ApiError
 from backend.modules.matching.public import invoice_file_scope
 from backend.modules.task.dto.task_dto import TaskBoardQuery
 from backend.modules.task.mapper import invoice_file_mapper
+from backend.modules.task.policy.task_policy import order_receipt
 from backend.modules.task.service.invoice_file_view_service import InvoiceFileViewService
 from backend.modules.task.service.supplier_task_service import SupplierTaskService
 from backend.modules.task.service.task_board_service import TaskBoardService
@@ -38,6 +40,9 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert tasks.detail(task_id).invoiceFiles.orders[0].invoices == []
     assert tasks.detail(task_id).invoiceFiles.archiveStatus == "unmatched"
     assert tasks.detail(task_id).completion.reminders == []
+    waiting = tasks.detail(task_id).invoiceFiles.orders[0]
+    assert (waiting.receiptStatus, waiting.receiptStatusLabel) == ("open", "未收票")
+    assert Decimal(waiting.receivedAmount) == 0
     confirm_all(world, imported)
     before = tasks.detail(task_id)
     section = before.invoiceFiles
@@ -56,6 +61,19 @@ def test_task_invoice_files_refresh_after_real_upload(engine, app_services, file
     assert section.items[0].orderNumbers == ["SUB-200"]
     assert section.items[0].recordNumber == "CD870" and not section.items[0].uploaded
     assert section.orders[0].invoices[0].invoiceNumber == NUMBER
+    # 单张子采购单的任务，该单金额与任务合计一致；票面金额取整张发票。
+    order = section.orders[0]
+    assert order.taskId == str(task_id) and order.receiptStatus != "open"
+    for name in ("expectedAmount", "receivedAmount", "outstandingAmount"):
+        assert Decimal(getattr(order, name)) == Decimal(getattr(before.task, name)), name
+    assert Decimal(order.receivedAmount) > 0 and order.currency == before.task.currency
+    paper = section.items[0]
+    with engine.connect() as connection:
+        face = connection.execute(
+            text("SELECT amount_including_tax, invoice_date FROM invoice_headers WHERE id=:id"),
+            {"id": imported},
+        ).one()
+    assert Decimal(paper.amount) == Decimal(str(face[0])) and paper.invoiceDate == str(face[1])
     uploaded = upload(files, [(f"{NUMBER}.pdf", PDF, "")])[0]
     after = tasks.detail(task_id)
     assert after.invoiceFiles.summary == "1 / 1 已归档" and after.invoiceFiles.pendingCount == 0
@@ -151,6 +169,8 @@ def test_grouped_invoice_files_keep_each_declaration(ns, engine, app_services, f
     assert {
         order.orderNumber: [file.invoiceNumber for file in order.invoices] for order in merged.orders
     } == {"SUB-200": [NUMBER], "SUB-201": [second]}
+    assert len({order.taskId for order in merged.orders}) == 2
+    assert all(Decimal(order.receivedAmount) > 0 for order in merged.orders)
     assert {(r.invoiceNumber, r.recordNumber, r.uploaded) for r in merged.items} == {
         (NUMBER, "CD870", True),
         (second, "CD871", False),
@@ -274,3 +294,63 @@ def test_purchase_order_groups_support_multiple_invoices_and_shared_invoice():
     result = invoice_file_mapper.merge([first_scope, first_scope])
     assert [[file.invoiceId for file in order.invoices] for order in result.orders] == [["1", "2"], ["1"], []]
     assert result.summary == "0 / 2 已归档" and result.pendingCount == 2
+
+
+def _line(status, review=False, difference=False, expected="100", received="0"):
+    return {
+        "purchase_order_id": 200,
+        "status": status,
+        "requires_review": review,
+        "closed_with_difference": difference,
+        "expected_amount": Decimal(expected) if expected else None,
+        "received_amount": Decimal(received),
+    }
+
+
+@pytest.mark.parametrize(
+    ("lines", "status"),
+    [
+        ([_line("open"), _line("open")], "open"),
+        ([_line("received"), _line("open")], "partial"),
+        ([_line("partial")], "partial"),
+        ([_line("received"), _line("superseded")], "received"),
+        ([_line("received"), _line("received", difference=True)], "closed"),
+        ([_line("received", review=True), _line("open")], "review"),
+        ([_line("superseded", review=True)], "superseded"),
+    ],
+)
+def test_order_receipt_status(lines, status):
+    assert order_receipt(lines) == status
+
+
+def test_order_amounts_keep_unknown_and_do_not_offset_lines():
+    task = {
+        "id": 9,
+        "record_no": "CD870",
+        "currency": "CNY",
+        "customs_declaration_id": 1,
+        "logistics_declaration_id": None,
+    }
+    names = {"orders": {200: "SUB-200"}}
+    over = [_line("received", received="130"), _line("partial", received="40")]
+    (order,) = invoice_file_mapper.orders(task, over, names)
+    # 一行超收不能抵消另一行欠收
+    assert (order.expectedAmount, order.receivedAmount, order.outstandingAmount) == ("200", "170", "60")
+    (unknown,) = invoice_file_mapper.orders(task, [_line("open"), _line("open", expected="")], names)
+    assert unknown.expectedAmount is None and unknown.outstandingAmount is None
+    assert unknown.receivedAmount == "0"
+
+
+def test_merge_keeps_same_order_amounts_from_different_tasks():
+    def scope(task_id, received):
+        order = TaskInvoiceOrder(
+            orderId="200",
+            orderNumber="SUB-200",
+            recordNumber="CD870",
+            taskId=task_id,
+            receivedAmount=received,
+        )
+        return invoice_file_mapper.section([], purchase_orders=[order])
+
+    result = invoice_file_mapper.merge([scope("1", "10"), scope("2", "20"), scope("1", "10")])
+    assert [(order.taskId, order.receivedAmount) for order in result.orders] == [("1", "10"), ("2", "20")]

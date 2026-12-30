@@ -140,6 +140,28 @@ def line_progress(expected_quantity, expected_amount, received_quantity, receive
     return status, over, bool(closed and not full)
 
 
+RECEIPT_LABELS = {
+    "open": "未收票",
+    "partial": "部分收票",
+    "received": "已收齐",
+    "closed": "按差异结束",
+    "review": "待复核",
+    "superseded": "已被替代",
+}
+
+
+def order_receipt(lines):
+    """一张子采购单的收票结论：存在待复核依据时先提示复核，差异结束不表述为收齐。"""
+    active = [line for line in lines if line["status"] != "superseded"]
+    if not active:
+        return "superseded"
+    if any(line["requires_review"] for line in active):
+        return "review"
+    if all(line["status"] == "received" for line in active):
+        return "closed" if any(line["closed_with_difference"] for line in active) else "received"
+    return "partial" if any(line["status"] != "open" for line in active) else "open"
+
+
 def task_progress(line_statuses, base_status, documents_ready=True):
     """全部有效任务行已结束 → 资料齐全为 completed，否则 documents_incomplete；
     有收票 → partially_received；否则回到收票前节点 base_status。"""

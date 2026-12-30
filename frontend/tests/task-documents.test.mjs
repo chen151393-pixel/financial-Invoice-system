@@ -17,7 +17,7 @@ let server,
   Dropzone,
   TaskDocuments,
   TaskReview,
-  InvoiceFiles,
+  OrderReceipts,
   InvoiceFileUploadAction,
   CompletionMissing,
   ContractSheet,
@@ -47,7 +47,7 @@ before(async () => {
   ({ FileDropzone: Dropzone } = await server.ssrLoadModule("/src/shared/components/ui/FileDropzone.tsx"));
   ({ TaskDocuments } = await server.ssrLoadModule("/src/modules/task/components/TaskDocuments.tsx"));
   ({ TaskReview } = await server.ssrLoadModule("/src/modules/task/components/TaskReview.tsx"));
-  ({ InvoiceFiles } = await server.ssrLoadModule("/src/modules/task/components/InvoiceFiles.tsx"));
+  ({ OrderReceipts } = await server.ssrLoadModule("/src/modules/task/components/OrderReceipts.tsx"));
   ({ default: InvoiceFileUploadAction } = await server.ssrLoadModule("/src/app/InvoiceFileUploadAction.tsx"));
   ({ CompletionMissing } = await server.ssrLoadModule("/src/modules/task/components/CompletionMissing.tsx"));
   ({ ContractSheet } = await server.ssrLoadModule("/src/modules/task/components/ContractSheet.tsx"));
@@ -61,12 +61,31 @@ after(async () => {
 
 const allowed = { allowed: true, reason: "从 NS 下载并保存到共享盘" };
 
-test("进项发票文件独立折叠，显示后端上传状态、对应单据和归档位置", () => {
+const receiptTask = {
+  id: "9",
+  currency: "CNY",
+  expectedAmount: "330588",
+  receivedAmount: "20.125",
+  outstandingAmount: "330580",
+};
+const receipts = (detail, uploadAction, onNotification = () => {}) =>
+  renderToStaticMarkup(
+    createElement(OrderReceipts, {
+      detail: { task: receiptTask, compare: { allowed: true, reason: "在发票比对页审核" }, ...detail },
+      uploadAction,
+      onNotification,
+    }),
+  );
+
+test("发票比对按子采购单合并展示收票金额、结论、对应发票和原文件", () => {
   const row = {
     invoiceId: "1",
     invoiceNumber: "26000000000000000001",
     recordNumber: "CD870",
-    orderNumbers: ["SUB-200"],
+    orderNumbers: ["SUB-200", "SUB-201"],
+    invoiceDate: "2026-12-05",
+    amount: "12000.5",
+    currency: "CNY",
     uploaded: true,
     filename: "发票_26000000000000000001.pdf",
     archivePath: "/mnt/contracts/进项发票.pdf",
@@ -75,93 +94,113 @@ test("进项发票文件独立折叠，显示后端上传状态、对应单据�
     taskId: "9",
     fileId: "31",
   };
-  const html = renderToStaticMarkup(
-    createElement(InvoiceFiles, {
-      data: {
-        items: [
-          row,
-          {
-            ...row,
-            invoiceId: "2",
-            invoiceNumber: "26000000000000000002",
-            uploaded: false,
-            filename: "",
-            archivePath: null,
-            uploadedAt: null,
-            uploadedBy: "",
-          },
-        ],
-        orders: [
-          {
-            orderId: "200",
-            orderNumber: "SUB-200",
-            recordNumber: "CD870",
-            invoices: [
-              row,
-              {
-                ...row,
-                invoiceId: "2",
-                invoiceNumber: "26000000000000000002",
-                uploaded: false,
-                taskId: null,
-                fileId: null,
-                filename: "",
-                archivePath: null,
-                uploadedAt: null,
-                uploadedBy: "",
-              },
-            ],
-          },
-          { orderId: "201", orderNumber: "SUB-201", recordNumber: "CD870", invoices: [] },
-        ],
-        summary: "1 / 2 已归档",
-        pendingCount: 1,
-        upload: { allowed: true, reason: "可上传" },
+  const missing = {
+    ...row,
+    invoiceId: "2",
+    invoiceNumber: "26000000000000000002",
+    orderNumbers: ["SUB-200"],
+    amount: null,
+    uploaded: false,
+    taskId: null,
+    fileId: null,
+    filename: "",
+    archivePath: null,
+    uploadedAt: null,
+    uploadedBy: "",
+  };
+  const order = {
+    orderId: "200",
+    orderNumber: "SUB-200",
+    recordNumber: "CD870",
+    taskId: "9",
+    expectedAmount: "12000.5",
+    receivedAmount: "12000.5",
+    outstandingAmount: "0",
+    currency: "CNY",
+    receiptStatus: "received",
+    receiptStatusLabel: "已收齐",
+    invoices: [row, missing],
+  };
+  const invoiceFiles = {
+    items: [row, missing],
+    orders: [
+      order,
+      {
+        ...order,
+        orderId: "201",
+        orderNumber: "SUB-201",
+        taskId: "10",
+        expectedAmount: null,
+        receivedAmount: "0",
+        outstandingAmount: null,
+        receiptStatus: "open",
+        receiptStatusLabel: "未收票",
+        invoices: [],
       },
-      uploadAction: createElement("button", null, "上传发票文件"),
-    }),
+    ],
+    summary: "1 / 2 已归档",
+    pendingCount: 1,
+    upload: { allowed: true, reason: "可上传" },
+  };
+  const memberTasks = [
+    { id: "9", statusLabel: "资料待补齐" },
+    { id: "10", statusLabel: "等待供应商开票" },
+  ];
+  const html = receipts(
+    { invoiceFiles, grouped: true, memberTasks },
+    createElement("button", null, "上传发票文件"),
   );
-  assert.match(html, /<details class="it-materials it-materials__attachments"><summary>/);
   for (const value of [
-    "进项发票文件",
-    "1 / 2 已归档",
-    "已上传",
-    "尚未上传",
-    "CD870",
-    "SUB-200",
-    "张采购",
-    "归档位置",
-    "/mnt/contracts/进项发票.pdf",
+    "发票文件 1 / 2 已归档",
+    "尚缺 1 份发票文件",
     "上传发票文件",
+    "查看通知与催票",
+    "张采购",
+    "2026-12-05 开票",
+    "一票对应 2 张子采购单",
+    "/mnt/contracts/进项发票.pdf",
   ])
     assert.ok(html.includes(value), value);
-  assert.doesNotMatch(html, /下载发票|重新下载|NS 下载/);
+  // 每单的金额、结论与发票在同一块内，不再需要展开或跨卡片对照
+  const [first, second] = html.split('<li class="it-order">').slice(1);
+  assert.match(
+    first,
+    /SUB-200[\s\S]*CD870 · 资料待补齐[\s\S]*12,000\.50 CNY[\s\S]*已收齐[\s\S]*已归档[\s\S]*缺文件/,
+  );
+  assert.match(
+    second,
+    /SUB-201[\s\S]*等待供应商开票[\s\S]*金额待确认[\s\S]*未收票[\s\S]*还没有比对通过的发票/,
+  );
   // 只有已归档的发票可以预览
   assert.equal((html.match(/aria-label="预览发票/g) || []).length, 1);
   assert.match(html, /aria-label="预览发票 26000000000000000001"/);
-  assert.match(html, /子采购单 \/ 报关单/);
-  assert.match(html, /SUB-201[\s\S]*尚未关联已通过比对的进项发票/);
-  assert.ok(html.indexOf("<strong>SUB-200</strong>") < html.indexOf(row.invoiceNumber));
+  // 合计直接使用后端任务金额，不在浏览器用应开减已收重新计算
+  assert.match(html, /合计[\s\S]*330,588\.00 CNY[\s\S]*20\.125 CNY[\s\S]*330,580\.00 CNY/);
+  // 单张子采购单不重复列合计
+  const single = receipts({ invoiceFiles: { ...invoiceFiles, orders: [order] } });
+  assert.doesNotMatch(single, /合计<\/strong>|资料待补齐/);
 });
 
-test("无有效关联和接口未提供数据分别显示真实空状态与待获取状态", () => {
-  const empty = renderToStaticMarkup(
-    createElement(InvoiceFiles, {
-      data: {
+test("未关联发票、接口未提供数据和依据失效分别说明，不用零填补未知金额", () => {
+  const empty = receipts(
+    {
+      invoiceFiles: {
         items: [],
-        orders: [{ orderId: "200", orderNumber: "SUB-200", recordNumber: "CD870", invoices: [] }],
+        orders: [{ orderId: "200", orderNumber: "SUB-200", recordNumber: "", invoices: [] }],
         pendingCount: 0,
         summary: "暂无已通过比对的进项发票",
         upload: { allowed: false, reason: "请先完成发票比对" },
       },
-      uploadAction: createElement("button", { disabled: true }, "上传发票文件"),
-    }),
+    },
+    createElement("button", { disabled: true }, "上传发票文件"),
   );
   assert.match(empty, /暂无已通过比对的进项发票/);
   assert.match(empty, /请先完成发票比对/);
-  assert.match(empty, /SUB-200[\s\S]*尚未关联已通过比对的进项发票/);
+  assert.match(empty, /报关单 待补充[\s\S]*金额待确认[\s\S]*收票状态待获取[\s\S]*还没有比对通过的发票/);
   assert.match(empty, /disabled=""[^>]*>上传发票文件/);
-  const unavailable = renderToStaticMarkup(createElement(InvoiceFiles));
+  assert.doesNotMatch(empty, /0\.00/);
+  const unavailable = receipts({ compare: { allowed: false, reason: "任务依据已变化" } });
+  assert.match(unavailable, /任务依据已变化/);
   assert.match(unavailable, /归档状态待获取/);
   assert.match(unavailable, /请刷新任务详情后重试/);
   assert.doesNotMatch(unavailable, /0 \/ 0|已归档/);
